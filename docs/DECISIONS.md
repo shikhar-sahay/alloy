@@ -89,7 +89,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Proposal** Evaluate explicit tab capture and offscreen Web Audio for managed sources alongside native mute and element-volume paths.
 - **Rationale** Managed audio needs stream and graph ownership outside the popup.
 - **Consequences** Concurrency and routing limits may change the support envelope. Output safety, visible capture, and restoration are acceptance gates.
-- **Evidence** Official references and experiment plan under F-AUD in [FEASIBILITY.md](FEASIBILITY.md). [ALLOY-M1-01](findings/ALLOY-M1-01.md#summary) demonstrated activation, routing, independent gain on three tabs and restoration in Chrome 159 on Linux, with about 72 ms of added delay. Real devices and other systems are pending. Ready for human review.
+- **Evidence** Official references and experiment plan under F-AUD in [FEASIBILITY.md](FEASIBILITY.md). [ALLOY-M1-01](findings/ALLOY-M1-01.md#summary) demonstrated activation, routing, independent gain on three tabs and restoration in Chrome 159 on Linux, with 66 to 80 ms of added delay. The core behavior also passed for a human tester on Windows. Ready for human review.
 - **Reconsider when** Activation, simultaneous capture, output routing, resource budget or recovery makes the proposed path unsuitable.
 
 ### ADR-006 — Build, UI and testing candidates
@@ -118,11 +118,11 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 
 ### ADR-010 — Mute captured tabs in the audio graph
 
-- **Status** Proposed
+- **Status** Accepted. Direction given by the maintainer in the ALLOY-M2 assignment
 - **Date** 2026-12-22
 - **Context** Native tab mute did not silence a captured tab, and capturing a muted tab made it audible. MED-009 and AUD-003 expect one mute state.
 - **Options considered** Native mute only, graph mute only, or one mute action that picks the path by capture state.
-- **Proposal** Offer one mute action. Use native mute for uncaptured tabs and graph mute for captured tabs. On start, read the native state and begin muted if the tab was muted. On stop, carry the current state back to native mute.
+- **Decision** Offer one mute action. Use native mute for uncaptured tabs and graph mute for captured tabs. On start, read the native state and begin muted if the tab was muted. On stop, carry the current state back to native mute.
 - **Rationale** Users should not have to know which path is active, and starting capture must not unexpectedly produce sound.
 - **Consequences** Chrome's own muted icon will not always match. Changes made through Chrome's tab menu during capture must be observed and applied.
 - **Evidence** [ALLOY-M1-01, routing](findings/ALLOY-M1-01.md#b--audio-routing). The combined action has not been built.
@@ -130,24 +130,24 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 
 ### ADR-011 — Permission model and minimum Chrome version
 
-- **Status** Proposed
+- **Status** Accepted. Direction given by the maintainer in the ALLOY-M2 assignment. The minimum version is provisional
 - **Date** 2026-12-22
 - **Context** Capture and current-tab control worked with no host access. Other tabs and cross-origin frames were not reachable that way.
 - **Options considered** Broad host access at install, `activeTab` only, or `activeTab` with optional host access.
-- **Proposal** Install with `activeTab`, `tabCapture`, `offscreen`, `scripting` and `storage`. Request host access and `downloads` only when a user turns on a feature that needs them. Set the minimum to Chrome 116.
+- **Decision** Install with `activeTab`, `tabCapture`, `offscreen`, `scripting`, `storage` and, once the side panel ships, `sidePanel`. Request host access and `downloads` only when a user turns on a feature that needs them, and say why at that moment. Use Chrome 116 as the provisional minimum.
 - **Rationale** This is the narrowest set that supports the mixer, and store policy asks for the narrowest set.
-- **Consequences** The Media Centre has a limited mode until host access is granted and must say so. Chrome 116 is the oldest version with the required APIs, but only 159 was tested, so test the chosen minimum in M2.
+- **Consequences** The Media Centre has a limited mode until host access is granted and must say so. Chrome 116 is the oldest version whose documentation lists every required API. [Side panels](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) date from 114 and `sidePanel.open` from 116. Only Chrome 159 has been run. The M2 environment could not download an older build, so run the suite on 116 before release or raise the minimum.
 - **Evidence** [Activation](findings/ALLOY-M1-01.md#a--single-tab-capture), [discovery](findings/ALLOY-M1-01.md#media-discovery-and-playback) and [version references](findings/ALLOY-M1-01.md#secondary-investigations).
 - **Reconsider when** Prompt testing shows optional access is confusing, or a newer API justifies a higher minimum.
 
 ### ADR-012 — Capture across navigation
 
-- **Status** Proposed. Needs a human product decision
+- **Status** Accepted. Direction given by the maintainer in the ALLOY-M2 assignment
 - **Date** 2026-12-22
 - **Context** Chrome keeps a capture running when the tab moves to a different site. [PRIVACY.md](PRIVACY.md) requires explicit activation and a visible source.
 - **Options considered** Keep capture until stopped, stop on every cross-origin navigation, or keep it and make the new site clearly visible.
-- **Proposal** Keep capture within the same origin. On a cross-origin navigation stop and restore, unless the user has chosen to keep the tab managed.
-- **Rationale** Consent was given for what the user was hearing. A tab-level opt-in serves people who browse within a managed tab.
-- **Consequences** Restarting on the new site needs a gesture. Detecting an origin change has to be verified without broad host access.
-- **Evidence** [ALLOY-M1-01, restoration](findings/ALLOY-M1-01.md#d--audio-restoration).
+- **Decision** Keep capture within the same origin. When the tab moves to a different origin, stop capture, release its resources and restore ordinary playback. There is no setting to continue. A future persistent-capture preference needs explicit consent, clear indicators and its own security review.
+- **Rationale** Consent was given for what the user was hearing. Capture must not silently extend to an unrelated site.
+- **Consequences** Restarting on the new site needs a gesture. The change is detected when the tab URL stops being readable or shows another origin, so the new page can be captured for a fraction of a second. Tell the user why control ended.
+- **Evidence** [Restoration](findings/ALLOY-M1-01.md#d--audio-restoration) and [detection with `activeTab` only](findings/ALLOY-M1-01.md#review-before-m2). The combined behavior has not been built.
 - **Reconsider when** User testing shows stopping is more surprising than continuing.

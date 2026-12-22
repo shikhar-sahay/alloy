@@ -48,7 +48,7 @@ These constraints were observed in Chrome 159 on Linux and should shape M2 contr
 - **Activation** Each tab needs its own user invocation, and host access does not replace it. The mixer covers activated tabs, never all tabs.
 - **Fail toward sound** A captured tab is silent until it is routed. On any failure after acquisition, stop the tracks first. Chrome then restores ordinary output.
 - **Mute** Native tab mute has no effect on a captured tab. See [ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph).
-- **Navigation** Capture and gain persist across reload and cross-origin navigation, although the page grant ends. See [ADR-012](DECISIONS.md#adr-012--capture-across-navigation).
+- **Navigation** Chrome keeps capture and gain across reload and cross-origin navigation. Alloy must stop on a change of origin, which it can detect with `activeTab` alone because the tab URL becomes unreadable. See [ADR-012](DECISIONS.md#adr-012--capture-across-navigation).
 - **Serialization** Run start, stop and document teardown through one queue.
 - **Target identity** Tab, `documentId` and element id reject commands aimed at a page or element that has been replaced.
 - **Confirm results** Some commands fail silently, such as seeking a live stream. Report the state read back, not the request.

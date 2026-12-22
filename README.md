@@ -2,7 +2,7 @@
 
 **One extension. Complete media control.** Alloy is an all-in-one media toolkit in development for Google Chrome. Its goal is to give you one place to find what’s playing, control eligible sources, and carry your audio and playback preferences across tabs.
 
-**Status** · Technical discovery · Chrome first · Manifest V3 · [M1 findings ready for review](docs/STATUS.md)
+**Status** · Engineering foundation · Chrome first · Manifest V3 · [M2 in progress](docs/STATUS.md)
 
 [Product experience](#product-experience) · [Planned capabilities](#planned-capabilities) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Getting started](#getting-started) · [Documentation](#documentation)
 
@@ -84,8 +84,8 @@ flowchart TD
 | Milestone | Focus | Status |
 | --- | --- | --- |
 | **M0** | Repository initialization, specification, and presentation | Complete |
-| **M1** | Technical discovery and feasibility | [Findings](docs/findings/ALLOY-M1-01.md) in review |
-| **M2** | Engineering foundation | Planned |
+| **M1** | Technical discovery and feasibility | Complete, see [findings](docs/findings/ALLOY-M1-01.md) |
+| **M2** | Engineering foundation | In progress |
 | **M3** | Core Media Centre | Planned |
 | **M4** | Audio infrastructure | Planned |
 | **M5** | Advanced playback | Planned |

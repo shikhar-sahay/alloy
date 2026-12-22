@@ -2,7 +2,7 @@
 
 **Question** Can Alloy provide reliable, explicitly activated, independent audio control across browser tabs under Chrome Manifest V3?
 
-**Answer** Yes, in the tested conditions. Three tabs were captured at once, each with its own gain and mute, and ordinary audio returned after every ending tested. The measured cost is about 72 ms of added delay and a gap of 0.12 to 0.2 s when capture starts. The result covers one Chrome version on Linux with a virtual audio device. Real speakers, Windows, macOS and real sites are [pending human verification](#pending-human-verification).
+**Answer** Yes, in the tested conditions. Three tabs were captured at once, each with its own gain and mute, and ordinary audio returned after every ending tested. The measured cost is 66 to 80 ms of added delay and a gap of 0.1 to 0.2 s when capture starts. The result covers one Chrome version on Linux with a virtual audio device. Shikhar has since [confirmed the core behavior by ear on Windows](#human-validation-on-windows). macOS, physical Linux devices and several device changes are [still pending](#pending-human-verification).
 
 Reproduce with the [experiment README](../../experiments/mv3-media-spike/README.md). Every observation below comes from [results/latest.json](../../experiments/mv3-media-spike/results/latest.json) unless marked as documentation.
 
@@ -19,7 +19,7 @@ Reproduce with the [experiment README](../../experiments/mv3-media-spike/README.
 | Capture trigger | Real key presses sent through the X server. No activation or autoplay bypass flag |
 | Measurement | Level of each tone in what the output device received, median of 50 ms frames. Silent means below -60 dBFS |
 
-Playback in fixtures is started by a simulated page click, and the control page sends the same messages as the popup. The suite made 106 checks with 0 failures. As a control, removing the call that stops the tracks made group E fail, because the stopped tab stayed silent.
+Playback in fixtures is started by a simulated page click, and the control page sends the same messages as the popup. The suite was run in full on 2026-12-22 for M1 with 106 checks, and again at the start of M2 with 114. Neither run had a failure. Figures below are from the second run unless a range is given. As a control, removing the call that stops the tracks made group E fail, because the stopped tab stayed silent.
 
 **Statuses** Verified · Partially Verified · Not Supported in Tested Conditions · Inconclusive · Not Tested · Pending Human Verification. Verified means reproduced in the environment above.
 
@@ -147,19 +147,19 @@ The three volume controls are therefore different things:
 
 | Tabs | Playing | Captured | After stop |
 | --- | --- | --- | --- |
-| 1 | 4.3% CPU, 507 MB | 6.4% CPU, 488 MB | 3.3% CPU, 496 MB |
-| 2 | 4.8% CPU, 512 MB | 9.1% CPU, 508 MB | 4.9% CPU, 510 MB |
-| 4 | 7.0% CPU, 557 MB | 14.4% CPU, 554 MB | 7.3% CPU, 552 MB |
+| 1 | 4.4% CPU, 512 MB | 6.7% CPU, 491 MB | 3.4% CPU, 501 MB |
+| 2 | 5.1% CPU, 519 MB | 9.1% CPU, 514 MB | 4.9% CPU, 515 MB |
+| 4 | 6.4% CPU, 563 MB | 14.0% CPU, 560 MB | 7.4% CPU, 557 MB |
 
 | Timing | Observed |
 | --- | --- |
-| Added delay | 72 ms. Offset -1 ms before, 71 ms during, -4 ms after |
-| Start request to processing | 37 to 68 ms over 10 runs, including messages |
-| Silence at start | 120 to 200 ms over 5 runs |
+| Added delay | 80 ms in the last full run: offset 1 ms before, 81 ms during, -1 ms after. 66 to 80 ms across five runs of the same configuration |
+| Start request to processing | 37 to 60 ms over 10 runs, including messages |
+| Silence at start | 100 to 200 ms over 5 runs |
 | Silence at stop | 20 to 40 ms over 5 runs |
 
-- **Meaning** About 2% of one core per captured tab, returning to baseline on stop. No memory growth was visible, but this method would miss small leaks. A 72 ms delay on sound but not picture can be noticeable as lip-sync error.
-- **Limits** One virtual machine, a virtual device, simple tones, one run per row. Do not quote these as product figures.
+- **Meaning** About 2% of one core per captured tab, returning to baseline on stop. No memory growth was visible, but this method would miss small leaks. A delay of this size on sound but not picture can be noticeable as lip-sync error.
+- **Limits** One virtual machine, a virtual device, simple tones, one run per row of the first table. Do not quote these as product figures.
 - **Architecture** Keep capture for tabs the user has chosen to process. Use element volume or native mute where they are enough. Measure delay on real hardware before promising video use, and ask whether a fade can hide the start gap.
 - **Security and privacy** None beyond capture itself.
 - **Confidence** Low for absolute values, moderate for the pattern.
@@ -205,27 +205,66 @@ The three volume controls are therefore different things:
 
 F-AUTO, F-LOCAL and F-PORT were not needed for an M1 decision and remain planned.
 
+## Human validation on Windows
+
+Reported by Shikhar in the ALLOY-M2 assignment. These are human observations. They were not reproduced by the automated suite and carry no measurements.
+
+| Item | Value |
+| --- | --- |
+| System | Windows 26H2, OS build 26300.10251 |
+| Browser | Chrome 159.0.8154.113, official 64-bit stable build |
+| Output | External speakers for the synchronization check |
+
+| Check | Reported result |
+| --- | --- |
+| Basic volume control, mute and unmute | Passed |
+| Audio restored after stopping capture | Passed |
+| Independent control of several tabs | Passed |
+| Rapid volume adjustment | Passed |
+| Audio and video synchronization, judged by ear and eye | Passed |
+
+Switching the physical output device, Bluetooth output and every other check below were not performed.
+
+## Review before M2
+
+The experiment was reviewed at the start of M2 for wrong assumptions, leaks, races, weak validation and weak assertions. Group R covers the gaps that could be tested.
+
+| Question | Result |
+| --- | --- |
+| Can the extension tell that a captured tab left its site, with `activeTab` only? | Yes. The tab URL is readable while the grant lasts and hidden from the first navigation event after a cross-origin move, 50 to 80 ms after the click in two runs. Same-origin moves keep it readable. This makes [ADR-012](../DECISIONS.md#adr-012--capture-across-navigation) workable without host access. |
+| Does disabling the extension restore audio? | Yes. |
+| Is a command from a content script refused? | Yes, by the worker and by the audio document. This had only been unit tested. |
+| Can a gain change racing a stop revive the session? | Not reproduced in 20 runs. The code path allowed it, so gain and mute now go through the same queue as start and stop. This is a precaution, not a demonstrated fix. |
+| Can the audio context settings bring added delay under 50 ms? | Not in this environment. Four configurations gave 61 to 95 ms over two runs, and one configuration varied by as much as 16 ms between runs. Chrome reported 32 to 40 ms of output latency, which is a large part of the total and depends on the device. Repeat on physical hardware. |
+
+Known weaknesses that production code should not inherit:
+
+- The diagnostic log and session records are read, changed and written back without a lock. Losing a log line is harmless here. Production state needs one writer.
+- The worker trusts any page of the extension equally. Production should accept each command only from the surfaces that need it.
+- Restoration checks with a single session can pass while a track is leaked, because closing the audio document hides it. Test with several sessions.
+- Group C did not measure clicks during gain changes. The Windows check found none by ear.
+
 ## Pending human verification
 
 Use stock Chrome, the README's manual steps, and real speakers or headphones. Record Chrome version, OS and device for each.
 
 | # | Check | Pass when |
 | --- | --- | --- |
-| 1 | Windows, macOS and Linux: capture, 50%, mute, stop | Heard as described, no doubling, normal loudness after stop |
-| 2 | Move the slider quickly on music | No clicks or crackle |
-| 3 | Video with speech while captured | Lip-sync is acceptable to the viewer |
+| 1 | macOS and Linux with physical output: capture, 50%, mute, stop. Windows is done | Heard as described, no doubling, normal loudness after stop |
+| 2 | macOS and Linux: move the slider quickly on music. Windows is done | No clicks or crackle |
+| 3 | Headphones, Bluetooth, macOS and Linux: video with speech while captured. Windows with external speakers is done | Lip-sync is acceptable to the viewer |
 | 4 | Start capture from the toolbar icon click | Same result as the shortcut |
 | 5 | Fresh **Load unpacked** install | Note whether the three suggested shortcuts are assigned |
 | 6 | Unplug or switch the output device during capture | Audio continues or fails visibly, and stop restores it |
 | 7 | Sleep and wake the computer during capture | Same |
 | 8 | Full-screen video and tab discard while captured | Note behavior |
-| 9 | Disable the extension during capture | Ordinary audio returns |
+| 9 | Disable the extension during capture. Passed automatically in group R | Ordinary audio returns |
 | 10 | Optional host access: allow, deny, dismiss, revoke | Each outcome is reported and leaves no stale control |
 | 11 | Two or three real sites the tester may use | Note works, partial or fails per site. Do not bypass protection |
 | 12 | Popup with keyboard only and a screen reader | Every control is reachable and state changes are announced |
 
 ## Open questions for M2
 
-1. Accept or change [ADR-010](../DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph), [ADR-011](../DECISIONS.md#adr-011--permission-model-and-minimum-chrome-version) and [ADR-012](../DECISIONS.md#adr-012--capture-across-navigation).
-2. Agree budgets for delay, start gap and CPU.
+1. [ADR-010 to ADR-012](../DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph) were settled by the M2 assignment. Running the chosen minimum Chrome version remains open.
+2. Provisional objectives are under 50 ms of added delay and under 100 ms of start gap. Neither is met in the test environment.
 3. Decide how the Media Centre explains and requests access to all sites.
