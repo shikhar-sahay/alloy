@@ -1,0 +1,201 @@
+import { AlloyError, ERROR_CODES } from '../core/errors.ts';
+import {
+  isFrameReport,
+  webOrigin,
+  type AlloyState,
+  type FrameReport,
+  type FrameState,
+  type MediaAction,
+  type MediaTarget,
+  type TabState,
+} from '../core/model.ts';
+import { isPlaying } from '../core/sources.ts';
+import { isRecord, oneOf } from '../core/validate.ts';
+import type { AgentApi } from '../content/agent.ts';
+import type { StateStore } from './store.ts';
+
+export const AGENT_FILE = 'agent.js';
+const AGENT_SCRIPT_ID = 'alloy-agent';
+
+/** The page agent, as seen by functions Chrome runs inside the page's isolated world. */
+type PageGlobal = typeof globalThis & { alloyAgentApi?: AgentApi };
+
+const hasPlaying = (frames: readonly FrameState[]) => frames.some((f) => f.elements.some(isPlaying));
+
+/** Knows which tabs hold media. Chrome says which tabs are audible; page agents say what is inside. */
+export class TabRegistry {
+  private readonly store: StateStore;
+  constructor(store: StateStore) {
+    this.store = store;
+  }
+
+  /** Rebuilds the list from the browser. Safe at any time, including right after the worker restarts. */
+  async refresh(): Promise<void> {
+    const [tabs, granted] = await Promise.all([chrome.tabs.query({}), chrome.permissions.getAll()]);
+    const open = tabs.filter((t): t is chrome.tabs.Tab & { id: number } => t.id !== undefined);
+    await this.store.update((s) => {
+      const known = new Map(s.tabs.map((t) => [t.tabId, t]));
+      return {
+        ...s,
+        siteAccess: granted.origins ?? [],
+        tabs: open.map((t) => merge(known.get(t.id), t, t.id)),
+      };
+    });
+    await Promise.allSettled(
+      open.filter((t) => !t.discarded && webOrigin(t.url)).map((t) => this.scan(t.id)),
+    );
+    await this.trim();
+  }
+
+  /** Runs the agent in every frame the current grant allows, and replaces what was known about the tab. */
+  async scan(tabId: number): Promise<void> {
+    const target = { tabId, allFrames: true };
+    let frames: FrameState[] = [];
+    try {
+      await chrome.scripting.executeScript({ target, files: [AGENT_FILE] });
+      const results = await chrome.scripting.executeScript({
+        target,
+        func: () => (globalThis as PageGlobal).alloyAgentApi?.report() ?? null,
+      });
+      frames = results.flatMap(({ frameId, documentId, result }) =>
+        isFrameReport(result) && result.elements.length > 0 ? [{ ...result, frameId, documentId }] : [],
+      );
+    } catch {
+      // No access, or the tab went away. Either way nothing in it can be controlled.
+    }
+    if (frames.length > 0) {
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (tab) await this.add(tab, tabId);
+    }
+    await this.setFrames(tabId, () => frames);
+  }
+
+  /** Forgets frames whose page is gone, without waiting for the next full scan. */
+  async prune(tabId: number): Promise<void> {
+    if (!(await this.store.tab(tabId))?.frames.length) return;
+    const live = await chrome.scripting
+      .executeScript({ target: { tabId, allFrames: true }, func: () => null })
+      .then((r) => new Set(r.map((x) => x.documentId)))
+      .catch(() => new Set<string>());
+    await this.setFrames(tabId, (frames) => frames.filter((f) => live.has(f.documentId)));
+  }
+
+  /** Takes a report from a page agent. Which page it came from is Chrome's word, not the report's. */
+  async report(report: FrameReport, sender: chrome.runtime.MessageSender): Promise<void> {
+    const { tab, frameId, documentId } = sender;
+    if (tab?.id === undefined || frameId === undefined || !documentId) return;
+    const tabId = tab.id;
+    if (report.elements.length > 0) await this.add(tab, tabId);
+    await this.setFrames(tabId, (frames) => [
+      ...frames.filter((f) => f.documentId !== documentId && f.frameId !== frameId),
+      ...(report.elements.length > 0 ? [{ ...report, frameId, documentId }] : []),
+    ]);
+  }
+
+  async changed(tabId: number, change: { audible?: boolean }, tab: chrome.tabs.Tab): Promise<void> {
+    await this.store.update((s) => {
+      const known = s.tabs.find((t) => t.tabId === tabId);
+      if (!known && !tab.audible) return s;
+      const next = merge(known, tab, tabId);
+      if (change.audible && !known?.audible) next.activeAt = Date.now();
+      const rest = s.tabs.filter((t) => t.tabId !== tabId);
+      return { ...s, tabs: isWorthKeeping(next, s) ? [...rest, next] : rest };
+    });
+  }
+
+  removed(tabId: number): Promise<void> {
+    return this.store.update((s) => ({ ...s, tabs: s.tabs.filter((t) => t.tabId !== tabId) }));
+  }
+
+  /**
+   * Goes through chrome.scripting rather than a message, so the grant is checked again on every command
+   * and the click that caused it still counts as a user action. documentId makes sure a command never
+   * reaches a page that replaced its target.
+   */
+  async command(target: MediaTarget, action: MediaAction, value: number | null): Promise<void> {
+    let result: unknown;
+    try {
+      const [first] = await chrome.scripting.executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: (mediaId: string, a: MediaAction, v: number | null) =>
+          (globalThis as PageGlobal).alloyAgentApi?.command(mediaId, a, v) ?? null,
+        args: [target.mediaId, action, value],
+      });
+      result = first?.result;
+    } catch {
+      result = null;
+    }
+    if (isRecord(result) && result.ok === true) return;
+    if (isRecord(result) && oneOf(ERROR_CODES)(result.code)) throw new AlloyError(result.code);
+    void this.scan(target.tabId);
+    throw new AlloyError('stale-target');
+  }
+
+  async focus(tabId: number): Promise<void> {
+    try {
+      const tab = await chrome.tabs.update(tabId, { active: true });
+      if (tab) await chrome.windows.update(tab.windowId, { focused: true });
+    } catch {
+      await this.removed(tabId);
+      throw new AlloyError('stale-target', 'The tab is closed');
+    }
+  }
+
+  /** Keeps the agent running on granted sites, and only there. */
+  async syncAgentScript(): Promise<void> {
+    const origins = (await chrome.permissions.getAll()).origins ?? [];
+    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [AGENT_SCRIPT_ID] });
+    if (existing.length > 0) await chrome.scripting.unregisterContentScripts({ ids: [AGENT_SCRIPT_ID] });
+    if (origins.length === 0) return;
+    await chrome.scripting.registerContentScripts([
+      { id: AGENT_SCRIPT_ID, js: [AGENT_FILE], matches: origins, allFrames: true, runAt: 'document_idle' },
+    ]);
+  }
+
+  private add(tab: chrome.tabs.Tab, tabId: number): Promise<void> {
+    return this.store.update((s) =>
+      s.tabs.some((t) => t.tabId === tabId) ? s : { ...s, tabs: [...s.tabs, merge(undefined, tab, tabId)] },
+    );
+  }
+
+  private setFrames(tabId: number, change: (frames: FrameState[]) => FrameState[]): Promise<void> {
+    return this.store.update((s) => ({
+      ...s,
+      tabs: s.tabs.map((t) => {
+        if (t.tabId !== tabId) return t;
+        const frames = change(t.frames);
+        const started = hasPlaying(frames) && !hasPlaying(t.frames);
+        return { ...t, frames, activeAt: started ? Date.now() : t.activeAt };
+      }),
+    }));
+  }
+
+  /** Drops tabs with nothing to show, so the state never becomes a record of what the user has open. */
+  private trim(): Promise<void> {
+    return this.store.update((s) => ({ ...s, tabs: s.tabs.filter((t) => isWorthKeeping(t, s)) }));
+  }
+}
+
+function isWorthKeeping(tab: TabState, state: AlloyState): boolean {
+  return (
+    tab.audible ||
+    tab.frames.length > 0 ||
+    tab.notice !== null ||
+    state.sessions.some((s) => s.tabId === tab.tabId)
+  );
+}
+
+function merge(known: TabState | undefined, tab: chrome.tabs.Tab, tabId: number): TabState {
+  const origin = webOrigin(tab.url);
+  return {
+    tabId,
+    windowId: tab.windowId,
+    origin,
+    title: origin === null ? null : (tab.title ?? '').slice(0, 300) || null,
+    audible: tab.audible ?? false,
+    muted: tab.mutedInfo?.muted ?? false,
+    activeAt: known?.activeAt ?? 0,
+    frames: origin === null || origin !== known?.origin ? [] : known.frames,
+    notice: known?.notice ?? null,
+  };
+}

@@ -1,0 +1,105 @@
+// Entry point of the service worker. It wires Chrome events to the coordinators and keeps no state itself.
+// Listeners must be registered synchronously, or Chrome will not wake the worker for them.
+import { serve } from '../core/messaging.ts';
+import { nowPlaying, listSources } from '../core/sources.ts';
+import { showCaptureBadge } from './badge.ts';
+import { CaptureCoordinator } from './capture.ts';
+import { Preferences } from './preferences.ts';
+import { StateStore } from './store.ts';
+import { TabRegistry } from './tabs.ts';
+
+const store = new StateStore();
+const preferences = new Preferences();
+const tabs = new TabRegistry(store);
+const capture = new CaptureCoordinator(store, preferences);
+
+/** For work nobody is waiting on. The outcome is already visible in the shared state. */
+const inBackground = (work: Promise<unknown>) => void work.catch(() => undefined);
+
+async function refresh(): Promise<void> {
+  await capture.reconcile();
+  await tabs.refresh();
+}
+
+serve('worker', {
+  'state.refresh': refresh,
+  'capture.start': async ({ tabId }) => {
+    await capture.start(tabId);
+    await showCaptureBadge(tabId, true);
+  },
+  'capture.stop': async ({ tabId }) => {
+    await capture.stop(tabId);
+    await showCaptureBadge(tabId, false);
+  },
+  'tab.volume': ({ tabId, volume }) => capture.setVolume(tabId, volume),
+  'tab.mute': ({ tabId, muted }) => capture.setMuted(tabId, muted),
+  'tab.focus': ({ tabId }) => tabs.focus(tabId),
+  'media.command': ({ target, action, value }) => tabs.command(target, action, value),
+  'settings.update': async (patch) => {
+    const settings = await preferences.update(patch);
+    if (patch.masterVolume !== undefined) await capture.setMaster(settings.masterVolume);
+  },
+  'settings.reset': async () => {
+    const settings = await preferences.reset();
+    await capture.setMaster(settings.masterVolume);
+  },
+  'agent.report': (report, sender) => tabs.report(report, sender),
+  'audio.ended': async ({ tabId }) => {
+    await capture.stop(tabId, 'interrupted');
+    await showCaptureBadge(tabId, false);
+  },
+});
+
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (tab?.id !== undefined) inBackground(runCommand(command, tab.id));
+});
+
+async function runCommand(command: string, tabId: number): Promise<void> {
+  // The key press granted access to this tab, so look at it first.
+  await refresh();
+  if (command === 'toggle-capture') {
+    const active = (await store.session(tabId)) !== undefined;
+    await (active ? capture.stop(tabId) : capture.start(tabId));
+    await showCaptureBadge(tabId, !active);
+  }
+  if (command === 'toggle-pip') {
+    const player = nowPlaying(listSources(await store.read()).filter((s) => s.tabId === tabId))?.players.find(
+      (p) => p.can.pip.status === 'supported',
+    );
+    if (player) await tabs.command(player.target, 'pip', null);
+  }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  inBackground(
+    (async () => {
+      // First, because it is the only change here with a privacy consequence.
+      if (change.status ?? change.url) {
+        await capture.leaveIfMoved(tabId);
+        await showCaptureBadge(tabId, (await store.session(tabId)) !== undefined);
+      }
+      if (change.mutedInfo && change.mutedInfo.reason !== 'capture') {
+        await capture.mutedInBrowser(tabId, change.mutedInfo.muted);
+      }
+      await tabs.changed(tabId, change, tab);
+      if (change.status === 'loading') await tabs.prune(tabId);
+      if (change.status === 'complete' && tab.url) await tabs.scan(tabId);
+    })(),
+  );
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  inBackground(capture.tabClosed(tabId));
+  inBackground(tabs.removed(tabId));
+});
+
+// Also fires when the audio page dies, which wakes the worker so the views stop showing a dead session.
+chrome.tabCapture.onStatusChanged.addListener(({ status }) => {
+  if (status === 'stopped' || status === 'error') inBackground(capture.reconcile());
+});
+
+const accessChanged = () => inBackground(tabs.syncAgentScript().then(refresh));
+chrome.permissions.onAdded.addListener(accessChanged);
+chrome.permissions.onRemoved.addListener(accessChanged);
+chrome.runtime.onInstalled.addListener(accessChanged);
+chrome.runtime.onStartup.addListener(accessChanged);
