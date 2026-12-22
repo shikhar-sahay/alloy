@@ -1,0 +1,716 @@
+{
+  "results": {
+    "A": [
+      {
+        "id": "uncaptured baseline",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "refused without invocation",
+        "pass": true,
+        "observed": "Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured."
+      },
+      {
+        "id": "refusal leaves ordinary audio alone",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "refusal shows as error state",
+        "pass": true,
+        "observed": {
+          "gain": 1,
+          "muted": false,
+          "reason": "Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured.",
+          "state": "error",
+          "tabId": 1564230184
+        }
+      },
+      {
+        "id": "keyboard shortcut grants and starts capture",
+        "pass": true,
+        "observed": "processing"
+      },
+      {
+        "id": "no host access is held",
+        "pass": true,
+        "observed": {
+          "origins": [],
+          "permissions": [
+            "activeTab",
+            "storage",
+            "tabCapture",
+            "scripting",
+            "offscreen"
+          ]
+        }
+      },
+      {
+        "id": "duplicate start is refused",
+        "pass": true,
+        "observed": "This tab is already being captured"
+      },
+      {
+        "id": "duplicate start does not disturb the session",
+        "pass": true,
+        "observed": "processing"
+      },
+      {
+        "id": "Chrome itself, asked for a second id on a captured tab",
+        "observed": "Cannot capture a tab with an active stream."
+      },
+      {
+        "id": "restart needs no second gesture while the grant lasts",
+        "pass": true,
+        "observed": true
+      },
+      {
+        "id": "popup opens from its shortcut",
+        "pass": true,
+        "observed": true
+      },
+      {
+        "id": "popup button starts capture",
+        "pass": true,
+        "observed": "processing"
+      },
+      {
+        "id": "popup is closed",
+        "pass": true,
+        "observed": true
+      },
+      {
+        "id": "capture outlives the popup",
+        "pass": true,
+        "observed": {
+          "1000": -20
+        }
+      },
+      {
+        "id": "chrome://version after a shortcut press",
+        "observed": {
+          "state": "processing",
+          "reason": null
+        }
+      }
+    ],
+    "B": [
+      {
+        "id": "before capture",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "routed output matches the original, no doubling",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "capture without routing silences the tab",
+        "pass": true,
+        "observed": {
+          "440": -120
+        }
+      },
+      {
+        "id": "stopping the track alone restores audio",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "native tab mute is on",
+        "pass": true,
+        "observed": {
+          "extensionId": "ciffbcfpidicemmekjpojikakncjekif",
+          "muted": true,
+          "reason": "extension"
+        }
+      },
+      {
+        "id": "native tab mute does NOT silence a captured tab",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "the same mute applies once capture stops",
+        "pass": true,
+        "observed": {
+          "440": -120
+        }
+      },
+      {
+        "id": "capturing an already muted tab makes it audible",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "element volume and gain multiply",
+        "pass": true,
+        "observed": {
+          "440": -32
+        }
+      }
+    ],
+    "C": [
+      {
+        "id": "gain 1",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "gain 0.5",
+        "pass": true,
+        "observed": {
+          "440": -26
+        }
+      },
+      {
+        "id": "gain 0.25",
+        "pass": true,
+        "observed": {
+          "440": -32
+        }
+      },
+      {
+        "id": "gain 0.1",
+        "pass": true,
+        "observed": {
+          "440": -40
+        }
+      },
+      {
+        "id": "gain 1",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "gain 2",
+        "pass": true,
+        "observed": {
+          "440": -14
+        }
+      },
+      {
+        "id": "gain is clamped to 2",
+        "pass": true,
+        "observed": 2
+      },
+      {
+        "id": "mute",
+        "pass": true,
+        "observed": {
+          "440": -120
+        }
+      },
+      {
+        "id": "unmute returns to the previous gain",
+        "pass": true,
+        "observed": {
+          "440": -26
+        }
+      },
+      {
+        "id": "100 rapid changes settle correctly",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "10 start times, ms, including message round trips",
+        "observed": [
+          73,
+          76,
+          67,
+          71,
+          74,
+          70,
+          68,
+          70,
+          73,
+          73
+        ]
+      },
+      {
+        "id": "level after 10 restarts",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "restored after stop",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "silent time around start and stop, ms, 5 runs, 20 ms resolution",
+        "observed": {
+          "start": [
+            200,
+            120,
+            120,
+            140,
+            120
+          ],
+          "stop": [
+            40,
+            40,
+            20,
+            40,
+            40
+          ]
+        }
+      }
+    ],
+    "D": [
+      {
+        "id": "captured at 25%",
+        "pass": true,
+        "observed": {
+          "440": -32
+        }
+      },
+      {
+        "id": "normal stop restores",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "reload: session state",
+        "pass": true,
+        "observed": {
+          "tabId": 1955209841,
+          "state": "processing",
+          "gain": 0.25,
+          "muted": false,
+          "reason": null
+        }
+      },
+      {
+        "id": "reload: capture and gain persist",
+        "pass": true,
+        "observed": {
+          "440": -32
+        }
+      },
+      {
+        "id": "same-origin navigation: session state",
+        "pass": true,
+        "observed": {
+          "tabId": 1955209841,
+          "state": "processing",
+          "gain": 0.25,
+          "muted": false,
+          "reason": null
+        }
+      },
+      {
+        "id": "same-origin navigation: capture and gain persist",
+        "pass": true,
+        "observed": {
+          "440": -32
+        }
+      },
+      {
+        "id": "cross-origin navigation: session state",
+        "pass": true,
+        "observed": {
+          "tabId": 1955209841,
+          "state": "processing",
+          "gain": 0.25,
+          "muted": false,
+          "reason": null
+        }
+      },
+      {
+        "id": "cross-origin navigation: capture and gain persist",
+        "pass": true,
+        "observed": {
+          "440": -32
+        }
+      },
+      {
+        "id": "stop after navigations restores",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "cross-origin navigation ended the grant, so restart needs a new gesture",
+        "pass": true,
+        "observed": "Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured."
+      },
+      {
+        "id": "tab close: session and audio document are gone",
+        "pass": true,
+        "observed": {
+          "sessions": [],
+          "offscreen": false
+        }
+      },
+      {
+        "id": "tab close: silent",
+        "pass": true,
+        "observed": {
+          "440": -120
+        }
+      },
+      {
+        "id": "captured page crash: session state",
+        "observed": {
+          "tabId": 1955209843,
+          "state": "processing",
+          "gain": 0.25,
+          "muted": false,
+          "reason": null
+        }
+      },
+      {
+        "id": "captured page crash, then reload: state and level",
+        "observed": {
+          "state": "processing",
+          "level": {
+            "440": -32
+          }
+        }
+      },
+      {
+        "id": "captured page crash: stop restores",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "audio document closed abruptly: audio restored",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "audio document closed abruptly: reported as interrupted",
+        "pass": true,
+        "observed": {
+          "gain": 0.25,
+          "muted": false,
+          "reason": "audio context lost",
+          "state": "interrupted",
+          "tabId": 1955209845
+        }
+      },
+      {
+        "id": "capture can start again afterwards",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "graph failure: reported",
+        "pass": true,
+        "observed": "Error: Injected graph failure"
+      },
+      {
+        "id": "graph failure: error state and no leftover document",
+        "pass": true,
+        "observed": {
+          "state": "error",
+          "offscreen": false
+        }
+      },
+      {
+        "id": "graph failure: audio restored",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "extension reload: audio restored",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "extension reload: no stale session",
+        "pass": true,
+        "observed": []
+      },
+      {
+        "id": "extension process crash: audio restored",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "extension process crash: extension contexts still running",
+        "observed": [
+          "page"
+        ]
+      },
+      {
+        "id": "extension process crash: contexts after pressing the shortcut again",
+        "observed": [
+          "page popup.html?tabId=-1"
+        ]
+      }
+    ],
+    "E": [
+      {
+        "id": "three uncaptured tabs",
+        "pass": true,
+        "observed": {
+          "440": -20,
+          "1000": -20,
+          "1700": -20
+        }
+      },
+      {
+        "id": "each tab needs its own invocation",
+        "pass": true,
+        "observed": "Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured."
+      },
+      {
+        "id": "a refused second tab does not disturb the first",
+        "pass": true,
+        "observed": {
+          "440": -20,
+          "1000": -20
+        }
+      },
+      {
+        "id": "three sessions share one audio context",
+        "pass": true,
+        "observed": {
+          "states": [
+            "processing",
+            "processing",
+            "processing"
+          ],
+          "context": {
+            "state": "running",
+            "sampleRate": 44100,
+            "baseLatency": 0.011609977324263039,
+            "outputLatency": 0.032
+          }
+        }
+      },
+      {
+        "id": "three captured tabs at 100%",
+        "pass": true,
+        "observed": {
+          "440": -20,
+          "1000": -20,
+          "1700": -20
+        }
+      },
+      {
+        "id": "only tab 1 lowered",
+        "pass": true,
+        "observed": {
+          "440": -32,
+          "1000": -20,
+          "1700": -20
+        }
+      },
+      {
+        "id": "three different settings at once",
+        "pass": true,
+        "observed": {
+          "440": -32,
+          "1000": -26,
+          "1700": -120
+        }
+      },
+      {
+        "id": "tab 2 navigates cross-origin: nobody changes",
+        "pass": true,
+        "observed": {
+          "440": -32,
+          "1000": -26,
+          "1700": -120
+        }
+      },
+      {
+        "id": "tab 1 closes: others keep their settings",
+        "pass": true,
+        "observed": {
+          "440": -120,
+          "1000": -26,
+          "1700": -120
+        }
+      },
+      {
+        "id": "tab 3 stops: restored, tab 2 unchanged",
+        "pass": true,
+        "observed": {
+          "1000": -26,
+          "1700": -20
+        }
+      },
+      {
+        "id": "all stopped",
+        "pass": true,
+        "observed": {
+          "1000": -20,
+          "1700": -20
+        }
+      },
+      {
+        "id": "audio document closes with the last session",
+        "pass": true,
+        "observed": false
+      },
+      {
+        "id": "three simultaneous starts: exactly one wins",
+        "pass": true,
+        "observed": [
+          true,
+          false,
+          false
+        ]
+      },
+      {
+        "id": "race leaves correct audio",
+        "pass": true,
+        "observed": {
+          "1700": -20
+        }
+      }
+    ],
+    "F": [
+      {
+        "id": "worker stops by itself while a capture runs, seconds",
+        "pass": true,
+        "observed": 30
+      },
+      {
+        "id": "audio document survives the worker",
+        "pass": true,
+        "observed": true
+      },
+      {
+        "id": "gain holds with no worker",
+        "pass": true,
+        "observed": {
+          "440": -32
+        }
+      },
+      {
+        "id": "audio document survives 45 s of silence with no worker",
+        "pass": true,
+        "observed": {
+          "offscreen": true,
+          "worker": false
+        }
+      },
+      {
+        "id": "gain still applies after the silence",
+        "pass": true,
+        "observed": {
+          "440": -32
+        }
+      },
+      {
+        "id": "woken worker recovers the true state",
+        "pass": true,
+        "observed": {
+          "tabId": 1768437967,
+          "state": "processing",
+          "gain": 0.25,
+          "muted": false,
+          "reason": null
+        }
+      },
+      {
+        "id": "control works after wake",
+        "pass": true,
+        "observed": {
+          "440": -26
+        }
+      },
+      {
+        "id": "audio document after window.close() with a sleeping worker",
+        "observed": {
+          "offscreen": false,
+          "workerWoken": true
+        }
+      },
+      {
+        "id": "audio restored without any worker code",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "wake reports the lost session as interrupted",
+        "pass": true,
+        "observed": {
+          "gain": 0.5,
+          "muted": false,
+          "reason": "audio context lost",
+          "state": "interrupted",
+          "tabId": 1768437967
+        }
+      },
+      {
+        "id": "level after 30 stop/start cycles",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      },
+      {
+        "id": "nothing left after 30 cycles",
+        "pass": true,
+        "observed": {
+          "offscreen": false,
+          "sessions": 0
+        }
+      },
+      {
+        "id": "restored after 30 cycles",
+        "pass": true,
+        "observed": {
+          "440": -20
+        }
+      }
+    ]
+  },
+  "environment": {
+    "date": "2026-12-22T14:05:07.733Z",
+    "browser": "Chrome/159.0.8154.112",
+    "os": "Linux 6.18.44-fc-v4990",
+    "cpu": "2 x Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "output": "PulseAudio null sink, 48 kHz, recorded from its monitor"
+  }
+}
