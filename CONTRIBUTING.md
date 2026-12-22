@@ -4,16 +4,21 @@ Read [current status](docs/STATUS.md) and [agent instructions](AGENTS.md) before
 
 ## Coordinate before editing
 
-- Agree the task, milestone, feature IDs, owner, and affected modules. Use the PR or task discussion for current ownership. Assign one integrator for changes that span shared interfaces, permissions, or persistent schema.
-- Agree data ownership, message shapes, compatibility expectations, and migration order before implementing a shared contract in parallel. Record architectural decisions in [DECISIONS.md](docs/DECISIONS.md).
+- Verify the root, branch, HEAD, working tree, remote and upstream. Read the applicable project documents and run baseline checks. Identify existing changes that belong to someone else.
+- Agree the task, milestone, feature IDs, branch owner, and affected module owners. Use the PR or task discussion to record ownership. Assign one integrator for changes that span shared interfaces, permissions, or persistent schema.
+- Agree data ownership, message shapes, compatibility expectations, and migration order before implementing a shared contract in parallel. Coordinate changes to dependencies, the manifest, or build tooling with affected owners. Record architectural decisions in [DECISIONS.md](docs/DECISIONS.md).
 - If edits overlap, notify the other owner, pick an integration order, and review the combined changes. Resolve conflicts against accepted decisions and both authors' intent. Recheck affected behavior after resolution.
 
 ## Branch and review
 
-1. Keep `main` stable. Use short-lived branches such as `codex/m1-capture-lifecycle`, `docs/m1-findings`, or `feat/m3-media-state` from an agreed base.
-2. Use small, coherent commits. Suggested subjects include `docs: record capture lifecycle evidence` and `fix: clear stale media sessions`.
+1. Keep `main` stable. Use short-lived branches such as `codex/m1-capture-lifecycle`, `docs/m1-findings`, or `feat/m3-media-state` from an agreed base. Authorized initial documentation work may take place on `main`.
+2. Commit completed, independently reviewable checkpoints throughout the task. Run targeted checks first, investigate failures, and stage only the checkpoint's changes. Use conventional commit-style subjects such as `docs: record capture lifecycle evidence` and `fix: clear stale media sessions`.
 3. When authorized to use the remote, open a draft PR early for coordination and fill in the [PR template](.github/pull_request_template.md). Include scope, decisions, exact evidence, regressions considered, and outstanding limitations.
 4. Request review from the other developer for shared contracts, permissions, storage changes, security/privacy work, and milestone completion. For other changes agree review depth in the task. Resolve review findings and validate against current `main` before integrating.
-5. Update docs affected by the change, record checks under the [testing strategy](docs/TESTING.md), and update [status](docs/STATUS.md) when a milestone closes. Close a milestone only when its acceptance and exit criteria have evidence and remaining items have an agreed disposition.
+5. Keep feature status, decisions, architecture, and known limitations current. Run the complete applicable validation suite at the milestone boundary. Record the checks under the [testing strategy](docs/TESTING.md), and update [status](docs/STATUS.md) with the acceptance evidence and next assignment.
 
 These are team conventions. Repository branch protection, required checks, and collaborator access have not been verified.
+
+## Synchronize an authorized branch
+
+Verify the destination remote and branch, compare local commits with the target, and push without rewriting shared history. Verify the remote HEAD for the pushed branch and confirm that local upstream tracking agrees. Inspect applicable hosted checks and report their state. If Git reports divergence, coordinate how to integrate both sets of changes before retrying. Force-pushing and rewriting shared history are prohibited.
