@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 280" role="img" aria-labelledby="title desc">
+  <title id="title">Alloy — Media, unified.</title>
+  <desc id="desc">The Alloy wordmark and a three-part geometric mark on a charcoal field.</desc>
+  <rect x="1" y="1" width="1038" height="278" rx="18" fill="#151a20" stroke="#505c69" stroke-width="2"/>
+  <path d="M64 55h72" fill="none" stroke="#8fa8be" stroke-width="2"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, system-ui, sans-serif">
+    <text x="58" y="165" fill="#f4f6f8" font-size="112" font-weight="700" letter-spacing="-5">Alloy</text>
+    <text x="64" y="224" fill="#bac7d4" font-size="34" font-weight="500">Media, unified.</text>
+  </g>
+  <g fill="none" stroke="#35404c" stroke-width="2">
+    <path d="M650 81h98m132 0h96M615 140h114m175 0h72M650 199h98m132 0h96"/>
+    <path d="M650 73v16m-35 43v16m35 43v16m326-134v16m0 43v16m0 43v16"/>
+  </g>
+  <g transform="translate(715 44) scale(2)">
+    <path d="M48 10 88 80H67L48 46 29 80H8Z" fill="#e7edf3"/>
+    <path d="M41 66h14l8 14H33Z" fill="#8fa8be"/>
+    <path d="m48 10 40 70H76L48 30 20 80H8Z" fill="#bac7d4"/>
+  </g>
+</svg>
