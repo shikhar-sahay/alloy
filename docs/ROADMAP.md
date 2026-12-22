@@ -19,7 +19,7 @@ M0–M9 define the proposed delivery sequence. Advance by reviewed evidence and 
 
 ### M0-02 — Repository Presentation, Documentation Refinement and Brand Direction
 
-**Complete.** Refined the public README, added preliminary repository branding, documented the approved design references, and established incremental commits, continuous testing, and branch coordination. Preserved catalogue coverage and the evidence-led [M1 handoff](STATUS.md#next-engineering-milestone).
+**Complete.** Refined the public README, added preliminary repository branding, documented the approved design references, and established incremental commits, continuous testing, and branch coordination. Preserved catalogue coverage and the evidence-led [M1 handoff](STATUS.md#next-step).
 
 ## M1 — Technical Discovery and Feasibility
 
