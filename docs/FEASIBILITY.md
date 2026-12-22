@@ -1,15 +1,22 @@
 # Technical discovery plan
 
-This is the M1 handoff. Every investigation below is **Planned**. The references are starting points for checking contracts and policy. No experiment, measurement, Alloy support claim, or policy approval is recorded at M0-01.
+This is the M1 handoff. All 11 investigations are **Planned** at M0-02. Use the references to check contracts and policy. Start experiments once M1 is assigned.
 
-## Order and evidence
+## Investigation order
 
-1. Establish the smallest unpacked experiment and clean Chrome profile for **F-MV3**. Use separate local origins and known audio/video fixtures as needed. This setup belongs to M1 and requires an assignment.
-2. Run **F-AUD**, beginning with native mute, element volume, and one explicitly activated capture. Test restoration before adding a second capture. Evaluate worker and offscreen lifecycle with **F-MV3**.
-3. Run **F-DISC**, **F-PLAY**, and **F-PIP** on the same fixtures. Record normal-entry-point behavior and restricted cases.
-4. Review **F-DLD** and **F-SUB** contracts and policies before running eligible fixtures. Triage **F-SEG** separately. Scope **F-AUTO**, **F-LOCAL**, and **F-PORT** as follow-ups unless needed for an M1 decision.
+1. Establish the smallest unpacked experiment and clean Chrome profile for [F-MV3](#f-mv3--lifecycle-permissions-and-isolation). Use separate local origins and known audio/video fixtures as needed.
+2. Run [F-AUD](#f-aud--cross-tab-control-capture-and-routing), beginning with native mute, element volume, and one explicitly activated capture. Test restoration before adding a second capture. Evaluate worker and offscreen lifecycle alongside F-MV3.
+3. Run [F-DISC](#f-disc--media-discovery-and-identity), [F-PLAY](#f-play--playback-capabilities), and [F-PIP](#f-pip--native-and-document-picture-in-picture) on the same fixtures. Record normal-entry-point behavior and restricted cases.
+4. Review [F-DLD](#f-dld--direct-resource-downloads) and [F-SUB](#f-sub--accessible-text-tracks) contracts and policies before running eligible fixtures. Triage [F-SEG](#f-seg--segmented-streams-remuxing-and-conversion) separately. Scope [F-AUTO](#f-auto--rule-precedence-and-restoration), [F-LOCAL](#f-local--user-selected-media), and [F-PORT](#f-port--platform-expansion) as follow-ups unless needed for an M1 decision.
 
-For each run, record the investigation and affected feature IDs, date, exact Chrome version/channel, OS and hardware, extension commit and fixture inputs, profile and flags, permissions, exact setup and reproduction steps, expected and observed results, authoritative references and applicable version ranges. Include relevant logs or measurements with sensitive fields removed, repeat runs for lifecycle and performance claims, and state limitations and proposed ADR changes. Distinguish an observed failure from an unrun or blocked check.
+## Evidence for each run
+
+| Record | Include |
+| --- | --- |
+| Question and reference | Investigation and feature IDs, expected behavior, authoritative references, and applicable browser version range. |
+| Environment and inputs | Date, exact Chrome version and channel, OS, hardware, experiment commit, fixture provenance, profile, flags, and permissions. |
+| Reproduction and results | Exact setup and steps, actual observations, sanitized logs and measurements, and pass, fail, blocked, or unrun status. Repeat lifecycle and performance measurements. |
+| Decision impact | Known limitations, evidence still needed, and affected feature statuses or proposed ADR changes. |
 
 Use owned or explicitly authorized fixtures. Use normal browser permission and activation flows. Test idle behavior without an attached worker debugger. Agree measurable audio limits for the candidate target environments before interpreting latency, CPU, memory, peak, and recovery measurements. Report baselines and measurement methods with the results. Put findings in reviewable notes linked from [decisions](DECISIONS.md) and [status](STATUS.md).
 

@@ -1,6 +1,16 @@
 # Testing strategy
 
-There are no application tests or application test commands at M0-01. M1 will record bounded experiments. M2 will establish reproducible build and test commands.
+The repository is at the documentation stage. M1 will record bounded experiments. M2 will establish reproducible build and test commands.
+
+## Validation throughout development
+
+| When | What to run |
+| --- | --- |
+| Before editing | Select the applicable checks from the assigned milestone and record the baseline, including any existing failures. For docs, check scope, links and references, and Git whitespace. |
+| Before each checkpoint commit | Run targeted checks for the changed workflow and its contracts. Use applicable type checking, linting, unit, integration, browser, build, manual acceptance, regression, and documentation checks. Investigate failures before committing. |
+| Before milestone completion | Run the full applicable set, including relevant regressions and acceptance scenarios. For documentation milestones, verify inventory, links, references, assets, agreement with project state, and the final diff. |
+
+For regressions, record the reproduction and expected behavior, then add the smallest durable check at the layer that could catch the defect. Re-run affected flows after integration or conflict resolution.
 
 ## Test layers
 

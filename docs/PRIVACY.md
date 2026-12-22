@@ -1,6 +1,6 @@
 # Engineering privacy specification
 
-This specification guides engineering decisions. A legal privacy policy and Chrome Web Store disclosures are M9 deliverables.
+These are intended engineering requirements. A published legal privacy policy and Chrome Web Store disclosures are M9 deliverables.
 
 ## Defaults and control
 
@@ -26,5 +26,9 @@ Finalize schema, retention periods and migration behavior before enabling durabl
 Use no external backend by default. Any proposed remote processing, sync, telemetry, or transcription needs a concrete requirement, human approval, data-flow review, and updated disclosures before use. Avoid unnecessary requests for artwork and metadata. Keep sensitive media URLs, credentials, and metadata out of external requests and diagnostics unless specifically required, authorized, and reviewed.
 
 Support downloads, subtitle exports, and transcript exports only for accessible media the user is authorized to save or export. Exclude DRM, paywall, authentication and other access-restriction circumvention. Treat direct files, segmented streams, and conversion as separate review decisions.
+
+## Release review
+
+For each feature that collects, stores, or exports data, verify the user action or opt-in, the fields retained, who can access them, and what happens after revocation or deletion. Link the verification to the feature record and security review. [Feature catalogue](FEATURES.md) · [Security requirements](../SECURITY.md)
 
 Before distribution reconcile the listing, privacy disclosures, permission justifications, data use, retention/deletion behavior, and published privacy policy with release behavior. Review applicable requirements against the [Chrome Web Store Program Policies](https://developer.chrome.com/docs/webstore/program-policies/policies).

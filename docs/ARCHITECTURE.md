@@ -1,22 +1,24 @@
 # Provisional architecture
 
-This is a proposal for a Chrome Manifest V3 extension. M1 will evaluate the boundaries and M2 will select the engineering foundation using that evidence. No extension runtime or Alloy compatibility has been demonstrated.
+This proposal describes candidate Chrome Manifest V3 boundaries. M1 collects evidence about browser behavior and M2 uses it to select the engineering foundation. See the [decision record](DECISIONS.md) for the status of each choice.
 
-## Context and responsibilities
+## Runtime boundaries
 
 ```mermaid
 flowchart LR
-  Page["Web page and media elements"] -->|"Untrusted observations"| Content["Content scripts by document"]
-  Content <-->|"Validated messages"| Worker["Service worker coordinator"]
-  UI["Popup, side panel and settings"] <-->|"Commands and snapshots"| Worker
-  Worker <-->|"Settings and reconciliation data"| Store["Extension storage"]
-  Worker <-->|"Capture commands and status"| Audio["Candidate offscreen audio context"]
-  Chrome["Chrome APIs and browser lifecycle"] <--> Worker
-  Chrome -->|"Explicitly activated tab stream"| Audio
-  Audio -->|"Managed output"| Output["Audio device"]
+  Page["Web page and media elements"] -->|Untrusted observations| Content["Content scripts by document"]
+  Content <-->|Validated messages| Worker["Service worker coordinator"]
+  UI["Popup, side panel, and settings"] <-->|Commands and snapshots| Worker
+  Worker <-->|Settings and reconciliation data| Store["Local extension storage"]
+  Worker <-->|Capture commands and status| Audio["Candidate offscreen audio context"]
+  Chrome["Chrome APIs and lifecycle"] <--> Worker
+  Chrome -->|Explicitly activated tab stream| Audio
+  Audio -->|Managed output| Output["Audio device"]
 ```
 
 All arrows show proposed flows. Page and media data are untrusted. Verify browser-provided sender identity and document scope before crossing into privileged coordination. OS routing and source capability remain outside the extension's control.
+
+## Module responsibilities
 
 | Module or context | Proposed responsibility |
 | --- | --- |
@@ -51,10 +53,15 @@ Evaluate per-action API permissions, temporary active-tab access, and optional h
 
 Test modules with deterministic inputs, integration tests at message and storage boundaries, and browser tests on controlled media. Include lifecycle restarts, permission denial, audio restoration, and compatible Chrome/OS combinations. See the [testing strategy](TESTING.md).
 
-## Stack and questions to resolve
+## Foundations to validate
 
 Strict TypeScript is the engineering requirement. React and Vite are initial build/UI candidates. Chrome Extension APIs, content scripts, Chrome storage, and native Picture-in-Picture are platform candidates. Tab Capture, offscreen documents and Web Audio are candidates for independent mixing. Evaluate Vitest and Playwright or another browser harness before selecting tools and a minimum Chrome version.
 
-Resolve permission breadth for discovery, source identity and frame coverage, capture activation, concurrent graph limits, lifecycle recovery, device routing, and PiP activation from extension surfaces first. Establish processing and packaging boundaries for authorized downloads and tracks separately. See the [feasibility plan](FEASIBILITY.md) and [decision log](DECISIONS.md).
+| Decision area | Evidence to collect |
+| --- | --- |
+| Permissions and recovery | [F-MV3](FEASIBILITY.md#f-mv3--lifecycle-permissions-and-isolation) covers grant scope, isolation, worker lifecycle, and reconciliation. |
+| Managed audio | [F-AUD](FEASIBILITY.md#f-aud--cross-tab-control-capture-and-routing) covers activation, playback restoration, concurrent graph limits, routing, and performance. |
+| Playback and floating controls | [F-DISC](FEASIBILITY.md#f-disc--media-discovery-and-identity), [F-PLAY](FEASIBILITY.md#f-play--playback-capabilities), and [F-PIP](FEASIBILITY.md#f-pip--native-and-document-picture-in-picture) cover target identity, frame coverage, controls, and surface-specific activation. |
+| Downloads and tracks | [F-DLD](FEASIBILITY.md#f-dld--direct-resource-downloads), [F-SUB](FEASIBILITY.md#f-sub--accessible-text-tracks), and [F-SEG](FEASIBILITY.md#f-seg--segmented-streams-remuxing-and-conversion) cover accessible, authorized inputs and separate processing and packaging constraints. |
 
 A possible implementation layout is `src/` with `background/`, `content/`, `media/`, `audio/`, `video/`, `downloads/`, `subtitles/`, `transcripts/`, `library/`, `automation/`, `popup/`, `sidepanel/`, `settings/`, and `shared/`, alongside `tests/`. Create directories as their responsibilities are implemented.
