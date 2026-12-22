@@ -9,27 +9,30 @@
 | Initial platform | Google Chrome, Manifest V3 |
 | Proposed store title | Alloy — All-in-One Media Controller |
 | Repository | `alloy` |
+| Development | Two developers collaborating through Codex and Claude Code |
+
+## Product vision
+
+Alloy is the central place to manage media in Chrome. A single source view connects quick playback actions, per-tab audio adjustments, longer workflows with subtitles and downloads, and preferences that can follow a user back to a site. Controls share source identity, state, and capability information across surfaces.
 
 ## Problem and audience
 
-Media controls are spread across tabs, site players, browser affordances, and single-purpose extensions. Users must find the right source, remember which controls a site offers, and repeatedly restore preferences. Alloy brings those workflows together for people who keep multiple media tabs open, students reviewing course material, people multitasking with audio or video, and users who need consistent playback or accessibility controls.
+Browser media controls are scattered across individual tabs, site players, and extensions with separate interfaces. When audio overlaps or a user returns to a lecture, the first task is often finding the right tab and reconstructing its settings. Alloy is for people who keep several sources open, students reviewing course material, people multitasking during meetings, and users who benefit from consistent keyboard, playback, or accessibility controls.
 
-## Vision and use cases
-
-Alloy should feel at home in Chrome. A user can find the tab producing sound, pause it or return to it, and manage multiple supported sources from one place. When a user needs more control, Alloy can offer site preferences, mixing and equalization for managed audio, video adjustments, and floating playback. Users can revisit a moment through timestamp bookmarks or accessible transcripts and manage files or text tracks they are authorized to export.
+## Intended workflows
 
 - Pause competing audio during a meeting and restore eligible settings when it ends.
-- Follow a lecture with captions, search the available transcript, and jump to bookmarked timestamps.
+- Change a lecture’s speed, repeat a passage, search its accessible transcript, and revisit a bookmarked timestamp.
 - Keep a supported video visible while working in another tab.
-- Adjust playback and audio for a site and apply those choices on a later visit.
-- Save an accessible, authorized resource and follow its download status.
+- Adjust playback and audio for a site, or switch several eligible settings with a media scene.
+- Save an authorized resource and follow its download status, or open user-selected local media with captions.
 
 ## Product principles
 
-- Keep everyday controls simple. Expose precise controls when users seek them.
+- Keep everyday controls simple. Use progressive disclosure for precise controls and advanced workflows.
 - Unify media state and interactions across eligible tabs, with predictable defaults and accessible keyboard behavior.
 - Show which sources are detected, which are controllable, and which are known to be unsupported. Report failed actions and permission limits in context.
-- Deliver functional workflows with evidence, clear module boundaries, and measured performance.
+- Favor durable, useful workflows. Require evidence, clear module boundaries, and measured performance.
 - Keep processing and preferences local by default. Give users visibility into permissions, capture, history, and data deletion.
 
 ## Capability map and surfaces

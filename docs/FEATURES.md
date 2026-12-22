@@ -2,12 +2,19 @@
 
 This catalogue records long-term intent. IDs identify capabilities and remain stable as delivery changes. Related entries may share an engine while defining different user-facing outcomes.
 
-Every entry has implementation status **Planned** at M0-01. No feasibility status below represents Alloy validation. Update an entry's implementation status with evidence as it advances, following [agent instructions](../AGENTS.md).
+Every entry has implementation status **Planned** at M0-02. Delivery priority, feasibility, and implementation status are separate. Advance implementation status with evidence as described in the [agent instructions](../AGENTS.md).
 
 - **Priority** uses Core for a primary workflow, Planned for a substantial extension of that workflow, and Exploratory for a capability with significant open questions.
-- **Feasibility** uses Candidate for plausible behavior with no project validation, Discovery when a browser or design experiment is needed, and Review when policy, privacy, resource, or platform review also gates delivery.
+- **Feasibility** uses Candidate for plausible behavior awaiting project evidence, Discovery when a browser or design experiment is needed, and Review when policy, privacy, resource, or platform review also gates delivery.
 - **Phase** is a provisional allocation in the [roadmap](ROADMAP.md). Follow-ups require separately approved scope. F-prefixed dependencies refer to [investigations](FEASIBILITY.md).
 - Shared [security](../SECURITY.md), [privacy](PRIVACY.md), [design](DESIGN.md), and [testing](TESTING.md) obligations apply to every row.
+
+| Find a capability | Sections |
+| --- | --- |
+| Discover and play | [Media Centre](#unified-media-centre) · [Video playback](#advanced-video-playback) · [Picture-in-Picture](#picture-in-picture-and-mini-player) · [Local player](#local-media-player) |
+| Manage audio | [Mixer](#advanced-audio-mixer) · [Equalizer](#equalizer-and-audio-processing-engine) · [Automation](#smart-media-automation) |
+| Work with media and text | [Downloads](#download-manager) · [Subtitles](#subtitle-management) · [Transcripts](#transcript-workspace) · [Library and sessions](#media-library-and-session-management) |
+| Customize and integrate | [Settings](#personalization-and-settings) · [Command palette](#command-palette) · [Activity](#media-activity-dashboard) · [Browser integration](#browser-integration) · [Future platforms](#future-platform-expansion) |
 
 ## Unified Media Centre
 
