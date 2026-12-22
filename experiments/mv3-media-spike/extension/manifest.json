@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Alloy M1 media spike (experiment)",
+  "version": "0.0.1",
+  "description": "Technical experiment for ALLOY-M1-01. Captures a tab only after you ask it to.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "tabCapture", "offscreen", "scripting", "storage"],
+  "optional_host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": { "default_title": "Alloy M1 spike", "default_popup": "popup.html" },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+A" }
+    },
+    "toggle-capture": {
+      "suggested_key": { "default": "Alt+Shift+C" },
+      "description": "Start or stop capture of the current tab"
+    },
+    "toggle-pip": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "Toggle native Picture-in-Picture for the first eligible video"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Web Audio only</title>
+<button id="go">Play 1500 Hz with Web Audio</button>
+<script>
+  go.onclick = () => {
+    const c = new AudioContext(), o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = 1500; g.gain.value = 0.1; o.connect(g).connect(c.destination); o.start();
+  };
+</script></html>

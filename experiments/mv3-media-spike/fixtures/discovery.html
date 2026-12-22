@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Discovery fixture</title>
+<h1>Media discovery</h1>
+<audio id="static-audio" src="/tone-440-10.wav" controls></audio>
+<video id="static-video" src="media/clip.webm" controls width="200"></video>
+<audio id="broken" src="/missing.wav"></audio>
+<audio id="empty"></audio>
+<audio id="live"></audio>
+<div id="open-host"></div><div id="closed-host"></div>
+<div id="view"></div>
+<iframe id="same" title="same origin" src="frame.html"></iframe>
+<iframe id="cross" title="cross origin"></iframe>
+<script>
+  const other = location.port === '8971' ? 'http://127.0.0.1:8972' : 'http://localhost:8971';
+  document.getElementById('cross').src = `${other}/frame.html`;
+  for (const [host, mode, id] of [['open-host', 'open', 'in-open'], ['closed-host', 'closed', 'in-closed']]) {
+    const a = Object.assign(new Audio('/tone-500-10.wav'), { id });
+    document.getElementById(host).attachShadow({ mode }).append(a);
+  }
+  // A MediaStream has no finite duration and cannot be seeked, like a live broadcast.
+  const ctx = new AudioContext(), dest = ctx.createMediaStreamDestination(), osc = ctx.createOscillator();
+  osc.connect(dest); osc.start();
+  document.getElementById('live').srcObject = dest.stream;
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Fixture title', artist: 'Fixture artist' });
+  // Used by the harness and by hand from the console.
+  function insert(id) { document.body.append(Object.assign(new Audio('/tone-800-10.wav'), { id })); }
+  function route(id) { history.pushState({}, '', `?route=${id}`); view.replaceChildren(Object.assign(new Audio('/tone-900-10.wav'), { id })); }
+</script></html>

@@ -1,0 +1,20 @@
+{
+  "name": "alloy-mv3-media-spike",
+  "private": true,
+  "version": "0.0.1",
+  "description": "ALLOY-M1-01 feasibility experiment. Not the Alloy extension.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "fixtures": "node fixtures/server.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/*.test.js\"",
+    "check": "npm run typecheck && npm test",
+    "browser": "node harness/run.js"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}

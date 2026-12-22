@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Alloy M1 spike</title>
+<link rel="stylesheet" href="popup.css">
+<main>
+  <h1>Alloy M1 spike <small>experiment</small></h1>
+  <section aria-label="This tab">
+    <p>This tab: <strong id="state" data-state="inactive" role="status">inactive</strong></p>
+    <p id="reason" role="alert"></p>
+    <div class="row">
+      <button id="start">Capture this tab</button>
+      <button id="stop">Stop and restore</button>
+    </div>
+    <div class="row">
+      <button id="discover">Find media</button>
+      <button id="pip">Toggle PiP</button>
+    </div>
+  </section>
+  <section aria-label="Captured tabs"><h2>Sessions</h2><div id="sessions"></div></section>
+  <section aria-label="Media found"><h2>Media</h2><pre id="media">Not scanned</pre></section>
+  <section aria-label="Diagnostics"><h2>Log</h2><pre id="log"></pre></section>
+</main>
+<script type="module" src="popup.js"></script>
+</html>

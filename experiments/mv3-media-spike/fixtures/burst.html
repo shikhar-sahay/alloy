@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Burst fixture</title>
+<button id="go">Start bursts</button><p>One 30 ms burst at every whole second of wall-clock time.</p>
+<script>
+  const hz = Number(new URLSearchParams(location.search).get('hz')) || 2000;
+  go.onclick = () => {
+    const c = new AudioContext();
+    let last = 0;
+    setInterval(() => {
+      const next = Math.ceil((Date.now() + 100) / 1000) * 1000;
+      if (next === last) return;
+      last = next;
+      const at = c.currentTime + (next - (performance.timeOrigin + performance.now())) / 1000;
+      const o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = hz; g.gain.value = 0.2; o.connect(g).connect(c.destination);
+      o.start(at); o.stop(at + 0.03);
+    }, 200);
+  };
+</script></html>

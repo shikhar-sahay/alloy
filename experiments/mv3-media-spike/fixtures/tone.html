@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Tone fixture</title>
+<h1 id="h"></h1><audio id="tone" controls loop></audio>
+<p><a id="same" href="">Same-origin navigation</a> <a id="cross" href="">Cross-origin navigation</a></p>
+<script>
+  const hz = Number(new URLSearchParams(location.search).get('hz')) || 440;
+  document.title = h.textContent = `${hz} Hz tone on ${location.origin}`;
+  tone.src = `/tone-${hz}-10.wav`;
+  same.href = `tone.html?hz=${hz}&n=${Date.now()}`;
+  cross.href = `${location.port === '8971' ? 'http://127.0.0.1:8972' : 'http://localhost:8971'}/tone.html?hz=${hz}`;
+</script></html>
