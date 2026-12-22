@@ -32,6 +32,10 @@ M0–M9 define the proposed delivery sequence. Advance by reviewed evidence and 
 - **Exclusions** Production extension, polished UI, production providers or adapters, and release commitments.
 - **Outstanding risks** Activation restrictions, concurrency, audio recovery, performance, and policy gates.
 
+### ALLOY-M1-01 — Manifest V3 Technical Feasibility and Audio Architecture Spikes
+
+**Complete. M1 stays open until its exit review.** Built a [reproducible experiment](../experiments/mv3-media-spike/README.md) and recorded [findings](findings/ALLOY-M1-01.md). Capture, independent gain on three tabs, restoration and worker lifecycle were verified in Chrome 159 on Linux. Before M1 can exit, maintainers need to run the [human checks](findings/ALLOY-M1-01.md#pending-human-verification) and review [ADR-004, 005, 007 and 010 to 012](DECISIONS.md).
+
 ## M2 — Engineering Foundation
 
 - **Objective** Establish a reproducible, minimally installable extension.

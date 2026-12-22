@@ -6,23 +6,44 @@
 | --- | --- | --- |
 | [M0-01](ROADMAP.md#m0-01--repository-initialization-product-specification-and-project-governance) | Complete | Canonical product and engineering documents, 171 feature IDs across 16 categories, M0–M9 roadmap, 11 planned investigations, and repository governance. Initialization commit `97f49afb5d37c80bfda20bbdd3f7b514806962a1` was pushed to `origin/main`. |
 | [M0-02](ROADMAP.md#m0-02--repository-presentation-documentation-refinement-and-brand-direction) | Complete | Redesigned [README](../README.md), preliminary [banner](assets/branding/hero.svg) and [symbol](assets/branding/symbol.svg), documentation audit, approved [design direction](DESIGN.md), incremental development protocol, and refreshed M1 handoff. |
+| [ALLOY-M1-01](ROADMAP.md#alloy-m1-01--manifest-v3-technical-feasibility-and-audio-architecture-spikes) | Complete, M1 exit review pending | [MV3 experiment](../experiments/mv3-media-spike/README.md), browser harness with measured audio output, and [findings](findings/ALLOY-M1-01.md). |
 
-The repository contains documentation and static SVG assets. The [catalogue](FEATURES.md) retains all 171 features with Planned implementation status. Extension implementation and M1 experiments have yet to begin. There is no application dependency, command set, application test suite, or hosted CI workflow.
+The repository contains documentation, static SVG assets and one experiment. The production extension has not been started. The [catalogue](FEATURES.md) retains all 171 features with Planned implementation status. There is no hosted CI workflow, so all checks are run locally.
 
-At M0-02 delivery, `origin/main` was verified at the M0-01 commit. M0-02 was prepared on the local branch `codex/m0-02-repository-presentation`. Remote publication requires explicit authorization. Collaborator access and hosted branch settings have yet to be verified.
+ALLOY-M1-01 started from `8a04cdc` and was committed directly to `main`, as its assignment authorized.
+
+## What M1-01 established
+
+Tested in Chrome for Testing 159 on Linux with a virtual audio device.
+
+- Independent volume across tabs works. Three captured tabs held separate gain and mute, and ordinary audio returned after every ending tested.
+- The user must activate each tab once. A mixer for all tabs without activation is not possible.
+- Processing continues while the service worker sleeps, and state is recovered on wake.
+- Native tab mute does not silence a captured tab.
+- Capture continues when a tab moves to another site.
+- Capture adds about 72 ms of delay and a gap of 0.12 to 0.2 s at the start.
+- Audio with no media element can be captured but not played, paused or seeked.
+
+## Limits of the evidence
+
+- Nobody has listened to this on real speakers yet. Windows, macOS, stock Chrome and real sites are untested.
+- Clipping, output device changes, permission prompts and long sessions are untested.
+- Downloads, text tracks, segmented streams, Document PiP and automatic PiP were reviewed from documentation only.
+- The assignment referred to `ALLOY-M1-UI-DIRECTION.md` and `ALLOY-M1-EXPERIMENT-MATRIX.md`. Neither was supplied, so [DESIGN.md](DESIGN.md) and [FEASIBILITY.md](FEASIBILITY.md) were used. Compare them with the findings if they exist.
 
 ## Decisions and open questions
 
-- [ADR-008](DECISIONS.md#adr-008--compact-system-font-first-design-direction) records the Apple macOS Control Centre, IINA, and Raycast design direction and system-font-first typography. Production tokens, final navigation, and the permanent brand identity remain open.
-- [ADR-009](DECISIONS.md#adr-009--incremental-validation-and-collaboration) records incremental commits, continuous validation, coordination of shared changes, and verified remote synchronization when authorized.
-- The [architecture](ARCHITECTURE.md) remains provisional. M1 must evaluate permission scope and worker lifetime, audio capture activation, playback restoration and concurrent routing, media discovery and floating playback eligibility, and the boundaries of authorized downloads and text workflows.
+- [ADR-008](DECISIONS.md#adr-008--compact-system-font-first-design-direction) and [ADR-009](DECISIONS.md#adr-009--incremental-validation-and-collaboration) remain the accepted design direction and workflow.
+- [ADR-004](DECISIONS.md#adr-004--coordinated-mv3-contexts-and-local-state), [ADR-005](DECISIONS.md#adr-005--capture-backed-processing-for-eligible-audio) and [ADR-007](DECISIONS.md#adr-007--native-media-controls-and-floating-playback) now have supporting evidence and are ready for review.
+- [ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph), [ADR-011](DECISIONS.md#adr-011--permission-model-and-minimum-chrome-version) and [ADR-012](DECISIONS.md#adr-012--capture-across-navigation) are new proposals. ADR-012 is a product decision about consent.
+- [ADR-006](DECISIONS.md#adr-006--build-ui-and-testing-candidates) stays open for M2.
 - A software license and private security reporting channel remain maintainer decisions.
 
-## Next engineering milestone
+## Next step
 
-[M1 — Technical Discovery and Feasibility](ROADMAP.md#m1--technical-discovery-and-feasibility) is next. It requires a separate assignment to Claude Code. The handoff is ready locally once the developer has the M0-02 branch or an integrated copy, the required repository access, and a suitable Chrome test environment.
+Close [M1](ROADMAP.md#m1--technical-discovery-and-feasibility) before starting M2. [M2](ROADMAP.md#m2--engineering-foundation) needs its own assignment.
 
-1. Open [CLAUDE.md](../CLAUDE.md) and load [AGENTS.md](../AGENTS.md). Read this status page, the M1 roadmap entry, [product specification](PRODUCT.md), related [features](FEATURES.md), [design direction](DESIGN.md), and [decisions](DECISIONS.md).
-2. Verify the checkout, agree a task branch and owner, and use the [feasibility plan](FEASIBILITY.md#investigation-order) with the [testing](TESTING.md), [architecture](ARCHITECTURE.md), [security](../SECURITY.md), and [privacy](PRIVACY.md) requirements.
-3. Start with permissions and lifecycle on a controlled Chrome profile. Compare native mute and element volume before one explicitly activated capture. Verify ordinary playback restoration before attempting concurrent capture. Establish discovery, playback, and PiP baselines using controlled fixtures. Review policy and authorization before downloads or text tracks.
-4. Commit small, validated experiments and report environment, fixture provenance, observations, limitations, and decision implications. Leave production extension code, polished UI, tooling selection, and distribution for their assigned milestones.
+1. Run the [human checks](findings/ALLOY-M1-01.md#pending-human-verification), at least 1 to 6 on Windows and macOS, and record results in the findings.
+2. Review the proposed ADRs and mark each accepted, changed or rejected.
+3. Agree budgets for delay, start gap and CPU.
+4. Assign M2. Its owner should begin with [the architecture evidence](ARCHITECTURE.md#evidence-from-m1) and treat the experiment as a reference, not as a base to extend.

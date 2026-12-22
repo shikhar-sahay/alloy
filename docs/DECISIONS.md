@@ -77,7 +77,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Proposal** Use a worker coordinator, isolated content scripts, validated messaging, capability-aware targets and versioned local storage.
 - **Rationale** Clear boundaries and reconciliation can keep long-running behavior independent of the popup.
 - **Consequences** Document target identity, startup state, grants, and retry/recovery behavior before building shared contracts.
-- **Evidence** The [proposed architecture](ARCHITECTURE.md) and official references under F-MV3 and F-DISC. Alloy runtime evidence is pending.
+- **Evidence** The [proposed architecture](ARCHITECTURE.md) and official references under F-MV3 and F-DISC. [ALLOY-M1-01](findings/ALLOY-M1-01.md#f--lifecycle-and-recovery) supports the coordinator, validated messages and reconciliation in Chrome 159 on Linux. Ready for human review.
 - **Reconsider when** Discovery, frame, lifecycle, security or permission findings cannot support the candidate design.
 
 ### ADR-005 — Capture-backed processing for eligible audio
@@ -89,7 +89,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Proposal** Evaluate explicit tab capture and offscreen Web Audio for managed sources alongside native mute and element-volume paths.
 - **Rationale** Managed audio needs stream and graph ownership outside the popup.
 - **Consequences** Concurrency and routing limits may change the support envelope. Output safety, visible capture, and restoration are acceptance gates.
-- **Evidence** Official references and experiment plan under F-AUD in [FEASIBILITY.md](FEASIBILITY.md). Alloy audio evidence is pending.
+- **Evidence** Official references and experiment plan under F-AUD in [FEASIBILITY.md](FEASIBILITY.md). [ALLOY-M1-01](findings/ALLOY-M1-01.md#summary) demonstrated activation, routing, independent gain on three tabs and restoration in Chrome 159 on Linux, with about 72 ms of added delay. Real devices and other systems are pending. Ready for human review.
 - **Reconsider when** Activation, simultaneous capture, output routing, resource budget or recovery makes the proposed path unsuitable.
 
 ### ADR-006 — Build, UI and testing candidates
@@ -101,7 +101,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Proposal** Evaluate TypeScript with strict settings, React, Vite, Vitest, and a Chrome-capable browser harness. Select build dependencies in M2.
 - **Rationale** The same build must package multiple extension contexts and support credible browser validation.
 - **Consequences** Maintain the required quality standard and leave tooling selection open pending packaging, extension loading and lifecycle results.
-- **Evidence** M0-01 proposed stack and [testing strategy](TESTING.md). Tooling evaluation is pending.
+- **Evidence** M0-01 proposed stack and [testing strategy](TESTING.md). The [M1 harness](../experiments/mv3-media-spike/README.md) used raw DevTools targets because Playwright attaches to service workers, and an attached debugger prevents idle termination. Build and UI tooling evaluation is pending.
 - **Reconsider when** A candidate fails reproducibility, packaging, performance, or coverage needs.
 
 ### ADR-007 — Native media controls and floating playback
@@ -113,5 +113,41 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Proposal** Start from standards-based media and native browser affordances. Investigate Document PiP where native controls leave a demonstrated gap.
 - **Rationale** Reuse browser support and keep site-specific maintenance bounded.
 - **Consequences** Some controls will be unavailable on particular sites or extension surfaces. Document evidence and justify exceptions case by case.
-- **Evidence** F-DISC, F-PLAY and F-PIP in the [feasibility plan](FEASIBILITY.md). Compatibility is pending.
+- **Evidence** F-DISC, F-PLAY and F-PIP in the [feasibility plan](FEASIBILITY.md). [ALLOY-M1-01](findings/ALLOY-M1-01.md#media-discovery-and-playback) verified element control and native PiP on local fixtures. Real-site compatibility and Document PiP are pending.
 - **Reconsider when** Test results reveal an important unsupported workflow and a reviewable alternative.
+
+### ADR-010 — Mute captured tabs in the audio graph
+
+- **Status** Proposed
+- **Date** 2026-12-22
+- **Context** Native tab mute did not silence a captured tab, and capturing a muted tab made it audible. MED-009 and AUD-003 expect one mute state.
+- **Options considered** Native mute only, graph mute only, or one mute action that picks the path by capture state.
+- **Proposal** Offer one mute action. Use native mute for uncaptured tabs and graph mute for captured tabs. On start, read the native state and begin muted if the tab was muted. On stop, carry the current state back to native mute.
+- **Rationale** Users should not have to know which path is active, and starting capture must not unexpectedly produce sound.
+- **Consequences** Chrome's own muted icon will not always match. Changes made through Chrome's tab menu during capture must be observed and applied.
+- **Evidence** [ALLOY-M1-01, routing](findings/ALLOY-M1-01.md#b--audio-routing). The combined action has not been built.
+- **Reconsider when** Chrome changes the interaction, or other platforms behave differently.
+
+### ADR-011 — Permission model and minimum Chrome version
+
+- **Status** Proposed
+- **Date** 2026-12-22
+- **Context** Capture and current-tab control worked with no host access. Other tabs and cross-origin frames were not reachable that way.
+- **Options considered** Broad host access at install, `activeTab` only, or `activeTab` with optional host access.
+- **Proposal** Install with `activeTab`, `tabCapture`, `offscreen`, `scripting` and `storage`. Request host access and `downloads` only when a user turns on a feature that needs them. Set the minimum to Chrome 116.
+- **Rationale** This is the narrowest set that supports the mixer, and store policy asks for the narrowest set.
+- **Consequences** The Media Centre has a limited mode until host access is granted and must say so. Chrome 116 is the oldest version with the required APIs, but only 159 was tested, so test the chosen minimum in M2.
+- **Evidence** [Activation](findings/ALLOY-M1-01.md#a--single-tab-capture), [discovery](findings/ALLOY-M1-01.md#media-discovery-and-playback) and [version references](findings/ALLOY-M1-01.md#secondary-investigations).
+- **Reconsider when** Prompt testing shows optional access is confusing, or a newer API justifies a higher minimum.
+
+### ADR-012 — Capture across navigation
+
+- **Status** Proposed. Needs a human product decision
+- **Date** 2026-12-22
+- **Context** Chrome keeps a capture running when the tab moves to a different site. [PRIVACY.md](PRIVACY.md) requires explicit activation and a visible source.
+- **Options considered** Keep capture until stopped, stop on every cross-origin navigation, or keep it and make the new site clearly visible.
+- **Proposal** Keep capture within the same origin. On a cross-origin navigation stop and restore, unless the user has chosen to keep the tab managed.
+- **Rationale** Consent was given for what the user was hearing. A tab-level opt-in serves people who browse within a managed tab.
+- **Consequences** Restarting on the new site needs a gesture. Detecting an origin change has to be verified without broad host access.
+- **Evidence** [ALLOY-M1-01, restoration](findings/ALLOY-M1-01.md#d--audio-restoration).
+- **Reconsider when** User testing shows stopping is more surprising than continuing.

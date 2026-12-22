@@ -2,7 +2,7 @@
 
 **One extension. Complete media control.** Alloy is an all-in-one media toolkit in development for Google Chrome. Its goal is to give you one place to find what’s playing, control eligible sources, and carry your audio and playback preferences across tabs.
 
-**Status** · Documentation stage · Chrome first · Manifest V3 · [M1 technical discovery is next](docs/STATUS.md)
+**Status** · Technical discovery · Chrome first · Manifest V3 · [M1 findings ready for review](docs/STATUS.md)
 
 [Product experience](#product-experience) · [Planned capabilities](#planned-capabilities) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Getting started](#getting-started) · [Documentation](#documentation)
 
@@ -84,7 +84,7 @@ flowchart TD
 | Milestone | Focus | Status |
 | --- | --- | --- |
 | **M0** | Repository initialization, specification, and presentation | Complete |
-| **M1** | Technical discovery and feasibility | Next assignment |
+| **M1** | Technical discovery and feasibility | [Findings](docs/findings/ALLOY-M1-01.md) in review |
 | **M2** | Engineering foundation | Planned |
 | **M3** | Core Media Centre | Planned |
 | **M4** | Audio infrastructure | Planned |
@@ -109,14 +109,14 @@ git clone https://github.com/shikhar-sahay/alloy.git
 cd alloy
 ```
 
-This is a documentation-stage repository. Extension installation, development commands, and application tests will arrive with the M2 engineering foundation. Alloy is developed by two people working with Codex and Claude Code. Contributors can use the [collaboration guide](CONTRIBUTING.md) to coordinate assignments, commits, and reviews.
+The product extension does not exist yet. Its installation, development commands, and tests will arrive with the M2 engineering foundation. The [M1 experiment](experiments/mv3-media-spike/README.md) can be loaded to try the audio findings. Alloy is developed by two people working with Codex and Claude Code. Contributors can use the [collaboration guide](CONTRIBUTING.md) to coordinate assignments, commits, and reviews.
 
 ## Documentation
 
 | Area | Canonical references |
 | --- | --- |
 | Product and design | [Product specification](docs/PRODUCT.md) · [Design direction](docs/DESIGN.md) |
-| Architecture and discovery | [Architecture](docs/ARCHITECTURE.md) · [Feasibility plan](docs/FEASIBILITY.md) · [Decision records](docs/DECISIONS.md) |
+| Architecture and discovery | [Architecture](docs/ARCHITECTURE.md) · [Feasibility plan](docs/FEASIBILITY.md) · [M1 findings](docs/findings/ALLOY-M1-01.md) · [Decision records](docs/DECISIONS.md) |
 | Roadmap and tracking | [Roadmap](docs/ROADMAP.md) · [Feature catalogue](docs/FEATURES.md) · [Current status](docs/STATUS.md) |
 | Engineering standards | [Testing strategy](docs/TESTING.md) · [Pull request template](.github/pull_request_template.md) |
 | Security and privacy | [Security requirements](SECURITY.md) · [Engineering privacy specification](docs/PRIVACY.md) |

@@ -1,6 +1,6 @@
 # Provisional architecture
 
-This proposal describes candidate Chrome Manifest V3 boundaries. M1 collects evidence about browser behavior and M2 uses it to select the engineering foundation. See the [decision record](DECISIONS.md) for the status of each choice.
+This proposal describes candidate Chrome Manifest V3 boundaries. [ALLOY-M1-01](findings/ALLOY-M1-01.md) supplies the first browser evidence and M2 uses it to select the engineering foundation. See the [decision record](DECISIONS.md) for the status of each choice.
 
 ## Runtime boundaries
 
@@ -38,6 +38,21 @@ All arrows show proposed flows. Page and media data are untrusted. Verify browse
 - The audio context owns live streams and graphs. The worker and UI observe confirmed state. A durable preference may describe intended processing but cannot grant or restart capture.
 - Local storage holds preferences and user-requested library data with versioned schemas. Evaluate extension session storage for temporary state and IndexedDB only when justified. Limit content-script access to protected state. Plan migrations, bounds, user resets and deletion before collecting activity data.
 - Use typed requests and explicit outcomes with version, request identity, and target scope. Validate payload and sender at each trust boundary. Check permissions and target revision when executing. Design mutations for retries, stale messages, partial failure, duplicate events, and concurrent start/stop. UI surfaces refresh from confirmed outcomes.
+
+## Evidence from M1
+
+These constraints were observed in Chrome 159 on Linux and should shape M2 contracts. [Findings](findings/ALLOY-M1-01.md) hold the method and limits.
+
+- **Stream ownership** The worker stops after about 30 s while the offscreen document keeps processing. The audio document is the only owner of live state. The worker mirrors it in session storage and reconciles on every wake.
+- **One audio document** An extension gets a single offscreen document, so all tabs share one document and one `AudioContext`, with a gain node per tab. Create it with the `USER_MEDIA` reason.
+- **Activation** Each tab needs its own user invocation, and host access does not replace it. The mixer covers activated tabs, never all tabs.
+- **Fail toward sound** A captured tab is silent until it is routed. On any failure after acquisition, stop the tracks first. Chrome then restores ordinary output.
+- **Mute** Native tab mute has no effect on a captured tab. See [ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph).
+- **Navigation** Capture and gain persist across reload and cross-origin navigation, although the page grant ends. See [ADR-012](DECISIONS.md#adr-012--capture-across-navigation).
+- **Serialization** Run start, stop and document teardown through one queue.
+- **Target identity** Tab, `documentId` and element id reject commands aimed at a page or element that has been replaced.
+- **Confirm results** Some commands fail silently, such as seeking a live stream. Report the state read back, not the request.
+- **Extension crash** Ordinary audio returns but the extension stays dead until the user reloads it. It cannot report this itself.
 
 ## Media paths and lifecycle
 

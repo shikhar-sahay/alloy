@@ -1,6 +1,23 @@
 # Testing strategy
 
-The repository is at the documentation stage. M1 will record bounded experiments. M2 will establish reproducible build and test commands.
+The repository contains documentation and one bounded experiment. M2 will establish the product's build and test commands.
+
+## Experiment commands
+
+Run these in `experiments/mv3-media-spike`. The [README](../experiments/mv3-media-spike/README.md) lists requirements and manual steps.
+
+| Command | Covers | Does not show |
+| --- | --- | --- |
+| `npm run check` | Strict types, state machine, message validation, classification, manifest | Any browser behavior |
+| `npm run browser` | Real Chrome on Linux with measured audio output | Real speakers, Windows, macOS, real sites |
+
+Lessons for later harnesses:
+
+- Measure what the output device receives. A `processing` state does not prove that anything is audible.
+- Never attach a debugger to the service worker during idle tests. Playwright does so automatically.
+- Do not start Chrome with autoplay or capture bypass flags. Send real input for anything that needs activation.
+- Test restoration with several sessions. With one, closing the audio document hides a missing track stop.
+- Break the behavior on purpose once and confirm the check fails.
 
 ## Validation throughout development
 

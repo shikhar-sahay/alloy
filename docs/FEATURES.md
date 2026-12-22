@@ -2,10 +2,10 @@
 
 This catalogue records long-term intent. IDs identify capabilities and remain stable as delivery changes. Related entries may share an engine while defining different user-facing outcomes.
 
-Every entry has implementation status **Planned** at M0-02. Delivery priority, feasibility, and implementation status are separate. Advance implementation status with evidence as described in the [agent instructions](../AGENTS.md).
+Every entry has implementation status **Planned**. M1 experiments changed feasibility only. Delivery priority, feasibility, and implementation status are separate. Advance implementation status with evidence as described in the [agent instructions](../AGENTS.md).
 
 - **Priority** uses Core for a primary workflow, Planned for a substantial extension of that workflow, and Exploratory for a capability with significant open questions.
-- **Feasibility** uses Candidate for plausible behavior awaiting project evidence, Discovery when a browser or design experiment is needed, and Review when policy, privacy, resource, or platform review also gates delivery.
+- **Feasibility** uses Candidate for plausible behavior awaiting project evidence, Discovery when a browser or design experiment is needed, Review when policy, privacy, resource, or platform review also gates delivery, and Validated when the core behavior was reproduced within the conditions recorded in [ALLOY-M1-01](findings/ALLOY-M1-01.md). Validated is not a compatibility claim.
 - **Phase** is a provisional allocation in the [roadmap](ROADMAP.md). Follow-ups require separately approved scope. F-prefixed dependencies refer to [investigations](FEASIBILITY.md).
 - Shared [security](../SECURITY.md), [privacy](PRIVACY.md), [design](DESIGN.md), and [testing](TESTING.md) obligations apply to every row.
 
@@ -26,28 +26,28 @@ Use document-scoped source identities. Report detected, controllable (by action)
 | MED-002 | Play and pause state | Identify playing and paused sources | Locate active and resumable media | Core | M3 | MED-001 | Candidate | Starting and pausing a fixture updates its row. |
 | MED-003 | Media metadata | Show titles, artwork, site and available metadata | Identify each source | Core | M3 | MED-001, F-DISC | Discovery | Show sanitized fields and a usable fallback when fields are missing. |
 | MED-004 | Playback progress | Show elapsed time and duration when available | See current position | Core | M3 | MED-002 | Candidate | Progress tracks a seek and unknown duration has a defined display. |
-| MED-005 | Cross-tab play and pause | Control an eligible source in another tab | Control media in place | Core | M3 | MED-001, F-PLAY | Discovery | A command controls the selected source and surfaces rejections. |
+| MED-005 | Cross-tab play and pause | Control an eligible source in another tab | Control media in place | Core | M3 | MED-001, F-PLAY | Validated | A command controls the selected source and surfaces rejections. |
 | MED-006 | Global play and pause | Apply play or pause across eligible sources | Manage several players together | Planned | M3 | MED-005 | Discovery | Selected command reports per-source outcomes including denied starts. |
 | MED-007 | Pause all | Provide one action to pause all eligible sources | Stop competing playback quickly | Core | M3 | MED-005 | Candidate | All eligible playing fixtures are asked to pause and failures are shown. |
 | MED-008 | Global mute and unmute | Toggle eligible media tabs as a group | Silence and resume a group | Planned | M4 | MED-009 | Discovery | The mute group is visible and preexisting mute preferences are preserved. |
 | MED-009 | Per-tab mute and unmute | Control the selected tab's native mute state | Silence a tab consistently | Core | M3 | F-AUD | Discovery | The selected tab's actual mute state updates without changing another tab. |
-| MED-010 | Source seeking | Seek within a source's supported range | Reach a specific moment | Core | M3 | MED-004, F-PLAY | Discovery | An in-range seek lands at the requested position within fixture tolerance. |
+| MED-010 | Source seeking | Seek within a source's supported range | Reach a specific moment | Core | M3 | MED-004, F-PLAY | Validated | An in-range seek lands at the requested position within fixture tolerance. |
 | MED-011 | Previous and next track | Expose track commands if accessible | Navigate queues across tabs | Exploratory | M3 | MED-001, F-DISC | Discovery | Eligible fixtures change item and unavailable actions explain their state. |
 | MED-012 | Jump to source | Focus the source window and tab | Return to the player quickly | Core | M3 | MED-001 | Candidate | Selecting a source focuses the right window and tab or reports closure. |
 | MED-013 | Pinned sources | Save frequently accessed eligible sources | Keep important media easy to find | Planned | M7 | MED-001, Privacy specification | Candidate | A pin survives UI restart and handles an unavailable source. |
 | MED-014 | Recently played | Surface recent media in the Centre | Resume a recent task | Planned | M7 | LIB-004 | Candidate | Recent entries follow library settings and disappear after clearing. |
-| MED-015 | Multi-element handling | Separate distinct players within one tab | Avoid acting on the wrong player | Core | M3 | MED-001, F-DISC | Discovery | Two fixture elements remain separately addressable across replacement. |
+| MED-015 | Multi-element handling | Separate distinct players within one tab | Avoid acting on the wrong player | Core | M3 | MED-001, F-DISC | Validated | Two fixture elements remain separately addressable across replacement. |
 | MED-016 | Unavailable sources | Distinguish detection, eligibility and absence | Understand missing controls | Core | M3 | MED-001, INT-009 | Candidate | A stale target cannot receive a command intended for its replacement. |
 | MED-017 | Activity indicators | Show unified current media activity | Find the tabs that are active | Core | M3 | MED-002 | Candidate | Indicators update across tabs and clear on removal. |
 
 ## Advanced Audio Mixer
 
-Distinguish element volume, native tab mute, explicitly activated tab capture, processing, and routing. Bound gain and avoid clipping. Throughout capture, prove restoration and document limits using F-AUD.
+Distinguish element volume, native tab mute, explicitly activated tab capture, processing, and routing. Bound gain and avoid clipping. Throughout capture, prove restoration and document limits using F-AUD. Native mute has no effect on a captured tab, so AUD-003 and MED-009 depend on [ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph).
 
 | ID | Feature | Description | User value | Priority | Phase | Dependencies | Feasibility | Preliminary acceptance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | AUD-001 | Master volume | Apply a master level to managed sources | Set overall loudness | Core | M4 | AUD-002, F-AUD | Discovery | The managed fixture set follows master level while preserving relative levels. |
-| AUD-002 | Independent tab volume | Adjust a selected tab using an eligible path | Balance concurrent sources | Core | M4 | F-AUD | Discovery | Adjusting one of two supported tabs leaves the other at its previous measured level. |
+| AUD-002 | Independent tab volume | Adjust a selected tab using an eligible path | Balance concurrent sources | Core | M4 | F-AUD | Validated | Adjusting one of two supported tabs leaves the other at its previous measured level. |
 | AUD-003 | Mixer tab mute | Expose native tab mute in the mixer | Silence a tab from the workspace | Core | M4 | MED-009 | Candidate | Mixer and Centre reflect the same confirmed tab mute state. |
 | AUD-004 | Mixer global mute | Expose group mute from the mixer | Silence a session quickly | Planned | M4 | MED-008 | Discovery | Mixer displays the mute scope and reports partial outcomes. |
 | AUD-005 | Per-site volume | Persist a level preference for an eligible site | Avoid repeated adjustments | Planned | M4 | AUD-002, Site preference schema | Candidate | An opted-in setting applies on a revisit and can be removed. |
@@ -63,7 +63,7 @@ Distinguish element volume, native tab mute, explicitly activated tab capture, p
 | AUD-015 | Output device selection | Select supported audio sinks when permitted | Route audio to the intended device | Exploratory | M4 | F-AUD | Discovery | On a supported setup the chosen sink is confirmed and failure preserves usable output. |
 | AUD-016 | Capture-state indicators | Show starting, active, interrupted and stopped capture | Understand when tab audio is managed | Core | M4 | F-AUD | Discovery | UI reflects actual capture and exposes a stop action after reopening. |
 | AUD-017 | Bounded gain | Allow limited amplification on managed sources | Lift quiet sources safely | Planned | M4 | EQ-008, EQ-011 | Discovery | Gain requests remain within reviewed limits and peak warnings are visible. |
-| AUD-018 | Ordinary playback restoration | Tear down processing and restore normal audio | Avoid stranded or duplicated sound | Core | M4 | F-AUD, AUD-016 | Discovery | Stopping or losing capture restores the eligible baseline output and releases resources. |
+| AUD-018 | Ordinary playback restoration | Tear down processing and restore normal audio | Avoid stranded or duplicated sound | Core | M4 | F-AUD, AUD-016 | Validated | Stopping or losing capture restores the eligible baseline output and releases resources. |
 
 ## Equalizer and Audio Processing Engine
 
@@ -93,7 +93,7 @@ Prefer standards-based HTML5 controls. Gate adapters on demonstrated gaps and re
 
 | ID | Feature | Description | User value | Priority | Phase | Dependencies | Feasibility | Preliminary acceptance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| VID-001 | Playback speed | Set rate for an eligible player | Match viewing pace | Core | M5 | F-PLAY | Discovery | A supported fixture confirms the requested rate. |
+| VID-001 | Playback speed | Set rate for an eligible player | Match viewing pace | Core | M5 | F-PLAY | Validated | A supported fixture confirms the requested rate. |
 | VID-002 | Remember site speed | Store a site's preferred rate | Avoid repeated setup | Planned | M5 | VID-001, Site preference schema | Candidate | Opted-in rate is restored on an eligible revisit. |
 | VID-003 | Custom speed preferences | Save selected rates or step sizes | Reach familiar speeds efficiently | Planned | M5 | VID-001 | Candidate | A saved valid rate is selectable and invalid inputs are rejected. |
 | VID-004 | Skip forward and back | Seek by an offset | Revisit or skip sections | Core | M5 | MED-010 | Candidate | Both directions respect the observed seekable range. |
@@ -116,10 +116,10 @@ Prefer native capabilities. Prove activation in each surface and make fallback b
 
 | ID | Feature | Description | User value | Priority | Phase | Dependencies | Feasibility | Preliminary acceptance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PIP-001 | One-click Picture-in-Picture | Open an eligible video in native floating playback | Multitask with video visible | Core | M5 | F-PIP | Discovery | One supported user action opens PiP or explains the rejection. |
+| PIP-001 | One-click Picture-in-Picture | Open an eligible video in native floating playback | Multitask with video visible | Core | M5 | F-PIP | Validated | One supported user action opens PiP or explains the rejection. |
 | PIP-002 | Media Centre activation | Request PiP from a selected Centre source | Open floating playback from the workspace | Core | M5 | PIP-001, MED-001 | Discovery | An eligible Centre action opens the chosen source within proven activation limits. |
 | PIP-003 | Return to source | Focus the tab from the floating workflow | Return to full player controls | Planned | M5 | MED-012, F-PIP | Discovery | A supported return action focuses the exact source or explains closure. |
-| PIP-004 | Shortcut | Invoke available PiP by keyboard | Open PiP with less navigation | Planned | M5 | INT-004, PIP-001 | Discovery | Assigned shortcut works within the verified activation path. |
+| PIP-004 | Shortcut | Invoke available PiP by keyboard | Open PiP with less navigation | Planned | M5 | INT-004, PIP-001 | Validated | Assigned shortcut works within the verified activation path. |
 | PIP-005 | Automatic PiP | Offer opt-in floating video when switching tabs | Keep a video visible when multitasking | Exploratory | M5 follow-up | F-PIP, Opt-in preference | Discovery | A validated trigger opens only eligible selected media and respects opt-out. |
 | PIP-006 | Floating controls | Offer the controls the floating surface supports | Operate the player in place | Planned | M5 | PIP-001, F-PIP | Discovery | On supported configurations controls act on the current source and update on closure. |
 | PIP-007 | Custom mini-player | Explore Document Picture-in-Picture for richer controls | Support focused floating workflows | Exploratory | M5 follow-up | F-PIP | Discovery | A fixture establishes opening, focus, cleanup, and control limits. |
