@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Web Audio only</title>
+  <button id="go">Play</button>
+  <script>
+    go.onclick = () => {
+      const c = new AudioContext();
+      const o = new OscillatorNode(c, { frequency: 1500 });
+      o.connect(new GainNode(c, { gain: 0.1 })).connect(c.destination);
+      o.start();
+    };
+  </script>
+</html>

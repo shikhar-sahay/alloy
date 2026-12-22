@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Tone</title>
+  <h1>Tone</h1>
+  <audio id="tone" controls loop></audio>
+  <a id="same">Same site</a>
+  <a id="other">Other site</a>
+  <script>
+    const hz = Number(new URLSearchParams(location.search).get('hz')) || 440;
+    document.title = `${hz} Hz tone`;
+    tone.src = `/tone-${hz}-10.wav`;
+    same.href = `tone.html?hz=${hz}&again`;
+    other.href = `${location.port === '8981' ? 'http://127.0.0.1:8982' : 'http://localhost:8981'}/tone.html?hz=${hz}`;
+  </script>
+</html>

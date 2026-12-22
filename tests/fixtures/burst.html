@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Bursts</title>
+  <button id="go">Start</button>
+  <script>
+    // One 30 ms burst at every whole second of wall-clock time, so two tabs can be compared.
+    const hz = Number(new URLSearchParams(location.search).get('hz'));
+    go.onclick = () => {
+      const c = new AudioContext();
+      let last = 0;
+      setInterval(() => {
+        const next = Math.ceil((Date.now() + 100) / 1000) * 1000;
+        if (next === last) return;
+        last = next;
+        const when = c.currentTime + (next - (performance.timeOrigin + performance.now())) / 1000;
+        const o = new OscillatorNode(c, { frequency: hz });
+        o.connect(new GainNode(c, { gain: 0.2 })).connect(c.destination);
+        o.start(when);
+        o.stop(when + 0.03);
+      }, 200);
+    };
+  </script>
+</html>

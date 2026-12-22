@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Many players</title>
+  <audio id="first" src="/tone-440-10.wav" controls></audio>
+  <audio id="second" src="/tone-1000-10.wav" controls></audio>
+  <audio id="broken" src="/missing.wav"></audio>
+  <audio id="empty"></audio>
+  <div id="host"></div>
+  <script>
+    const hidden = new Audio('/tone-500-10.wav');
+    document.getElementById('host').attachShadow({ mode: 'closed' }).append(hidden);
+    window.insert = () => document.body.append(Object.assign(new Audio('/tone-800-10.wav'), { id: 'late' }));
+  </script>
+</html>

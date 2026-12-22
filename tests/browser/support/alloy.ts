@@ -1,0 +1,220 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test as base, chromium, expect, type BrowserContext, type Page } from '@playwright/test';
+import type { AlloyState } from '../../../src/core/model.ts';
+import { SITE } from '../../fixtures/server.ts';
+import { DIST, run } from './desktop.ts';
+import { DEBUG_PORT, Popup } from './popup.ts';
+import { Speaker } from './speaker.ts';
+
+export const KEYS = { popup: 'alt+shift+a', capture: 'alt+shift+c', pip: 'alt+shift+p' } as const;
+/** Level of every fixture tone when nothing touches it. */
+export const NORMAL = -20;
+export const at = (volume: number) => NORMAL + 20 * Math.log10(volume);
+
+export class Alloy {
+  readonly context: BrowserContext;
+  readonly id: string;
+  readonly speaker: Speaker;
+  readonly errors: string[] = [];
+  private panelPage: Page | null = null;
+
+  constructor(context: BrowserContext, id: string, speaker: Speaker) {
+    this.context = context;
+    this.id = id;
+    this.speaker = speaker;
+    context.on('page', (page) => this.collectErrors(page));
+  }
+
+  private collectErrors(page: Page): void {
+    page.on('pageerror', (e) => {
+      if (page.url().startsWith('chrome-extension:')) this.errors.push(e.message);
+    });
+    page.on('console', (m) => {
+      if (m.type() === 'error' && page.url().startsWith('chrome-extension:')) this.errors.push(m.text());
+    });
+  }
+
+  url(page: 'popup' | 'sidepanel'): string {
+    return `chrome-extension://${this.id}/${page}.html`;
+  }
+
+  async open(path: string, site = SITE): Promise<Page> {
+    const page = await this.context.newPage();
+    await page.goto(`${site}/${path}`);
+    return page;
+  }
+
+  /** A looping tone, started with a real click as a person would. */
+  async tone(hz: number, site = SITE): Promise<Page> {
+    const page = await this.open(`tone.html?hz=${hz}`, site);
+    await play(page);
+    return page;
+  }
+
+  /** The side panel's page in a window of its own, which leaves the tab under test in front. */
+  async panel(view?: 'Overview' | 'Mixer' | 'Settings'): Promise<Page> {
+    if (!this.panelPage || this.panelPage.isClosed()) {
+      const opened = this.context.waitForEvent('page');
+      const helper = await this.context.newPage();
+      await helper.goto(this.url('sidepanel'));
+      await helper.evaluate(
+        (url) => chrome.windows.create({ url, width: 460, height: 900, left: 900 }),
+        this.url('sidepanel'),
+      );
+      await opened;
+      await expect
+        .poll(() => this.context.pages().filter((p) => p.url() === this.url('sidepanel')).length)
+        .toBe(2);
+      this.panelPage =
+        this.context.pages().find((p) => p !== helper && p.url() === this.url('sidepanel')) ?? helper;
+      await helper.close();
+    }
+    if (view) await this.panelPage.getByRole('button', { name: view, exact: true }).click();
+    return this.panelPage;
+  }
+
+  /** A key press through the X server, which Chrome counts as the user invoking the extension. */
+  async press(keys: string, page: Page): Promise<void> {
+    await page.bringToFront();
+    await page.waitForTimeout(350);
+    run('xdotool', ['key', '--clearmodifiers', keys]);
+  }
+
+  async popup(page: Page): Promise<Popup> {
+    await this.press(KEYS.popup, page);
+    return Popup.find(this.url('popup'));
+  }
+
+  async capture(page: Page): Promise<void> {
+    const before = await this.sessions();
+    await this.press(KEYS.capture, page);
+    await expect
+      .poll(async () => (await this.sessions()).filter((s) => s.status === 'active').length)
+      .toBe(before.length + 1);
+  }
+
+  async state(): Promise<AlloyState> {
+    const page = await this.panel();
+    const stored = await page.evaluate(() => chrome.storage.session.get('state'));
+    return stored.state as AlloyState;
+  }
+
+  async sessions(): Promise<AlloyState['sessions']> {
+    return (await this.state()).sessions;
+  }
+
+  async contexts(type: `${chrome.runtime.ContextType}`): Promise<number> {
+    const page = await this.panel();
+    return page.evaluate(
+      (wanted) =>
+        chrome.runtime
+          .getContexts({})
+          .then((all) => all.filter((c) => (c.contextType as string) === wanted).length),
+      type,
+    );
+  }
+
+  /** null means silent. */
+  async hear(expected: Record<number, number | null>): Promise<void> {
+    const tones = Object.keys(expected).map(Number);
+    const heard = await this.speaker.levels(tones);
+    tones.forEach((hz, i) => {
+      const want = expected[hz] ?? null;
+      const got = heard[i] ?? Number.NaN;
+      if (want === null) expect(got, `${hz} Hz should be silent`).toBeLessThan(-60);
+      else
+        expect(
+          Math.abs(got - want),
+          `${hz} Hz at ${got.toFixed(1)} dBFS, expected ${want.toFixed(1)}`,
+        ).toBeLessThan(0.8);
+    });
+  }
+
+  /** Ends the service worker the way Chrome does when it is idle. */
+  async stopWorker(): Promise<void> {
+    const cdp = await this.context.newCDPSession(await this.panel());
+    const { targetInfos } = await cdp.send('Target.getTargets');
+    const worker = targetInfos.find((t) => t.type === 'service_worker' && t.url.includes(this.id));
+    if (worker) await cdp.send('Target.closeTarget', { targetId: worker.targetId });
+    await cdp.detach();
+  }
+}
+
+export const play = (page: Page) =>
+  page
+    .evaluate(() => 0)
+    .then(async () => {
+      await page.locator('h1').click();
+      await page
+        .locator('audio')
+        .first()
+        .evaluate((el: HTMLAudioElement) => el.play());
+    });
+
+interface Options {
+  /** Loads a copy of the build that already holds site access, because Chrome's own prompt cannot be automated. */
+  allSites: boolean;
+}
+
+export const test = base.extend<Options & { alloy: Alloy }>({
+  allSites: [false, { option: true }],
+  alloy: async ({ allSites }, provide) => {
+    const dir = mkdtempSync(join(tmpdir(), 'alloy-'));
+    let extension = DIST;
+    if (allSites) {
+      extension = join(dir, 'extension');
+      cpSync(DIST, extension, { recursive: true });
+      const file = join(extension, 'manifest.json');
+      const manifest = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      manifest.host_permissions = manifest.optional_host_permissions;
+      delete manifest.optional_host_permissions;
+      writeFileSync(file, JSON.stringify(manifest));
+    }
+    const context = await chromium.launchPersistentContext(join(dir, 'profile'), {
+      channel: 'chromium',
+      headless: false,
+      viewport: null,
+      ignoreDefaultArgs: ['--disable-extensions'],
+      args: [
+        `--disable-extensions-except=${extension}`,
+        `--load-extension=${extension}`,
+        `--remote-debugging-port=${DEBUG_PORT}`,
+        '--window-size=860,900',
+        '--window-position=0,0',
+        '--proxy-server=direct://',
+      ],
+    });
+    const worker =
+      context.serviceWorkers().find((w) => w.url().endsWith('/background.js')) ??
+      (await context.waitForEvent('serviceworker'));
+    const id = new URL(worker.url()).host;
+    // Chrome does not assign suggested shortcuts to extensions loaded from the command line. This is what
+    // chrome://extensions/shortcuts does when a person sets them.
+    const settings = await context.newPage();
+    await settings.goto('chrome://extensions/shortcuts');
+    await settings.evaluate(async (extensionId) => {
+      const api = (
+        chrome as unknown as { developerPrivate: { updateExtensionCommand: (c: object) => Promise<void> } }
+      ).developerPrivate;
+      for (const [commandName, key] of [
+        ['_execute_action', 'A'],
+        ['toggle-capture', 'C'],
+        ['toggle-pip', 'P'],
+      ]) {
+        await api.updateExtensionCommand({ extensionId, commandName, keybinding: `Alt+Shift+${key ?? ''}` });
+      }
+    }, id);
+    await settings.close();
+    const speaker = new Speaker();
+    const alloy = new Alloy(context, id, speaker);
+    await provide(alloy);
+    speaker.close();
+    await context.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    expect(alloy.errors, 'errors in extension pages').toEqual([]);
+  },
+});
+
+export { expect };
