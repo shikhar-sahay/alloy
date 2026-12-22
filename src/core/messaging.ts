@@ -1,0 +1,154 @@
+// One protocol for every context. A contract names each request, who may send it, and what it carries.
+import { AlloyError, ERROR_CODES, toAlloyError, type ErrorCode } from './errors.ts';
+import { isFrameReport, isMediaTarget, MEDIA_ACTIONS } from './model.ts';
+import { isSettingsPatch } from './settings.ts';
+import { bool, finite, int, isRecord, nullable, object, oneOf, range, text, type Check } from './validate.ts';
+
+export type Context = 'ui' | 'worker' | 'offscreen' | 'content';
+
+interface Request<P> {
+  from: readonly Context[];
+  params: Check<P>;
+}
+const request = <P>(from: readonly Context[], params: Check<P>): Request<P> => ({ from, params });
+
+const UI = ['ui'] as const;
+const tab = object({ tabId: int });
+export const volume = range(0, 1);
+
+export const workerContract = {
+  'state.refresh': request(UI, object({})),
+  'capture.start': request(UI, tab),
+  'capture.stop': request(UI, tab),
+  'tab.volume': request(UI, object({ tabId: int, volume })),
+  'tab.mute': request(UI, object({ tabId: int, muted: bool })),
+  'tab.focus': request(UI, tab),
+  'media.command': request(
+    UI,
+    object({ target: isMediaTarget, action: oneOf(MEDIA_ACTIONS), value: nullable(finite) }),
+  ),
+  'settings.update': request(UI, isSettingsPatch),
+  'settings.reset': request(UI, object({})),
+  'agent.report': request(['content'], isFrameReport),
+  'audio.ended': request(['offscreen'], tab),
+};
+
+export const offscreenContract = {
+  'audio.prepare': request(['worker'], object({ master: volume })),
+  'audio.attach': request(
+    ['worker'],
+    object({ tabId: int, origin: text(300), streamId: text(500), volume, muted: bool }),
+  ),
+  'audio.detach': request(['worker'], tab),
+  'audio.volume': request(['worker'], object({ tabId: int, volume })),
+  'audio.mute': request(['worker'], object({ tabId: int, muted: bool })),
+  'audio.master': request(['worker'], object({ master: volume })),
+  'audio.list': request(['worker'], object({})),
+};
+
+type Contract = Record<string, Request<never>>;
+type Contracts = { worker: typeof workerContract; offscreen: typeof offscreenContract };
+export type Target = keyof Contracts;
+export type RequestType<T extends Target> = keyof Contracts[T] & string;
+export type Params<T extends Target, K extends RequestType<T>> =
+  Contracts[T][K] extends Request<infer P> ? P : never;
+
+type Reply = { ok: true; value: unknown } | { ok: false; code: ErrorCode; detail: string };
+
+function parseReply(reply: unknown): Reply {
+  if (isRecord(reply)) {
+    if (reply.ok === true) return { ok: true, value: reply.value };
+    if (reply.ok === false && typeof reply.detail === 'string' && oneOf(ERROR_CODES)(reply.code)) {
+      return { ok: false, code: reply.code, detail: reply.detail };
+    }
+  }
+  return { ok: false, code: 'internal', detail: 'No valid reply' };
+}
+
+/** Chrome pairs each reply with its request, so no correlation id is needed. */
+export async function call<T extends Target, K extends RequestType<T>>(
+  to: T,
+  type: K,
+  params: Params<T, K>,
+  timeoutMs = 8000,
+): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new AlloyError('timeout', `${type} took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  try {
+    const reply = parseReply(await Promise.race([chrome.runtime.sendMessage({ to, type, params }), timeout]));
+    if (reply.ok) return reply.value;
+    throw new AlloyError(reply.code, reply.detail);
+  } catch (error) {
+    throw toAlloyError(error);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const PAGES: Record<string, Context> = {
+  '/popup.html': 'ui',
+  '/sidepanel.html': 'ui',
+  '/offscreen.html': 'offscreen',
+  '/background.js': 'worker',
+};
+
+/**
+ * Content scripts carry the extension's id too, so the id alone proves nothing. Chrome fills in the
+ * sender URL, and only the extension's own pages can have one of the paths above.
+ */
+export function identify(sender: chrome.runtime.MessageSender, extensionId: string): Context | null {
+  if (sender.id !== extensionId || !sender.url || !URL.canParse(sender.url)) return null;
+  const url = new URL(sender.url);
+  if (url.protocol === 'chrome-extension:')
+    return url.host === extensionId ? (PAGES[url.pathname] ?? null) : null;
+  return sender.tab ? 'content' : null;
+}
+
+export type Handlers<T extends Target> = {
+  [K in RequestType<T>]: (params: Params<T, K>, sender: chrome.runtime.MessageSender) => unknown;
+};
+
+export function serve<T extends Target>(target: T, handlers: Handlers<T>): void {
+  const contract = (target === 'worker' ? workerContract : offscreenContract) as unknown as Contract;
+  const table = handlers as Record<string, (params: never, sender: chrome.runtime.MessageSender) => unknown>;
+
+  chrome.runtime.onMessage.addListener((message: unknown, sender, respond: (reply: Reply) => void) => {
+    // Every context hears every message. Stay silent unless this one is addressed here.
+    if (!isRecord(message) || message.to !== target) return false;
+    const fail = (error: unknown) => {
+      const { code, message: detail } = toAlloyError(error);
+      respond({ ok: false, code, detail: detail.slice(0, 2000) });
+    };
+    const type =
+      typeof message.type === 'string' && Object.hasOwn(contract, message.type) ? message.type : null;
+    const spec = type === null ? undefined : contract[type];
+    const handler = type === null ? undefined : table[type];
+    if (!spec || !handler) {
+      fail(new AlloyError('invalid-message', 'Unknown request'));
+      return false;
+    }
+    const from = identify(sender, chrome.runtime.id);
+    if (!from || !spec.from.includes(from)) {
+      fail(new AlloyError('not-allowed', `${type ?? ''} is not accepted from ${from ?? 'this sender'}`));
+      return false;
+    }
+    if (!spec.params(message.params)) {
+      fail(new AlloyError('invalid-message', `Malformed ${type ?? ''}`));
+      return false;
+    }
+    const params = message.params;
+    void (async () => {
+      try {
+        respond({ ok: true, value: (await handler(params, sender)) ?? null });
+      } catch (error) {
+        fail(error);
+      }
+    })();
+    return true;
+  });
+}

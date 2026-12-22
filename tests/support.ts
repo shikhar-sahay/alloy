@@ -1,0 +1,51 @@
+import {
+  EMPTY_STATE,
+  type AlloyState,
+  type ElementState,
+  type FrameState,
+  type TabState,
+} from '../src/core/model.ts';
+
+export const element = (change: Partial<ElementState> = {}): ElementState => ({
+  mediaId: 'm1',
+  kind: 'audio',
+  hasSource: true,
+  errorCode: null,
+  ready: true,
+  paused: true,
+  ended: false,
+  muted: false,
+  rate: 1,
+  time: 0,
+  at: 0,
+  duration: 100,
+  seekable: true,
+  pip: 'none',
+  textTracks: 0,
+  ...change,
+});
+
+export const frame = (elements: ElementState[], change: Partial<FrameState> = {}): FrameState => ({
+  frameId: 0,
+  documentId: 'D1',
+  title: null,
+  artist: null,
+  artwork: null,
+  elements,
+  ...change,
+});
+
+export const tab = (tabId: number, change: Partial<TabState> = {}): TabState => ({
+  tabId,
+  windowId: 1,
+  origin: 'https://a.test',
+  title: `Tab ${tabId}`,
+  audible: false,
+  muted: false,
+  activeAt: 0,
+  frames: [],
+  notice: null,
+  ...change,
+});
+
+export const state = (change: Partial<AlloyState> = {}): AlloyState => ({ ...EMPTY_STATE, ...change });
