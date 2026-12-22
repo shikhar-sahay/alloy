@@ -208,11 +208,13 @@ async function handle(m) {
     case 'pip': return togglePip(m.tabId);
     case 'media': return mediaCommand(m);
     case 'gain':
-    case 'mute': {
-      const session = await toOffscreen({ type: m.type, tabId: m.tabId, value: m.value });
-      await record(m.tabId, session);
-      return session;
-    }
+    case 'mute':
+      // Queued with start and stop: a late write could otherwise bring back a session that just ended.
+      return serial(async () => {
+        const session = await toOffscreen({ type: m.type, tabId: m.tabId, value: m.value });
+        await record(m.tabId, session);
+        return session;
+      });
     case 'ended':
       return serial(async () => {
         await snapshot();

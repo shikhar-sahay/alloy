@@ -55,12 +55,12 @@ Needs PulseAudio, Xvfb, openbox and xdotool, plus Chrome for Testing or Chromium
 
 ```sh
 sudo apt-get install pulseaudio pulseaudio-utils xvfb openbox xdotool
-npm run browser            # everything, about 13 minutes
+npm run browser            # everything, about 17 minutes
 npm run browser -- A D     # selected groups
 CHROME=/path/to/chrome npm run browser
 ```
 
-Groups: **A** activation, **B** routing, **C** gain, **D** restoration, **E** several tabs, **F** lifecycle, **G** cost, **M** discovery and playback, **P** Picture-in-Picture. The command exits non-zero if any check fails. It creates a virtual audio device named `alloy` and uses a temporary Chrome profile, so your own profile and speakers are not touched.
+Groups: **A** activation, **B** routing, **C** gain, **D** restoration, **E** several tabs, **F** lifecycle, **G** cost, **M** discovery and playback, **R** review follow-ups, **P** Picture-in-Picture. The command exits non-zero if any check fails. It creates a virtual audio device named `alloy` and uses a temporary Chrome profile, so your own profile and speakers are not touched.
 
 The control page opens in a tab and sends the same messages as the popup. Capture itself is always granted by a real key press. Group M also uses a temporary copy of the extension with host access already granted.
 

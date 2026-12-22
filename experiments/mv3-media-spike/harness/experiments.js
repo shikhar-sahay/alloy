@@ -370,20 +370,11 @@ export const groups = {
     // Two tabs burst at the same instants. The change in their offset is the delay capture adds.
     await b.fixture('burst.html?hz=2000', 'go.click()');
     const sut = await b.fixture('burst.html?hz=3000', 'go.click()');
-    const offset = async () => {
-      await sleep(2500);
-      const from = Date.now();
-      await sleep(15000);
-      const pcm = rec.since(from);
-      const x = onsets(pcm, 2000), y = onsets(pcm, 3000);
-      const d = x.flatMap((a) => { const m = y.find((c) => Math.abs(c - a) < 400); return m === undefined ? [] : [m - a]; });
-      return d.sort((p, q) => p - q)[d.length >> 1];
-    };
-    const before = await offset();
+    const before = await burstOffset(rec);
     await capture(b, sut);
-    const during = await offset();
+    const during = await burstOffset(rec);
     await b.send('stop', sut.tabId);
-    const after = await offset();
+    const after = await burstOffset(rec);
     note('delay of the captured tab relative to an uncaptured one, ms (median of about 15)', { before, during, after, added: Math.round((during - before) * 10) / 10 });
   },
 
@@ -476,6 +467,101 @@ export const groups = {
     check('host access does not grant tab capture', cap.error ?? 'started', cap.ok === false);
   },
 
+  // Follow-ups from the M2 review of this experiment: leaving a site, hostile senders, disabling, delay options.
+  async R(ctx) {
+    const { launch, check, note, rec } = ctx;
+    let b = await launch();
+    let t = await toneTab(b, A);
+    const seenUrl = () => b.ui.eval(`chrome.tabs.get(${t.tabId}).then((t) => t.url ? new URL(t.url).origin : null)`);
+    check('no invocation: tab URL is hidden', await seenUrl(), (await seenUrl()) === null);
+    await capture(b, t);
+    check('activeTab reveals the origin', await seenUrl(), (await seenUrl()) === 'http://localhost:8971');
+
+    // Can a worker that knows only activeTab notice that the tab left the site, and how soon?
+    await b.ui.eval(`globalThis.nav = []; chrome.tabs.onUpdated.addListener((id, change) => {
+      if (id === ${t.tabId} && change.status) chrome.tabs.get(id).then((t) => nav.push({ at: Date.now(), status: change.status, origin: t.url ? new URL(t.url).origin : null }));
+    })`);
+    const go = async (link) => {
+      await b.ui.eval('nav.length = 0');
+      const at = Date.now();
+      await t.eval(`document.getElementById('${link}').click()`, true);
+      await sleep(1500);
+      const again = await b.attach((await b.targets()).find((x) => x.id === t.targetId));
+      again.targetId = t.targetId; again.tabId = t.tabId; t = again;
+      return (await b.ui.eval('nav')).map((n) => ({ ...n, at: n.at - at }));
+    };
+    const same = await go('same');
+    check('same-origin navigation keeps the origin visible', same, same.length > 0 && same.every((n) => n.origin === 'http://localhost:8971'));
+    const cross = await go('cross');
+    check('cross-origin navigation hides the origin from the first event', cross, cross.length > 0 && cross.every((n) => n.origin === null));
+    await b.send('stop', t.tabId);
+
+    // Disabling the extension while it holds a tab.
+    await b.closeTab(t);
+    t = await toneTab(b, A);
+    await capture(b, t);
+    await b.send('gain', t.tabId, { value: 0.25 });
+    const page = await b.open('chrome://extensions');
+    await page.eval(`chrome.management.setEnabled('${b.id}', false)`);
+    await sleep(1500);
+    await b.closeTab(page);
+    await levels(ctx, 'extension disabled: audio restored', { [A]: BASE });
+
+    // A content script shares the extension id, so only its URL gives it away.
+    b = await launch({ hosts: true });
+    t = await toneTab(b, A);
+    await capture(b, t);
+    const hostile = await b.ui.eval(`chrome.scripting.executeScript({ target: { tabId: ${t.tabId} }, args: [${t.tabId}],
+      func: (tabId) => chrome.runtime.sendMessage({ v: 1, target: 'worker', type: 'stop', tabId }) }).then((r) => r[0].result)`);
+    check('command from a content script is refused', hostile, hostile?.ok === false && /not allowed/.test(hostile.error));
+    const direct = await b.ui.eval(`chrome.scripting.executeScript({ target: { tabId: ${t.tabId} }, args: [${t.tabId}],
+      func: (tabId) => Promise.race([chrome.runtime.sendMessage({ v: 1, target: 'offscreen', type: 'gain', tabId, value: 0 }).then((r) => r ?? 'no answer', String),
+        new Promise((r) => setTimeout(() => r('no answer'), 1000))]) }).then((r) => r[0].result)`);
+    note('content script addressing the audio document directly', direct);
+    await levels(ctx, 'neither message changed anything', { [A]: BASE });
+
+    // A slider still moving while the user presses stop.
+    const ghosts = [];
+    for (let i = 0; i < 20; i++) {
+      await b.ui.eval(`Promise.all(['gain', 'stop', 'gain', 'gain'].map((type) =>
+        chrome.runtime.sendMessage({ v: 1, target: 'worker', type, tabId: ${t.tabId}, value: 0.5 })))`);
+      ghosts.push((await stateOf(b, t.tabId)).state);
+      const r = await b.send('start', t.tabId);
+      if (!r.ok) throw new Error(r.error);
+    }
+    check('gain racing stop never revives the session, 20 runs', ghosts.filter((g) => g !== 'inactive').length, ghosts.every((g) => g === 'inactive'));
+    await b.send('stop', t.tabId);
+    await b.closeTab(t);
+
+    // Does the audio context configuration explain the added delay?
+    await b.fixture('burst.html?hz=2000', 'go.click()');
+    const sut = await b.fixture('burst.html?hz=3000', 'go.click()');
+    await b.press(POPUP, sut); // grants activeTab without starting the normal session
+    await sleep(800);
+    await b.press('Escape');
+    const before = await burstOffset(rec);
+    for (const [name, options] of [
+      ['interactive (current)', "{ latencyHint: 'interactive' }"],
+      ['interactive at 48 kHz', "{ latencyHint: 'interactive', sampleRate: 48000 }"],
+      ['latencyHint 0 at 48 kHz', '{ latencyHint: 0, sampleRate: 48000 }'],
+      ['balanced', "{ latencyHint: 'balanced' }"],
+    ]) {
+      const info = await b.ui.eval(`(async () => {
+        const id = await chrome.tabCapture.getMediaStreamId({ targetTabId: ${sut.tabId} });
+        globalThis.raw = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: id } } });
+        globalThis.ac = new AudioContext(${options});
+        ac.createMediaStreamSource(raw).connect(ac.destination);
+        await ac.resume();
+        await new Promise((r) => setTimeout(r, 1500));
+        return { rate: ac.sampleRate, base: Math.round(ac.baseLatency * 1e4) / 10, output: Math.round(ac.outputLatency * 1e4) / 10 };
+      })()`, true);
+      const during = await burstOffset(rec);
+      await b.ui.eval('raw.getTracks().forEach((t) => t.stop()); ac.close()');
+      note(`added delay, ${name}, ms`, { added: Math.round((during - before) * 10) / 10, context: info });
+    }
+    note('offset after all runs, ms', { before, after: await burstOffset(rec) });
+  },
+
   // Picture-in-Picture entry points.
   async P(ctx) {
     const { launch, check, note } = ctx;
@@ -522,6 +608,17 @@ export const groups = {
     check('disablePictureInPicture is respected', await active(), !(await active()));
   },
 };
+
+/** Median offset in ms between the 3000 Hz tab and the 2000 Hz tab, over about 15 bursts. */
+async function burstOffset(rec) {
+  await sleep(2500);
+  const from = Date.now();
+  await sleep(15000);
+  const pcm = rec.since(from);
+  const x = onsets(pcm, 2000), y = onsets(pcm, 3000);
+  const d = x.flatMap((a) => { const m = y.find((c) => Math.abs(c - a) < 400); return m === undefined ? [] : [m - a]; });
+  return d.sort((p, q) => p - q)[d.length >> 1];
+}
 
 /** Start time in ms of every burst at this pitch. */
 function onsets(pcm, hz) {
