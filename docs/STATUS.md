@@ -7,45 +7,49 @@
 | [M0-01](ROADMAP.md#m0-01--repository-initialization-product-specification-and-project-governance) | Complete | Canonical product and engineering documents, 171 feature IDs across 16 categories, M0–M9 roadmap, 11 planned investigations, and repository governance. Initialization commit `97f49afb5d37c80bfda20bbdd3f7b514806962a1` was pushed to `origin/main`. |
 | [M0-02](ROADMAP.md#m0-02--repository-presentation-documentation-refinement-and-brand-direction) | Complete | Redesigned [README](../README.md), preliminary [banner](assets/branding/hero.svg) and [symbol](assets/branding/symbol.svg), documentation audit, approved [design direction](DESIGN.md), incremental development protocol, and refreshed M1 handoff. |
 | [ALLOY-M1-01](ROADMAP.md#alloy-m1-01--manifest-v3-technical-feasibility-and-audio-architecture-spikes) | Complete | [MV3 experiment](../experiments/mv3-media-spike/README.md), browser harness with measured audio output, and [findings](findings/ALLOY-M1-01.md). |
+| [ALLOY-M2](ROADMAP.md#m2--engineering-foundation) | Complete, with human checks pending | The first production version of the extension: popup, side panel, discovery, playback and per-tab volume, with tests and CI. |
 
-The repository contains documentation, static SVG assets and one experiment. The production extension has not been started. The [catalogue](FEATURES.md) retains all 171 features with Planned implementation status. There is no hosted CI workflow, so all checks are run locally.
+Version 0.2.0 builds to `dist/` and loads in Chrome. [30 of 171 features](FEATURES.md#implementation-record) have production code: 23 tested against their acceptance criterion and 7 implemented with part of the evidence missing. The other 141 are planned. No feature was removed or renumbered. The M1 experiment is unchanged apart from a naming fix in its harness, and stays separate from the product.
 
-ALLOY-M1-01 started from `8a04cdc` and was committed directly to `main`, as its assignment authorized.
+## What works
 
-**ALLOY-M2 is assigned and started.** Its first part, closing M1 and settling ADR-010 to ADR-012, is done. No production code exists yet. The copy of the M2 brief supplied to the agent ended partway through section 8.3, so the later sections are needed before building the user interface or judging completion.
+- Find audio and video in the current tab, or in all tabs once the user allows site access.
+- Play, pause, seek, skip, change speed, open Picture-in-Picture and jump to the tab.
+- Control each tab's volume separately after turning it on there, with one mute and a master level.
+- Return to normal sound on stop, tab close, failure, or when the tab goes to another site.
+- Settings for skip length, starting volume, theme, artwork, site access and reset.
 
-## What M1-01 established
+## Measured limits
 
-Tested in Chrome for Testing 159 on Linux with a virtual audio device.
+| Objective | Measured in Chrome 159 on Linux | Met |
+| --- | --- | --- |
+| Added delay under 50 ms | 71 ms in the M2 build. 66 to 81 ms in M1 | No |
+| Start gap under 100 ms | 120 to 150 ms over 5 starts. M1 reached 200 ms | No |
+| Restoration in every tested ending | Yes | Yes |
+| No streams left behind | None after 10 restarts, or with several sessions | Yes |
+| Idle use | The worker sleeps after 29 s, even with a tab captured and the panel open | Yes |
 
-- Independent volume across tabs works. Three captured tabs held separate gain and mute, and ordinary audio returned after every ending tested.
-- The user must activate each tab once. A mixer for all tabs without activation is not possible.
-- Processing continues while the service worker sleeps, and state is recovered on wake.
-- Native tab mute does not silence a captured tab.
-- Chrome continues capture when a tab moves to another site. Alloy will stop it, and can detect the move with `activeTab` alone.
-- Capture adds 66 to 80 ms of delay and a gap of 0.1 to 0.2 s at the start. The provisional M2 objectives of 50 ms and 0.1 s are not met in the test environment.
-- Audio with no media element can be captured but not played, paused or seeked.
+Chrome reports 32 ms of the delay as output latency of the device, so measure on real hardware first. Ideas to try: an `AudioWorklet` path, matching the device sample rate, and starting the graph from a warm stream.
 
 ## Limits of the evidence
 
-- Volume, mute, restoration, several tabs and synchronization passed for a human tester on Windows with stock Chrome. macOS, physical Linux devices, Bluetooth and switching devices are untested.
-- Clipping, output device changes, permission prompts and long sessions are untested.
-- Downloads, text tracks, segmented streams, Document PiP and automatic PiP were reviewed from documentation only.
-- The assignment referred to `ALLOY-M1-UI-DIRECTION.md` and `ALLOY-M1-EXPERIMENT-MATRIX.md`. Neither was supplied, so [DESIGN.md](DESIGN.md) and [FEASIBILITY.md](FEASIBILITY.md) were used. Compare them with the findings if they exist.
+- Shikhar's Windows checks covered the M1 experiment, not this build.
+- Physical devices, Windows, macOS, real sites, Chrome's permission prompt and screen readers are untested with this build. See [the list](TESTING.md#checks-that-need-a-person).
+- The manifest asks for Chrome 116, the oldest version whose documentation lists every API used. Only 159 has been run.
+- Clipping, long sessions, incognito and tab discard are untested.
 
-## Decisions and open questions
+## Decisions for the maintainers
 
-- [ADR-008](DECISIONS.md#adr-008--compact-system-font-first-design-direction) and [ADR-009](DECISIONS.md#adr-009--incremental-validation-and-collaboration) remain the accepted design direction and workflow.
-- [ADR-004](DECISIONS.md#adr-004--coordinated-mv3-contexts-and-local-state), [ADR-005](DECISIONS.md#adr-005--capture-backed-processing-for-eligible-audio) and [ADR-007](DECISIONS.md#adr-007--native-media-controls-and-floating-playback) now have supporting evidence and are ready for review.
-- [ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph), [ADR-011](DECISIONS.md#adr-011--permission-model-and-minimum-chrome-version) and [ADR-012](DECISIONS.md#adr-012--capture-across-navigation) are accepted by direction of the M2 assignment. The Chrome 116 minimum is provisional until that version is run.
-- [ADR-006](DECISIONS.md#adr-006--build-ui-and-testing-candidates) stays open for M2.
-- A software license and private security reporting channel remain maintainer decisions.
+1. [ADR-015](DECISIONS.md#adr-015--artwork-is-off-until-the-user-turns-it-on): keep artwork off by default?
+2. [ADR-013](DECISIONS.md#adr-013--shared-state-through-session-storage) and [ADR-014](DECISIONS.md#adr-014--no-amplification-without-a-limiter): chosen during M2, open to change.
+3. The minimum Chrome version: test 116, or raise it.
+4. A software license and a private security contact.
 
 ## Next step
 
-Continue [M2](ROADMAP.md#m2--engineering-foundation).
+M3 needs its own assignment. It has not been started.
 
-1. Obtain the M2 brief from section 8.3 onward, including its exclusions, acceptance criteria and completion report.
-2. Build the production foundation. Begin with [the architecture evidence](ARCHITECTURE.md#evidence-from-m1) and the [weaknesses found in review](findings/ALLOY-M1-01.md#review-before-m2). Treat the experiment as a reference, not as a base to extend.
-3. Run the suite on Chrome 116, or raise the minimum version.
-4. Complete the [remaining human checks](findings/ALLOY-M1-01.md#pending-human-verification).
+1. Run the human checks on the M2 build. Record results here.
+2. Read [AGENTS.md](../AGENTS.md), [Architecture](ARCHITECTURE.md) and the [implementation record](FEATURES.md#implementation-record).
+3. Build on the established interfaces: the message contracts in `src/core/messaging.ts`, the state in `src/core/model.ts`, the capability model, and the components in `src/ui/components/`. Coordinate changes to them.
+4. Most of [M3](ROADMAP.md#m3--core-media-centre) discovery and playback exists. What remains is group play, pause and mute (MED-006 to 008), previous and next (MED-011), activity indicators (MED-017), update handling (INT-008), and evidence from real sites.

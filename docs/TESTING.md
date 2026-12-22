@@ -1,20 +1,56 @@
 # Testing strategy
 
-The repository contains documentation and one bounded experiment. M2 will establish the product's build and test commands.
-
-## Experiment commands
-
-Run these in `experiments/mv3-media-spike`. The [README](../experiments/mv3-media-spike/README.md) lists requirements and manual steps.
+## Commands
 
 | Command | Covers | Does not show |
 | --- | --- | --- |
-| `npm run check` | Strict types, state machine, message validation, classification, manifest | Any browser behavior |
-| `npm run browser` | Real Chrome on Linux with measured audio output | Real speakers, Windows, macOS, real sites |
+| `npm run check` | Types, lint, format, documentation links, feature IDs, unit and integration tests, build | Any real browser behavior |
+| `npm run test:unit` | Message contracts and sender checks, settings and migration, capabilities, source ordering | |
+| `npm run test:integration` | The real worker code against a stand-in for Chrome: sessions, cleanup, races, restart, permissions, persistence | That Chrome behaves like the stand-in |
+| `npm run test:browser` | The built extension in Chrome, with real key presses and recorded audio output | Physical speakers, Windows, macOS, real sites |
+
+The M1 experiment keeps its own suite: see its [README](../experiments/mv3-media-spike/README.md).
+
+### Browser tests
+
+They need Linux and a few tools. Everything runs on a virtual screen and speaker with a temporary Chrome profile, so nothing on your desktop is touched.
+
+```sh
+sudo apt-get install pulseaudio pulseaudio-utils xvfb openbox xdotool
+npx playwright install chromium
+npm run build && npm run test:browser
+npx playwright test capture     # one file
+```
+
+On Windows and macOS, run `npm run check` and leave the browser tests to CI, or use WSL or a Linux container.
+
+| File | What it proves |
+| --- | --- |
+| `capture.spec.ts` | Activation, level accuracy, mute, three independent tabs, master, site changes, restart, loss of the audio page. Levels are measured, within 0.8 dB. |
+| `media.spec.ts` | Permissions held, privacy without access, discovery, playback, Picture-in-Picture, popup and docked side panel |
+| `surfaces.spec.ts` | Every state at several sizes, overflow, accessibility audit, keyboard, settings, agreement between views |
+| `timing.spec.ts` | Records the start gap and added delay. Its limits only catch a serious regression. |
+
+Two things are arranged for the tests and differ from normal use. Shortcuts are assigned through Chrome's settings page, because Chrome does not assign them to extensions loaded from the command line. Tests that need site access load a copy of the build that already has it, because Chrome's prompt cannot be automated.
+
+`surfaces.spec.ts` puts sample data into the page to reach rare states. It checks appearance, not function. Its screenshots are for a person to look at. There are no pixel baselines, because fonts differ between machines.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request, with read-only permissions and actions pinned to commits. One job runs the checks and uploads the built extension. The other runs all browser tests with recorded audio and uploads screenshots and reports. The M1 browser suite is not in CI. It takes about 17 minutes and is run by hand.
+
+### Checks that need a person
+
+- Sound quality, clicks and lip-sync on real speakers, headphones and Bluetooth.
+- Switching or unplugging the output device, and sleep and wake, during volume control.
+- Chrome's site access prompt: allow, deny, dismiss, and revoke from Chrome's own menu.
+- Appearance on Windows and macOS, and use with a screen reader.
+- A few real sites the tester is allowed to use.
 
 Lessons for later harnesses:
 
 - Measure what the output device receives. A `processing` state does not prove that anything is audible.
-- Never attach a debugger to the service worker during idle tests. Playwright does so automatically.
+- Never attach a debugger to the service worker during idle tests. Playwright does so automatically, so the product suite stops the worker itself. Natural sleep was confirmed separately: 29 s, with a tab captured and the panel open.
 - Do not start Chrome with autoplay or capture bypass flags. Send real input for anything that needs activation.
 - Test restoration with several sessions. With one, closing the audio document hides a missing track stop.
 - Break the behavior on purpose once and confirm the check fails.

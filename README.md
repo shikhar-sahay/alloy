@@ -2,9 +2,24 @@
 
 **One extension. Complete media control.** Alloy is an all-in-one media toolkit in development for Google Chrome. Its goal is to give you one place to find what’s playing, control eligible sources, and carry your audio and playback preferences across tabs.
 
-**Status** · Engineering foundation · Chrome first · Manifest V3 · [M2 in progress](docs/STATUS.md)
+**Status** · Early development, not in the Chrome Web Store · Chrome 116 or newer · Manifest V3 · [What works today](#what-works-today)
 
-[Product experience](#product-experience) · [Planned capabilities](#planned-capabilities) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Getting started](#getting-started) · [Documentation](#documentation)
+[What works today](#what-works-today) · [Product experience](#product-experience) · [Planned capabilities](#planned-capabilities) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Getting started](#getting-started) · [Documentation](#documentation)
+
+## What works today
+
+| | |
+| --- | --- |
+| ![Alloy popup with a video and two tabs under volume control](docs/assets/screenshots/popup.png) | ![Alloy mixer in the side panel](docs/assets/screenshots/mixer.png) |
+
+*The real interface, showing sample data.*
+
+- **Find what is playing** in the current tab, or in every tab once you allow site access.
+- **Control it from one place.** Play, pause, seek, skip, change speed, open Picture-in-Picture, or jump to the tab.
+- **Balance tabs.** Give each tab its own volume and mute, with a master level for the tabs you manage.
+- **Get your sound back.** Stopping, closing, a failure, or a move to another site returns the tab to normal.
+
+Limits worth knowing: volume control has to be turned on in each tab, because Chrome requires it. It delays that tab's sound by roughly 70 ms. Volume does not go above 100% yet. Sites that build their sound without a normal player can be mixed but not paused. [Full status](docs/STATUS.md)
 
 ## Product experience
 
@@ -28,7 +43,7 @@ Each surface starts with the current source and its common controls. Detailed co
 
 ## Planned capabilities
 
-Extension implementation has yet to begin. The table describes intended workflows. Items marked **exploratory** need further feasibility, policy, or platform review.
+The table describes the whole product as intended. [Thirty of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
 
 | Area | Product direction |
 | --- | --- |
@@ -53,31 +68,26 @@ The [feature catalogue](docs/FEATURES.md) tracks individual requirements, depend
 
 ## Architecture
 
-The proposal coordinates the popup and side panel through validated messages. Content scripts handle eligible page media. An independently evaluated audio context would process explicitly captured streams.
+The service worker makes the decisions, page agents watch media inside pages, and a hidden audio page holds the sound of tabs under volume control. The popup and side panel show one shared state, so they always agree.
 
 ```mermaid
 flowchart TD
-  Popup["Toolbar popup"] --> Messaging["Shared messaging"]
-  Panel["Side panel"] --> Messaging
-  Messaging <--> Worker["Background service worker"]
-  Worker <--> Content["Content scripts"]
-  Worker <--> Features["Feature modules"]
-  Worker <--> APIs["Chrome APIs"]
-  Worker <--> Storage["Local storage"]
-  Worker <--> Audio["Candidate audio context"]
-  APIs -->|Authorized tab stream| Audio
+  UI["Popup and side panel"] -->|Requests| Worker["Service worker"]
+  Worker -->|One shared state| UI
+  Worker <--> Agent["Page agents"]
+  Worker <--> Audio["Audio page"]
+  Tab["Tab sound, after you turn it on"] --> Audio
+  Audio --> Speakers["Speakers"]
 ```
 
-[Provisional architecture and trust boundaries](docs/ARCHITECTURE.md) · [Technical investigations](docs/FEASIBILITY.md)
+[Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Browser findings](docs/findings/ALLOY-M1-01.md)
 
-### Provisional stack
-
-| Layer | Direction |
+| Layer | Used |
 | --- | --- |
-| Platform | Chrome Extension Manifest V3 and Chrome Extension APIs |
-| Application | Strict TypeScript, React, and Vite |
-| Audio | Web Audio API, Tab Capture API, and an offscreen document candidate |
-| Verification | Vitest and Playwright or a suitable Chrome browser harness |
+| Platform | Chrome Extension Manifest V3 |
+| Application | TypeScript in strict mode, React, Vite |
+| Audio | Tab Capture, an offscreen document, Web Audio |
+| Verification | Vitest, Playwright in real Chrome with recorded audio, axe, ESLint, Prettier, GitHub Actions |
 
 ## Roadmap
 
@@ -85,7 +95,7 @@ flowchart TD
 | --- | --- | --- |
 | **M0** | Repository initialization, specification, and presentation | Complete |
 | **M1** | Technical discovery and feasibility | Complete, see [findings](docs/findings/ALLOY-M1-01.md) |
-| **M2** | Engineering foundation | In progress |
+| **M2** | Engineering foundation and first working version | Complete, human checks pending |
 | **M3** | Core Media Centre | Planned |
 | **M4** | Audio infrastructure | Planned |
 | **M5** | Advanced playback | Planned |
@@ -102,14 +112,32 @@ Alloy’s design keeps media processing and preferences local by default, with m
 
 ## Getting started
 
-Clone the repository if you have access, then open the [current status and handoff](docs/STATUS.md).
+You need Node 22.18 or newer and Chrome 116 or newer.
 
 ```sh
 git clone https://github.com/shikhar-sahay/alloy.git
 cd alloy
+npm ci
+npm run build
 ```
 
-The product extension does not exist yet. Its installation, development commands, and tests will arrive with the M2 engineering foundation. The [M1 experiment](experiments/mv3-media-spike/README.md) can be loaded to try the audio findings. Alloy is developed by two people working with Codex and Claude Code. Contributors can use the [collaboration guide](CONTRIBUTING.md) to coordinate assignments, commits, and reviews.
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Choose **Load unpacked** and select the `dist` folder.
+3. Pin Alloy from the puzzle-piece menu.
+4. Play something, click the Alloy icon in that tab, and choose **Control volume**.
+5. Open the side panel with the panel button at the top of the popup.
+
+Check `chrome://extensions/shortcuts` for the shortcuts: Alt+Shift+A opens Alloy, Alt+Shift+C turns volume control on or off, and Alt+Shift+P toggles Picture-in-Picture.
+
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Rebuilds on change. Press reload on the extension's card to pick it up. |
+| `npm run check` | Everything that does not need a browser: types, lint, format, docs, tests, build |
+| `npm run test:browser` | The built extension in real Chrome, on Linux. [Requirements](docs/TESTING.md#browser-tests) |
+
+The [M1 experiment](experiments/mv3-media-spike/README.md) is a separate research extension. Do not load it for normal use.
+
+Alloy is developed by two people working with Codex and Claude Code. Contributors can use the [collaboration guide](CONTRIBUTING.md) to coordinate assignments, commits, and reviews.
 
 ## Documentation
 

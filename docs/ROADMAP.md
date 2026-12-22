@@ -47,6 +47,10 @@ M0–M9 define the proposed delivery sequence. Advance by reviewed evidence and 
 - **Exclusions** Finished media application and unvalidated platform abstractions.
 - **Outstanding risks** Harness reliability and target-version choices.
 
+### ALLOY-M2 — Production Engineering Foundation, Design System and Initial Functional Extension
+
+**Complete, with human checks pending.** The assignment widened M2 beyond the scope above. Besides the foundation, it delivered a working slice of M3 (discovery, playback, tab mute), M4 (per-tab and master volume, capture lifecycle) and M5 (speed, skipping, native Picture-in-Picture). Those milestones keep everything else in their scope. See [status](STATUS.md) and the [implementation record](FEATURES.md#implementation-record).
+
 ## M3 — Core Media Centre
 
 - **Objective** Make supported browsing media discoverable and controllable.

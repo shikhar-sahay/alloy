@@ -59,8 +59,71 @@ Carry source selection across surfaces where possible. Show the scope of an adju
 
 Avoid generic dashboard styling, excessive gradients or glass effects, decorative rounded cards, oversized typography, gratuitous animation, utility-free visualizations, and crowded navigation. Avoid imitation of macOS chrome, unlicensed proprietary assets, and controls that imply unavailable actions work.
 
+## Design system in the extension
+
+Implemented in M2 under `src/ui/`. The references above were reviewed for density, hierarchy and restraint, not copied. IINA's player shows a thin position line with a bar for a thumb and keeps transport controls central. Raycast keeps one bright control against near-black. macOS Control Centre makes a level control a filled bar that is itself the handle.
+
+![Popup with a playing video and two tabs under volume control](assets/screenshots/popup.png)
+
+![Side panel mixer](assets/screenshots/mixer.png)
+
+Both pictures are the real interface showing sample data.
+
+**What makes it Alloy's** One element carries the identity: the volume fader. Its fill ends in a slanted, lighter edge, the same cut that divides the Alloy symbol. Everything around it stays quiet. Do not repeat the cut elsewhere.
+
+### Tokens
+
+`src/ui/styles/tokens.css` is the only file with literal colors, in a dark and a light set. Components use names such as `--surface`, `--text-2` and `--accent`.
+
+| Group | Dark values | Notes |
+| --- | --- | --- |
+| Surfaces | `#141518`, `#1b1c20`, `#26282d` | Background, panel, raised control. The panel is slightly darker than the suggested `#202126`, so that raised controls stand out without shadows |
+| Text | `#eceef2`, `#a9adb7`, `#9298a4` | The two quieter tones were lightened from the suggestion to pass 4.5:1 on raised surfaces |
+| Accent | `#a6b2c8` | As suggested. Used for the one main action, the current view and progress |
+| Fader | `#56627a`, `#d8e0ec` | Body and cut edge |
+| States | `#86c0a2`, `#dcb873`, `#ee9a94` | On, attention, error. Always with text or an icon |
+| Type | 11.5, 13 and 14.5 px | System fonts, weights 400, 500 and 600, tabular figures for every changing number |
+| Space and shape | 4, 8, 12, 16, 24 px. Radius 5 for controls, 8 for panels | Controls are 28 px high |
+| Motion | 110 ms, on hover and switches only | 0 with reduced motion |
+| Focus | 2 px `#c9d6f0` outline | On every control, including around the whole fader |
+
+### Components
+
+| File | Components | Conventions |
+| --- | --- | --- |
+| `components/controls.tsx` | Button, IconButton, Fader, Segmented, Switch | Native elements underneath. An icon button always has a name and a tooltip. An unavailable one stays focusable and says why. |
+| `components/source.tsx` | PlayerCard, SourceRow, VolumeRow, PlayerList | Controls follow the capability model. Nothing decides support on its own. |
+| `components/feedback.tsx` | Notice, Empty, Loading, ErrorBanner, Broken, SiteAccessNotice | Say what happened, then what to do. Wording for every error is in `copy.ts`. |
+| `components/brand.tsx` | AlloySymbol, Brand | |
+
+One main button style per row. No dialogs yet: resetting asks for a second press on the same button.
+
+### Layout
+
+- **Popup** 380 px wide and up to 600 px high, with a fixed header and scrolling content. Now playing comes first, then a volume row for each tab. Site access is offered only when it would help.
+- **Side panel** Works from 290 to 600 px and beyond. Overview is for playback, Mixer for levels, Settings for preferences.
+- **Two sliders, two shapes** Position is a thin line. Volume is a full-height bar. They cannot be mistaken for each other.
+- **Navigation** Text tabs that show only finished views. The full set planned is Overview, Mixer, Playback, Downloads, Subtitles and transcripts, Library, Automation and Settings. Past five, group them or move to a menu.
+- **Room in the mixer** Each channel is a row that can grow downward. Equalizer, balance and profile controls belong in an expandable area under the fader, and meters inside its track.
+
+### Interaction states
+
+Loading, empty, permission needed, activation needed, starting, active, muted, interrupted, left the site, failed, live, still loading, and not responding are all designed. `tests/browser/surfaces.spec.ts` renders most of them and saves screenshots to `test-results/screens`.
+
+### Accessibility
+
+axe finds no violations against WCAG 2.2 A and AA in the tested popup and side-panel states, in both themes. Keyboard order, visible focus, names and reduced motion are tested. A screen reader has not been tried by a person.
+
+### Known design limits
+
+- Segoe UI and San Francisco have not been checked. The screenshots use the Linux fallback font.
+- Several players in one tab are numbered, because pages rarely name them.
+- Artwork is off by default, so most sources show an icon.
+
 ## Repository branding
 
 ![Preliminary Alloy symbol](assets/branding/symbol.svg)
 
-The [README banner](assets/branding/hero.svg) pairs a system-font wordmark with a faceted symbol and fine lines that suggest several media channels converging. Both assets are original static SVGs. Their charcoal surfaces, pale foregrounds, and cool accents keep contrast independent of the surrounding GitHub theme. The standalone symbol is for documentation. Lockup, product palette, and extension icons are later design decisions.
+The [README banner](assets/branding/hero.svg) pairs a system-font wordmark with a faceted symbol and fine lines that suggest several media channels converging. Both assets are original static SVGs. Their charcoal surfaces, pale foregrounds, and cool accents keep contrast independent of the surrounding GitHub theme. The standalone symbol is for documentation. 
+
+M2 added [the extension icon](assets/branding/icon.svg) and [a version for small sizes](assets/branding/icon-small.svg). They keep the two-facet shape of the symbol. The tile has rounder corners, the outline is softer, and at 16 and 32 px the third facet is dropped and the contrast raised. Run `npm run icons` after editing them. The final lockup is still open.

@@ -1,6 +1,6 @@
 # Technical discovery plan
 
-This plan defines the 11 investigations. [ALLOY-M1-01](findings/ALLOY-M1-01.md) ran the first pass on 2026-12-22. Statuses below use the terms defined there and apply only to its recorded environment.
+This plan defines the 11 investigations. The [M2 build](ARCHITECTURE.md) now uses the paths verified here and repeats the audio measurements on the product itself. [ALLOY-M1-01](findings/ALLOY-M1-01.md) ran the first pass on 2026-12-22. Statuses below use the terms defined there and apply only to its recorded environment.
 
 | Investigation | Status | Evidence and what remains |
 | --- | --- | --- |

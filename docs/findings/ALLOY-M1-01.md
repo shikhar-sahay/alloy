@@ -2,7 +2,7 @@
 
 **Question** Can Alloy provide reliable, explicitly activated, independent audio control across browser tabs under Chrome Manifest V3?
 
-**Answer** Yes, in the tested conditions. Three tabs were captured at once, each with its own gain and mute, and ordinary audio returned after every ending tested. The measured cost is 66 to 80 ms of added delay and a gap of 0.1 to 0.2 s when capture starts. The result covers one Chrome version on Linux with a virtual audio device. Shikhar has since [confirmed the core behavior by ear on Windows](#human-validation-on-windows). macOS, physical Linux devices and several device changes are [still pending](#pending-human-verification).
+**Answer** Yes, in the tested conditions. Three tabs were captured at once, each with its own gain and mute, and ordinary audio returned after every ending tested. The measured cost is 66 to 81 ms of added delay and a gap of 0.1 to 0.2 s when capture starts. The result covers one Chrome version on Linux with a virtual audio device. Shikhar has since [confirmed the core behavior by ear on Windows](#human-validation-on-windows). macOS, physical Linux devices and several device changes are [still pending](#pending-human-verification).
 
 Reproduce with the [experiment README](../../experiments/mv3-media-spike/README.md). Every observation below comes from [results/latest.json](../../experiments/mv3-media-spike/results/latest.json) unless marked as documentation.
 
@@ -19,7 +19,7 @@ Reproduce with the [experiment README](../../experiments/mv3-media-spike/README.
 | Capture trigger | Real key presses sent through the X server. No activation or autoplay bypass flag |
 | Measurement | Level of each tone in what the output device received, median of 50 ms frames. Silent means below -60 dBFS |
 
-Playback in fixtures is started by a simulated page click, and the control page sends the same messages as the popup. The suite was run in full on 2026-12-22 for M1 with 106 checks, and again at the start of M2 with 114. Neither run had a failure. Figures below are from the second run unless a range is given. As a control, removing the call that stops the tracks made group E fail, because the stopped tab stayed silent.
+Playback in fixtures is started by a simulated page click, and the control page sends the same messages as the popup. The suite was run in full on 2026-12-22 for M1 with 106 checks, at the start of M2 with 114, and after the M2 build with the same 114. No run had a failure. Figures below are from the second run unless a range is given. The results file holds the third. As a control, removing the call that stops the tracks made group E fail, because the stopped tab stayed silent.
 
 **Statuses** Verified · Partially Verified · Not Supported in Tested Conditions · Inconclusive · Not Tested · Pending Human Verification. Verified means reproduced in the environment above.
 
@@ -153,7 +153,7 @@ The three volume controls are therefore different things:
 
 | Timing | Observed |
 | --- | --- |
-| Added delay | 80 ms in the last full run: offset 1 ms before, 81 ms during, -1 ms after. 66 to 80 ms across five runs of the same configuration |
+| Added delay | 80 ms in the last full run: offset 1 ms before, 81 ms during, -1 ms after. 66 to 81 ms across seven runs of the same configuration |
 | Start request to processing | 37 to 60 ms over 10 runs, including messages |
 | Silence at start | 100 to 200 ms over 5 runs |
 | Silence at stop | 20 to 40 ms over 5 runs |
@@ -235,7 +235,7 @@ The experiment was reviewed at the start of M2 for wrong assumptions, leaks, rac
 | Does disabling the extension restore audio? | Yes. |
 | Is a command from a content script refused? | Yes, by the worker and by the audio document. This had only been unit tested. |
 | Can a gain change racing a stop revive the session? | Not reproduced in 20 runs. The code path allowed it, so gain and mute now go through the same queue as start and stop. This is a precaution, not a demonstrated fix. |
-| Can the audio context settings bring added delay under 50 ms? | Not in this environment. Four configurations gave 61 to 95 ms over two runs, and one configuration varied by as much as 16 ms between runs. Chrome reported 32 to 40 ms of output latency, which is a large part of the total and depends on the device. Repeat on physical hardware. |
+| Can the audio context settings bring added delay under 50 ms? | Not in this environment. Four configurations gave 61 to 97 ms over three runs, and one configuration varied by as much as 16 ms between runs. Chrome reported 32 to 40 ms of output latency, which is a large part of the total and depends on the device. Repeat on physical hardware. |
 
 Known weaknesses that production code should not inherit:
 

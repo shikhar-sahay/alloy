@@ -27,6 +27,39 @@ Use no external backend by default. Any proposed remote processing, sync, teleme
 
 Support downloads, subtitle exports, and transcript exports only for accessible media the user is authorized to save or export. Exclude DRM, paywall, authentication and other access-restriction circumvention. Treat direct files, segmented streams, and conversion as separate review decisions.
 
+## Permissions in the extension
+
+| Permission | Used for | When |
+| --- | --- | --- |
+| `activeTab` | See and control the tab where the user opens Alloy | Until that tab goes to another site |
+| `scripting` | Run the page agent where access exists | On demand, and on granted sites |
+| `tabCapture` | Take over a tab's sound for volume control | Only after the user turns it on in that tab |
+| `offscreen` | Hold the audio while no Alloy window is open | While at least one tab is captured |
+| `storage` | Settings, and the current list of media | Always |
+| `sidePanel` | Show the side panel | Always |
+| Site access (`http://*/*`, `https://*/*`) | Find and control players in other tabs | **Optional.** Requested by the user with a stated reason, for one site or all, and removable in Settings |
+
+Alloy does not ask for `tabs`, `history`, `cookies`, `webRequest` or `downloads`. Without site access Chrome hides the address and title of other tabs. Alloy then knows only that a tab is making sound.
+
+## Review of the M2 build
+
+Reviewed on 2026-12-22 against this specification and [SECURITY.md](../SECURITY.md).
+
+| Question | Finding |
+| --- | --- |
+| What is stored for good? | Five settings. `tests/integration/worker.test.ts` checks that nothing about pages reaches local storage. |
+| What is stored for the session? | Titles, artists, sites and artwork addresses of tabs with media, in memory-backed session storage. Tabs without media are dropped. Content scripts cannot read it. |
+| Is audio recorded? | No. Samples pass from the stream to the output. No recorder or analyser exists in the code. |
+| Can data leave the browser? | Extension pages have `connect-src 'none'`, so they cannot make requests. The one exception is artwork images, off by default ([ADR-015](DECISIONS.md#adr-015--artwork-is-off-until-the-user-turns-it-on)). There is no telemetry. |
+| Is capture visible and explicit? | It needs a user action in the tab. It is shown in both surfaces, by a badge on the toolbar icon, and by Chrome's own tab indicator. |
+| Does capture follow the user to another site? | No. It stops, restores the tab and says why. The new site can pass through for the moment Chrome takes to report the move. |
+| Can a web page command Alloy? | No page is given a channel. Page agents may send only `agent.report`, which is validated, size-limited and attributed by Chrome. No extension file is exposed to pages. |
+| Is page text safe to show? | It is stripped of control and direction-changing characters, limited in length and rendered as text. A title containing HTML is part of the test fixtures. |
+| Are there logs? | None in the production code. The linter forbids `console`. |
+| Remote code? | None. All code is in the package, and `script-src` is `'self'`. |
+
+**Remaining risks** A compromised page process on a granted site could send false reports about its own frame, such as a wrong title. It could not reach other tabs or start capture. If a user allows Alloy in Incognito, those titles are also held in session storage until Chrome closes. A published privacy policy is still an M9 deliverable.
+
 ## Release review
 
 For each feature that collects, stores, or exports data, verify the user action or opt-in, the fields retained, who can access them, and what happens after revocation or deletion. Link the verification to the feature record and security review. [Feature catalogue](FEATURES.md) · [Security requirements](../SECURITY.md)

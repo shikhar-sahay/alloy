@@ -66,51 +66,51 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Evidence** Human-approved M0-02 protocol in [AGENTS.md](../AGENTS.md) and [CONTRIBUTING.md](../CONTRIBUTING.md). This updates ADR-003’s workflow without replacing shared governance.
 - **Reconsider when** Both maintainers approve a revised workflow that retains reviewable changes and reproducible evidence.
 
-## Provisional technical preferences
+## Technical decisions
 
 ### ADR-004 — Coordinated MV3 contexts and local state
 
-- **Status** Proposed
+- **Status** Accepted. Direction given by the maintainer in the ALLOY-M2 assignment and implemented in M2
 - **Date** 2026-12-22
 - **Context** The runtime must handle discovery and commands across tabs and extension surfaces with a suspendable service worker.
 - **Options considered** Worker coordination with scoped content scripts, extension-page-led coordination, and site-specific integrations.
-- **Proposal** Use a worker coordinator, isolated content scripts, validated messaging, capability-aware targets and versioned local storage.
+- **Decision** Use a worker coordinator, isolated content scripts, validated messaging, capability-aware targets and versioned local storage.
 - **Rationale** Clear boundaries and reconciliation can keep long-running behavior independent of the popup.
 - **Consequences** Document target identity, startup state, grants, and retry/recovery behavior before building shared contracts.
-- **Evidence** The [proposed architecture](ARCHITECTURE.md) and official references under F-MV3 and F-DISC. [ALLOY-M1-01](findings/ALLOY-M1-01.md#f--lifecycle-and-recovery) supports the coordinator, validated messages and reconciliation in Chrome 159 on Linux. Ready for human review.
+- **Evidence** The [proposed architecture](ARCHITECTURE.md) and official references under F-MV3 and F-DISC. [ALLOY-M1-01](findings/ALLOY-M1-01.md#f--lifecycle-and-recovery) supports the coordinator, validated messages and reconciliation in Chrome 159 on Linux. Implemented in `src/background` and `src/core`, described in [Architecture](ARCHITECTURE.md#messaging).
 - **Reconsider when** Discovery, frame, lifecycle, security or permission findings cannot support the candidate design.
 
 ### ADR-005 — Capture-backed processing for eligible audio
 
-- **Status** Proposed
+- **Status** Accepted. Direction given by the maintainer in the ALLOY-M2 assignment and implemented in M2
 - **Date** 2026-12-22
 - **Context** Native mute and element volume serve distinct cases. Independent mixing and EQ may require capturing and routing audio.
 - **Options considered** Element volume and tab mute alone, eligible tab capture with an offscreen Web Audio context, and a user-visible processing page.
-- **Proposal** Evaluate explicit tab capture and offscreen Web Audio for managed sources alongside native mute and element-volume paths.
+- **Decision** Use explicit tab capture with offscreen Web Audio for volume, and Chrome's own mute for tabs that are not captured.
 - **Rationale** Managed audio needs stream and graph ownership outside the popup.
 - **Consequences** Concurrency and routing limits may change the support envelope. Output safety, visible capture, and restoration are acceptance gates.
-- **Evidence** Official references and experiment plan under F-AUD in [FEASIBILITY.md](FEASIBILITY.md). [ALLOY-M1-01](findings/ALLOY-M1-01.md#summary) demonstrated activation, routing, independent gain on three tabs and restoration in Chrome 159 on Linux, with 66 to 80 ms of added delay. The core behavior also passed for a human tester on Windows. Ready for human review.
+- **Evidence** Official references and experiment plan under F-AUD in [FEASIBILITY.md](FEASIBILITY.md). [ALLOY-M1-01](findings/ALLOY-M1-01.md#summary) demonstrated activation, routing, independent gain on three tabs and restoration in Chrome 159 on Linux, with 66 to 81 ms of added delay. The core behavior also passed for a human tester on Windows. Implemented in `src/background/capture.ts` and `src/offscreen/engine.ts`.
 - **Reconsider when** Activation, simultaneous capture, output routing, resource budget or recovery makes the proposed path unsuitable.
 
 ### ADR-006 — Build, UI and testing candidates
 
-- **Status** Proposed
+- **Status** Accepted. Direction given by the maintainer in the ALLOY-M2 assignment and implemented in M2
 - **Date** 2026-12-22
 - **Context** M2 must establish strict TypeScript, installation and reproducible testing once scope is validated.
 - **Options considered** Vite or another extension-aware build, React or a lighter UI, Vitest or another unit runner, and Playwright or another browser approach.
-- **Proposal** Evaluate TypeScript with strict settings, React, Vite, Vitest, and a Chrome-capable browser harness. Select build dependencies in M2.
+- **Decision** Strict TypeScript, React, Vite, Vitest, Playwright, ESLint and Prettier, with npm and Node 22. Icons come from Lucide (ISC license).
 - **Rationale** The same build must package multiple extension contexts and support credible browser validation.
-- **Consequences** Maintain the required quality standard and leave tooling selection open pending packaging, extension loading and lifecycle results.
-- **Evidence** M0-01 proposed stack and [testing strategy](TESTING.md). The [M1 harness](../experiments/mv3-media-spike/README.md) used raw DevTools targets because Playwright attaches to service workers, and an attached debugger prevents idle termination. Build and UI tooling evaluation is pending.
+- **Consequences** TypeScript stays on 6.0 until typescript-eslint supports 7. Playwright is pinned exactly, because each version expects one Chromium build. Playwright cannot see the toolbar popup, so tests speak to it through DevTools.
+- **Evidence** M0-01 proposed stack and [testing strategy](TESTING.md). The [M1 harness](../experiments/mv3-media-spike/README.md) used raw DevTools targets because Playwright attaches to service workers, and an attached debugger prevents idle termination. The M2 build, extension loading and audio tests pass locally and on GitHub's runners.
 - **Reconsider when** A candidate fails reproducibility, packaging, performance, or coverage needs.
 
 ### ADR-007 — Native media controls and floating playback
 
-- **Status** Proposed
+- **Status** Accepted. Direction given by the maintainer in the ALLOY-M2 assignment and implemented in M2. Document PiP is still open
 - **Date** 2026-12-22
 - **Context** Site players and activation policies vary across sources and entry points.
 - **Options considered** HTML media commands and native PiP, site adapters, and Document PiP for eligible custom controls.
-- **Proposal** Start from standards-based media and native browser affordances. Investigate Document PiP where native controls leave a demonstrated gap.
+- **Decision** Start from standards-based media and native browser affordances. Investigate Document PiP where native controls leave a demonstrated gap.
 - **Rationale** Reuse browser support and keep site-specific maintenance bounded.
 - **Consequences** Some controls will be unavailable on particular sites or extension surfaces. Document evidence and justify exceptions case by case.
 - **Evidence** F-DISC, F-PLAY and F-PIP in the [feasibility plan](FEASIBILITY.md). [ALLOY-M1-01](findings/ALLOY-M1-01.md#media-discovery-and-playback) verified element control and native PiP on local fixtures. Real-site compatibility and Document PiP are pending.
@@ -122,10 +122,10 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Date** 2026-12-22
 - **Context** Native tab mute did not silence a captured tab, and capturing a muted tab made it audible. MED-009 and AUD-003 expect one mute state.
 - **Options considered** Native mute only, graph mute only, or one mute action that picks the path by capture state.
-- **Decision** Offer one mute action. Use native mute for uncaptured tabs and graph mute for captured tabs. On start, read the native state and begin muted if the tab was muted. On stop, carry the current state back to native mute.
+- **Decision** Offer one mute action. It always sets Chrome's tab mute, and also mutes the graph while the tab is captured. On start, read Chrome's state and begin muted if the tab was muted. A mute made from Chrome's tab menu is applied to the graph.
 - **Rationale** Users should not have to know which path is active, and starting capture must not unexpectedly produce sound.
-- **Consequences** Chrome's own muted icon will not always match. Changes made through Chrome's tab menu during capture must be observed and applied.
-- **Evidence** [ALLOY-M1-01, routing](findings/ALLOY-M1-01.md#b--audio-routing). The combined action has not been built.
+- **Consequences** Chrome's muted icon stays correct, and the right state is left behind however capture ends, even after a crash.
+- **Evidence** [ALLOY-M1-01, routing](findings/ALLOY-M1-01.md#b--audio-routing). Implemented in M2 and measured before, during and after capture in `tests/browser/capture.spec.ts`.
 - **Reconsider when** Chrome changes the interaction, or other platforms behave differently.
 
 ### ADR-011 — Permission model and minimum Chrome version
@@ -134,7 +134,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Date** 2026-12-22
 - **Context** Capture and current-tab control worked with no host access. Other tabs and cross-origin frames were not reachable that way.
 - **Options considered** Broad host access at install, `activeTab` only, or `activeTab` with optional host access.
-- **Decision** Install with `activeTab`, `tabCapture`, `offscreen`, `scripting`, `storage` and, once the side panel ships, `sidePanel`. Request host access and `downloads` only when a user turns on a feature that needs them, and say why at that moment. Use Chrome 116 as the provisional minimum.
+- **Decision** Install with `activeTab`, `tabCapture`, `offscreen`, `scripting`, `sidePanel` and `storage`. Request host access and `downloads` only when a user turns on a feature that needs them, and say why at that moment. Use Chrome 116 as the provisional minimum.
 - **Rationale** This is the narrowest set that supports the mixer, and store policy asks for the narrowest set.
 - **Consequences** The Media Centre has a limited mode until host access is granted and must say so. Chrome 116 is the oldest version whose documentation lists every required API. [Side panels](https://developer.chrome.com/docs/extensions/reference/api/sidePanel) date from 114 and `sidePanel.open` from 116. Only Chrome 159 has been run. The M2 environment could not download an older build, so run the suite on 116 before release or raise the minimum.
 - **Evidence** [Activation](findings/ALLOY-M1-01.md#a--single-tab-capture), [discovery](findings/ALLOY-M1-01.md#media-discovery-and-playback) and [version references](findings/ALLOY-M1-01.md#secondary-investigations).
@@ -149,5 +149,41 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Decision** Keep capture within the same origin. When the tab moves to a different origin, stop capture, release its resources and restore ordinary playback. There is no setting to continue. A future persistent-capture preference needs explicit consent, clear indicators and its own security review.
 - **Rationale** Consent was given for what the user was hearing. Capture must not silently extend to an unrelated site.
 - **Consequences** Restarting on the new site needs a gesture. The change is detected when the tab URL stops being readable or shows another origin, so the new page can be captured for a fraction of a second. Tell the user why control ended.
-- **Evidence** [Restoration](findings/ALLOY-M1-01.md#d--audio-restoration) and [detection with `activeTab` only](findings/ALLOY-M1-01.md#review-before-m2). The combined behavior has not been built.
+- **Evidence** [Restoration](findings/ALLOY-M1-01.md#d--audio-restoration) and [detection with `activeTab` only](findings/ALLOY-M1-01.md#review-before-m2). Implemented in M2 and measured in `tests/browser/capture.spec.ts`.
 - **Reconsider when** User testing shows stopping is more surprising than continuing.
+
+### ADR-013 — Shared state through session storage
+
+- **Status** Accepted for M2. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-22
+- **Context** The popup and side panel must agree, survive worker restarts, and not keep the worker awake.
+- **Options considered** A state library in each view with messages from the worker, a long-lived port per view, or session storage written by the worker and read by views.
+- **Decision** The worker is the only writer of one state object in `storage.session`. Views read it and subscribe to changes. No state library is used.
+- **Rationale** It gives one source of truth, survives worker suspension, costs no messages while idle, and is cleared with the browser session.
+- **Consequences** The whole object is written on each change. That suits a list of tabs. Fast data such as audio meters needs a direct channel.
+- **Evidence** Views follow each other in `tests/browser/surfaces.spec.ts`. The worker slept after 29 s with a tab captured and the panel open.
+- **Reconsider when** State grows large or updates become frequent.
+
+### ADR-014 — No amplification without a limiter
+
+- **Status** Accepted for M2. The exclusion of extreme levels comes from the assignment
+- **Date** 2026-12-22
+- **Context** The maintainer wants stronger than normal amplification eventually. The catalogue already covers it in AUD-017 (bounded gain), EQ-008 (gain stage) and EQ-011 (clipping protection).
+- **Options considered** Allow up to 200% now, or stop at 100% until protection exists.
+- **Decision** Volume and master stop at 100%, enforced by the message contract as well as the sliders.
+- **Rationale** Above 100% loud material clips and can be uncomfortable or harmful.
+- **Consequences** Quiet sources cannot be lifted yet.
+- **Evidence** M1 measured a correct 200% level on a quiet tone only. Clipping was not tested.
+- **Reconsider when** A limiter exists and synthetic tests show its output stays below full scale for worst-case input. The feature then needs a safe default, a clear label, a ramp and its own review. Test with numbers, not by ear at high volume.
+
+### ADR-015 — Artwork is off until the user turns it on
+
+- **Status** Proposed. Implemented as the default in M2, needs maintainer approval
+- **Date** 2026-12-22
+- **Context** Artwork is a web address supplied by the page. Showing it makes a request from the user's browser.
+- **Options considered** Always show it, never show it, or let the user choose.
+- **Proposal** Show an icon by default and offer a setting that loads artwork over HTTPS without a referrer.
+- **Rationale** [PRIVACY.md](PRIVACY.md) asks to avoid unnecessary requests for artwork.
+- **Consequences** The first impression is plainer.
+- **Evidence** `tests/browser/media.spec.ts` checks that no image is created by default.
+- **Reconsider when** The maintainers prefer the richer look, or artwork can be read without a new request.

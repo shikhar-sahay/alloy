@@ -1,82 +1,129 @@
-# Provisional architecture
+# Architecture
 
-This proposal describes candidate Chrome Manifest V3 boundaries. [ALLOY-M1-01](findings/ALLOY-M1-01.md) supplies the first browser evidence and M2 uses it to select the engineering foundation. See the [decision record](DECISIONS.md) for the status of each choice.
+How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M2](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
 
-## Runtime boundaries
+## Runtime
 
 ```mermaid
 flowchart TD
-  Page["Web page and media elements"] -->|Untrusted observations| Content["Content scripts"]
-  UI["Popup, side panel, and settings"] <-->|Commands and snapshots| Worker["Service worker coordinator"]
-  Content <-->|Validated messages| Worker
-  Worker <-->|Settings and recovery data| Store["Local extension storage"]
-  Worker <--> Chrome["Chrome APIs and lifecycle"]
-  Worker <-->|Capture commands and status| Audio["Candidate offscreen audio context"]
-  Chrome -->|Explicitly activated stream| Audio
-  Audio -->|Managed output| Output["Audio device"]
+  UI["Popup and side panel"] -->|Requests| Worker["Service worker"]
+  Worker -->|Writes| Session["Session storage: media and capture state"]
+  Worker -->|Writes| Local["Local storage: settings"]
+  Session -->|Change events| UI
+  Local -->|Change events| UI
+  Agent["Page agent in each allowed frame"] -->|Reports| Worker
+  Worker -->|Commands through chrome.scripting| Agent
+  Worker -->|Requests| Audio["Offscreen audio page"]
+  Audio -->|Stream ended| Worker
+  Tab["Captured tab audio"] --> Audio
+  Audio --> Speakers["Output device"]
 ```
 
-All arrows show proposed flows. Page and media data are untrusted. Verify browser-provided sender identity and document scope before crossing into privileged coordination. OS routing and source capability remain outside the extension's control.
+| Context | Code | Owns | Never does |
+| --- | --- | --- | --- |
+| Service worker | `src/background/` | Shared state, settings, permission follow-up, every decision to start or end capture | Hold audio, or assume it stays alive |
+| Page agent | `src/content/agent.ts` | References to media elements in one frame | Change page markup, or act on an element it was not told to |
+| Audio page | `src/offscreen/` | Streams, the audio graph, live volume and mute | Decide anything, or touch settings |
+| Popup and side panel | `src/popup/`, `src/sidepanel/`, `src/ui/` | UI-only state, such as the selected source or a slider being dragged | Keep their own copy of media state |
+| Shared contracts | `src/core/` | Types, message contracts, validation, capabilities, settings schema, source ordering | Import from any other folder |
 
-## Module responsibilities
+The build makes two passes. Extension pages and the worker share ES modules. The page agent is one classic script, because `chrome.scripting` cannot inject modules. See `scripts/build.ts`.
 
-| Module or context | Proposed responsibility |
+## State ownership
+
+| State | Owner | Where it lives |
+| --- | --- | --- |
+| Players and playback | Page agent reports, worker records | `storage.session`, cleared with the browser session |
+| Tab audibility and mute | Chrome, worker records | `storage.session` |
+| Capture sessions | Audio page | Its memory. The worker mirrors it in `storage.session` |
+| Settings | Worker (`Preferences`) | `storage.local`, versioned |
+| Permissions | Chrome | Read with `chrome.permissions`, mirrored for views |
+| View-only state | React components | Memory |
+
+- **One writer.** Only `StateStore` writes media state and only `Preferences` writes settings. Changes are functions applied to the latest value, so parallel events cannot overwrite each other.
+- **Views subscribe to storage.** Both surfaces render from the same snapshot and hear about changes through `storage.onChanged`. They cannot disagree, and an open panel does not keep the worker awake. See [ADR-013](DECISIONS.md#adr-013--shared-state-through-session-storage).
+- **Position is extrapolated.** A report carries the position and when it was read. Views move the clock themselves, so nothing is sent while media simply plays.
+- **Tabs with nothing to show are dropped**, so state never becomes a list of what the user has open.
+
+## Messaging
+
+`src/core/messaging.ts` holds one contract per receiving context. Each request names who may send it and the exact shape it carries. `serve` rejects unknown requests, senders that are not allowed, and malformed or extra fields before any handler runs. `call` adds a timeout and turns failures into `AlloyError` with a stable code. Chrome pairs replies with requests, so no correlation id is needed.
+
+| Receiver | Requests | Accepted from |
+| --- | --- | --- |
+| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.focus`, `media.command`, `settings.update`, `settings.reset` | Popup and side panel |
+| Worker | `agent.report` | Page agents |
+| Worker | `audio.ended` | Audio page |
+| Audio page | `audio.prepare`, `audio.attach`, `audio.detach`, `audio.volume`, `audio.mute`, `audio.master`, `audio.list` | Worker |
+
+Page agents carry the extension's id, so senders are identified by the URL Chrome supplies. The tab, frame and document of a report also come from Chrome, never from the report.
+
+To add a request, add it to the contract. The compiler then requires a handler.
+
+## Discovery and playback
+
+- The agent runs where Chrome allows it: in a tab where the user opened Alloy (`activeTab`), and on sites the user granted. It covers the document, open and closed shadow roots, and permitted frames.
+- It listens for media events and added elements. It reports on real changes only.
+- A target is a tab, a `documentId` and an element id. Commands to a replaced page or removed element fail with `stale-target`.
+- Commands go through `chrome.scripting.executeScript`. Chrome checks the grant again each time, and a click in Alloy counts as a user action in the page, which playback and Picture-in-Picture need.
+- The agent reads back the result of a seek or rate change, because some media ignores them silently.
+
+## Capabilities
+
+`src/core/capabilities.ts` is the only place that decides what can be done. Each answer is `supported`, `unsupported`, `permission-required`, `activation-required`, `unavailable` or `error`, with a reason in plain words that views display. Element capabilities (play, pause, seek, rate, Picture-in-Picture, subtitles) are separate from tab capabilities (discovery, mute, capture, processing), because a tab that only uses Web Audio can be mixed but not paused.
+
+## Audio lifecycle
+
+1. The user opens Alloy in a tab or presses the shortcut there. Without that, Chrome refuses capture.
+2. The worker opens the audio page and asks it to start its output. Both happen before the tab is touched, which keeps the gap short.
+3. The worker gets a single-use stream id, and the audio page attaches it. The tab is now heard only through Alloy.
+4. Capture ends when the user stops it, the tab closes, the tab leaves the site, the stream ends, or anything fails. Stopping the tracks gives the tab its normal sound back, so every failure path does that first.
+5. When the last session ends, the audio page closes.
+
+```text
+tab stream -> [inserts] -> level --+
+tab stream -> [inserts] -> level --+-> master -> output
+```
+
+- Start, stop and reconciliation run in one queue.
+- **Mute** sets both Chrome's tab mute and the graph ([ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph)).
+- **Leaving the site** ends capture ([ADR-012](DECISIONS.md#adr-012--capture-across-navigation)).
+- **After a restart** the worker asks the audio page what is live. A recorded session with no stream is shown as interrupted. Nothing restarts capture by itself.
+- **Volume stops at 100%** ([ADR-014](DECISIONS.md#adr-014--no-amplification-without-a-limiter)).
+
+## Settings
+
+`src/core/settings.ts` defines the schema, defaults and version. Reading keeps every valid field and replaces only damaged ones. To change the format, raise `SETTINGS_VERSION` and add the step from the old version to `migrations`. Site profiles and presets should get their own keys rather than growing this record.
+
+## Where future modules fit
+
+No folders exist for these yet. Add them with their first working feature.
+
+| Category | Attaches to |
 | --- | --- |
-| Background service worker | Register lifecycle listeners, authorize and route commands, reconcile registries, coordinate permissions and capture, and hand off eligible downloads. |
-| Content and media | Discover permitted media elements, observe relevant DOM changes, report state and capability, and execute scoped page-level commands. |
-| Audio | Own captured streams, processing graphs, route state, and teardown independent of UI. Evaluate an offscreen document as the runtime and Web Audio as the processing model. |
-| Video and floating player | Apply supported element controls and reversible display changes. Prefer native Picture-in-Picture and evaluate Document Picture-in-Picture separately. |
-| Downloads, subtitles, transcripts | Validate action scope and eligible inputs. Use separate direct-file, segmented-stream, and text-track paths with appropriate policies and resource bounds. |
-| Library, settings and automation | Own their respective persistent schemas, preference intent, session records and rule definitions. Schedule bounded actions and track reversible mutations. |
-| Popup and side panel | Present authoritative snapshots and per-action outcomes. Surface capability, scope, denial, errors, and capture state. |
-| Shared | Define typed contracts, runtime validation, sanitized error codes, capability models, and test seams. |
+| Media Centre | Previous and next (MED-011) need page-world access to Media Session handlers, a separate security review. Group actions are loops over `media.command` with per-source results. |
+| Audio mixer | Balance, mono and fades are inserts or gain ramps in `engine.ts`. Focus and ducking are worker decisions that set levels. Meters need an analyser insert and a direct channel to the view, not storage. |
+| Equalizer and processing | The `inserts` list of each channel, with parameters sent through new `audio.*` requests. A limiter goes between master and output. Profiles get their own storage key. |
+| Advanced video | New agent actions and element capabilities. Appearance changes must be reversible and removed with the agent. |
+| Picture-in-Picture | Document Picture-in-Picture needs its own page or tab as opener. Test that before designing the mini-player. |
+| Downloads | A worker module using `chrome.downloads`, with that permission requested on first use. Policy review comes first. |
+| Subtitles and transcripts | Agent requests that return cues on demand, and pure parsers in `core`. Cues do not belong in the shared state. |
+| Automation | A worker module reacting to `StateStore` changes, using `chrome.alarms` for time. Rules may never start capture. |
+| Library and sessions | IndexedDB behind one owner in the worker, opt-in, with deletion from the first version. |
+| Local player | An extension page that reuses the agent's element handling directly. |
+| Personalization | Separate storage keys with the same validation and migration approach. |
+| Command palette | A side-panel view over the same `call` functions the buttons use. |
+| Activity | Reads library data. Nothing is collected before the user opts in. |
+| Browser integration | Context menus and further commands in `background/index.ts`. |
+| Other browsers | `chrome.*` is used directly. Firefox has no `tabCapture` or offscreen documents, so audio would need a different runtime. |
 
-## State and messaging
+A new side-panel destination is one entry in `VIEWS` and one in `PAGES`. Add it when it works, not before.
 
-- Content scripts own ephemeral handles to elements. Use a candidate tab/frame/document/element identity, invalidated on navigation, document replacement, or removal. Reconcile media-source snapshots after reconnect. Never assume an old tab ID or URL identifies the same media.
-- The coordinator owns the registry and command routing. Rebuild transient state from eligible live contexts when waking. Store only the minimum reconciliation information needed to distinguish live, stale, and interrupted actions.
-- The audio context owns live streams and graphs. The worker and UI observe confirmed state. A durable preference may describe intended processing but cannot grant or restart capture.
-- Local storage holds preferences and user-requested library data with versioned schemas. Evaluate extension session storage for temporary state and IndexedDB only when justified. Limit content-script access to protected state. Plan migrations, bounds, user resets and deletion before collecting activity data.
-- Use typed requests and explicit outcomes with version, request identity, and target scope. Validate payload and sender at each trust boundary. Check permissions and target revision when executing. Design mutations for retries, stale messages, partial failure, duplicate events, and concurrent start/stop. UI surfaces refresh from confirmed outcomes.
+## Known limits
 
-## Evidence from M1
-
-These constraints were observed in Chrome 159 on Linux and should shape M2 contracts. [Findings](findings/ALLOY-M1-01.md) hold the method and limits.
-
-- **Stream ownership** The worker stops after about 30 s while the offscreen document keeps processing. The audio document is the only owner of live state. The worker mirrors it in session storage and reconciles on every wake.
-- **One audio document** An extension gets a single offscreen document, so all tabs share one document and one `AudioContext`, with a gain node per tab. Create it with the `USER_MEDIA` reason.
-- **Activation** Each tab needs its own user invocation, and host access does not replace it. The mixer covers activated tabs, never all tabs.
-- **Fail toward sound** A captured tab is silent until it is routed. On any failure after acquisition, stop the tracks first. Chrome then restores ordinary output.
-- **Mute** Native tab mute has no effect on a captured tab. See [ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph).
-- **Navigation** Chrome keeps capture and gain across reload and cross-origin navigation. Alloy must stop on a change of origin, which it can detect with `activeTab` alone because the tab URL becomes unreadable. See [ADR-012](DECISIONS.md#adr-012--capture-across-navigation).
-- **Serialization** Run start, stop and document teardown through one queue.
-- **Target identity** Tab, `documentId` and element id reject commands aimed at a page or element that has been replaced.
-- **Confirm results** Some commands fail silently, such as seeking a live stream. Report the state read back, not the request.
-- **Extension crash** Ordinary audio returns but the extension stays dead until the user reloads it. It cannot report this itself.
-
-## Media paths and lifecycle
-
-Start with accessible HTML media and update the registry as media appears, changes, or is removed. Evaluate same-origin and permitted cross-origin frames, shadow-root visibility, SPA transitions, and multiple elements. Distinguish discovered sources from individually controllable capabilities and known unsupported representations. Evaluate site metadata and Media Session without assuming extension-wide access. Justify site adapters with a reproducible compatibility gap and maintenance owner.
-
-Distinguish element-level volume, native tab mute, and explicit tab capture. The candidate capture path is user invocation, browser grant, stream acquisition, processing graph and audible routing, then idempotent cleanup. Validate independent routing, simultaneous capture, navigation, tab closure, permission revocation, service-worker suspension, and offscreen document loss or idle timeout. Confirm ordinary playback restoration and avoid doubled or silent output. Measure latency, CPU, memory, clipping, and transition artifacts. Evaluate output-device selection subject to Chrome and OS limits.
-
-The service worker may sleep. Install listeners at startup, handle interrupted operations explicitly, and reconcile on wake. Avoid tying processing to popup lifetime. Distinguish ineligible, denied, stale, unavailable, and interrupted states. If an action fails, preserve recoverable state and communicate the next action or safe fallback. Multi-source actions return scoped outcomes.
-
-## Permissions and testing
-
-Evaluate per-action API permissions, temporary active-tab access, and optional host grants. Prefer isolated content scripts, packaged code, and minimal exposed resources. Validate all messages, metadata, URLs, and imports. Keep local-first operation with no backend or telemetry by default. See the [security policy](../SECURITY.md) and [privacy specification](PRIVACY.md).
-
-Test modules with deterministic inputs, integration tests at message and storage boundaries, and browser tests on controlled media. Include lifecycle restarts, permission denial, audio restoration, and compatible Chrome/OS combinations. See the [testing strategy](TESTING.md).
-
-## Foundations to validate
-
-Strict TypeScript is the engineering requirement. React and Vite are initial build/UI candidates. Chrome Extension APIs, content scripts, Chrome storage, and native Picture-in-Picture are platform candidates. Tab Capture, offscreen documents and Web Audio are candidates for independent mixing. Evaluate Vitest and Playwright or another browser harness before selecting tools and a minimum Chrome version.
-
-| Decision area | Evidence to collect |
-| --- | --- |
-| Permissions and recovery | [F-MV3](FEASIBILITY.md#f-mv3--lifecycle-permissions-and-isolation) covers grant scope, isolation, worker lifecycle, and reconciliation. |
-| Managed audio | [F-AUD](FEASIBILITY.md#f-aud--cross-tab-control-capture-and-routing) covers activation, playback restoration, concurrent graph limits, routing, and performance. |
-| Playback and floating controls | [F-DISC](FEASIBILITY.md#f-disc--media-discovery-and-identity), [F-PLAY](FEASIBILITY.md#f-play--playback-capabilities), and [F-PIP](FEASIBILITY.md#f-pip--native-and-document-picture-in-picture) cover target identity, frame coverage, controls, and surface-specific activation. |
-| Downloads and tracks | [F-DLD](FEASIBILITY.md#f-dld--direct-resource-downloads), [F-SUB](FEASIBILITY.md#f-sub--accessible-text-tracks), and [F-SEG](FEASIBILITY.md#f-seg--segmented-streams-remuxing-and-conversion) cover accessible, authorized inputs and separate processing and packaging constraints. |
-
-A possible implementation layout is `src/` with `background/`, `content/`, `media/`, `audio/`, `video/`, `downloads/`, `subtitles/`, `transcripts/`, `library/`, `automation/`, `popup/`, `sidepanel/`, `settings/`, and `shared/`, alongside `tests/`. Create directories as their responsibilities are implemented.
+- An `Audio` object that a page never adds to its document, and sound made only with Web Audio, can be mixed but not played, paused or seeked.
+- A shadow root attached to an existing element after the agent has looked at it is found at the next scan, not at once.
+- Frames from other sites need site access.
+- A tab can be captured by one extension at a time.
+- Another site can be captured for a fraction of a second while Chrome reports the navigation.
+- If the extension process crashes, sound returns but the user has to reload Alloy.

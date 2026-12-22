@@ -2,7 +2,7 @@
 
 This catalogue records long-term intent. IDs identify capabilities and remain stable as delivery changes. Related entries may share an engine while defining different user-facing outcomes.
 
-Every entry has implementation status **Planned**. M1 experiments changed feasibility only. Delivery priority, feasibility, and implementation status are separate. Advance implementation status with evidence as described in the [agent instructions](../AGENTS.md).
+Every entry is **Planned** unless it appears in the [implementation record](#implementation-record). Delivery priority, feasibility, and implementation status are separate. Advance implementation status with evidence as described in the [agent instructions](../AGENTS.md).
 
 - **Priority** uses Core for a primary workflow, Planned for a substantial extension of that workflow, and Exploratory for a capability with significant open questions.
 - **Feasibility** uses Candidate for plausible behavior awaiting project evidence, Discovery when a browser or design experiment is needed, Review when policy, privacy, resource, or platform review also gates delivery, and Validated when the core behavior was reproduced within the conditions recorded in [ALLOY-M1-01](findings/ALLOY-M1-01.md). Validated is not a compatibility claim.
@@ -15,6 +15,55 @@ Every entry has implementation status **Planned**. M1 experiments changed feasib
 | Manage audio | [Mixer](#advanced-audio-mixer) · [Equalizer](#equalizer-and-audio-processing-engine) · [Automation](#smart-media-automation) |
 | Work with media and text | [Downloads](#download-manager) · [Subtitles](#subtitle-management) · [Transcripts](#transcript-workspace) · [Library and sessions](#media-library-and-session-management) |
 | Customize and integrate | [Settings](#personalization-and-settings) · [Command palette](#command-palette) · [Activity](#media-activity-dashboard) · [Browser integration](#browser-integration) · [Future platforms](#future-platform-expansion) |
+
+## Implementation record
+
+Milestone for every entry: ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). Evidence covers Chrome 159 on Linux with local fixtures.
+
+| State | Meaning |
+| --- | --- |
+| Planned | In the catalogue, with no production code. The Feasibility column says how much is known. |
+| In development | Production code exists and the acceptance criterion is not met. |
+| Implemented | Works through its normal entry point. Part of the evidence is missing, as noted. |
+| Tested | The acceptance criterion was met in an automated test of the built extension in Chrome. |
+| Blocked, Deferred | Stopped by a named obstacle, or moved by a recorded decision. None at present. |
+
+These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Feasibility research corresponds to Candidate, Discovery and Review in the Feasibility column. Experimentally verified corresponds to Validated.
+
+| Feature | State | Modules | Tests | Known limits |
+| --- | --- | --- | --- | --- |
+| MED-001 · Source discovery | Tested | `content/agent.ts`, `background/tabs.ts` | media | Other tabs need site access |
+| MED-002 · Play and pause state | Tested | `content/agent.ts`, `core/sources.ts` | media | None known |
+| MED-003 · Media metadata | Implemented | `content/agent.ts`, `ui/components/source.tsx` | media | Title, artist and site tested. Artwork is off by default and its display is untested |
+| MED-004 · Playback progress | Tested | `core/sources.ts`, `ui/components/source.tsx` | sources, media | Live streams show time played only |
+| MED-005 · Cross-tab play and pause | Tested | `background/tabs.ts` | media | Needs access to the tab |
+| MED-009 · Per-tab mute and unmute | Tested | `background/capture.ts` | capture, worker | None known |
+| MED-010 · Source seeking | Tested | `content/agent.ts` | media | None known |
+| MED-012 · Jump to source | Tested | `background/tabs.ts` | media | None known |
+| MED-015 · Multi-element handling | Tested | `content/agent.ts`, `ui/components/source.tsx` | media | Players are numbered, not named |
+| MED-016 · Unavailable sources | Implemented | `background/tabs.ts`, `core/capabilities.ts` | sources | Rejection of old targets was measured in M1, not again in M2 |
+| AUD-001 · Master volume | Tested | `offscreen/engine.ts`, `sidepanel/Mixer.tsx` | capture | Applies to captured tabs only, and says so |
+| AUD-002 · Independent tab volume | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | One activation per tab. 0 to 100% |
+| AUD-003 · Mixer tab mute | Tested | `background/capture.ts` | capture, worker | None known |
+| AUD-016 · Capture-state indicators | Tested | `ui/components/source.tsx`, `background/badge.ts` | capture | The toolbar badge itself is not checked |
+| AUD-018 · Ordinary playback restoration | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | Physical device changes are untested |
+| VID-001 · Playback speed | Tested | `content/agent.ts` | media | 0.5 to 2 times |
+| VID-004 · Skip forward and back | Tested | `content/agent.ts` | media | 5, 10, 15 or 30 seconds |
+| VID-005 · Video seeking | Tested | `content/agent.ts`, `ui/components/source.tsx` | media | None known |
+| PIP-001 · One-click Picture-in-Picture | Tested | `content/agent.ts` | media | Sites can refuse it |
+| PIP-002 · Media Centre activation | Implemented | `ui/components/source.tsx` | media | Tested from the popup, not from the docked side panel |
+| PIP-004 · Shortcut | Tested | `background/index.ts` | media | None known |
+| PIP-010 · Incompatible media handling | Implemented | `core/capabilities.ts` | sources, surfaces | None known |
+| INT-001 · Toolbar popup | Tested | `popup/` | media, capture, surfaces | None known |
+| INT-002 · Side panel | Tested | `sidepanel/` | media, surfaces | The docked panel is opened in tests. Its content is tested in a window |
+| INT-004 · Browser keyboard shortcuts | Tested | `manifest.ts`, `background/index.ts` | capture, media | Chrome may leave suggested keys unassigned |
+| INT-006 · Permission flows | Implemented | `ui/components/feedback.tsx`, `background/tabs.ts` | worker | Chrome's own prompt cannot be automated |
+| INT-009 · Compatibility and error messaging | Implemented | `ui/copy.ts`, `core/errors.ts` | capture, surfaces | None known |
+| CFG-008 · Theme preferences | Tested | `ui/styles/tokens.css`, `sidepanel/Settings.tsx` | surfaces | None known |
+| CFG-011 · Reset all settings | Tested | `sidepanel/Settings.tsx`, `background/preferences.ts` | surfaces | Site access is removed separately |
+| CFG-013 · Permission management | Implemented | `sidepanel/Settings.tsx` | worker | Chrome's own prompt cannot be automated |
+
+The other 141 features are Planned. Stronger amplification is covered by AUD-017, EQ-008 and EQ-011, and waits for a limiter ([ADR-014](DECISIONS.md#adr-014--no-amplification-without-a-limiter)).
 
 ## Unified Media Centre
 
@@ -42,7 +91,7 @@ Use document-scoped source identities. Report detected, controllable (by action)
 
 ## Advanced Audio Mixer
 
-Distinguish element volume, native tab mute, explicitly activated tab capture, processing, and routing. Bound gain and avoid clipping. Throughout capture, prove restoration and document limits using F-AUD. Native mute has no effect on a captured tab, so AUD-003 and MED-009 depend on [ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph).
+Distinguish element volume, native tab mute, explicitly activated tab capture, processing, and routing. Bound gain and avoid clipping. Throughout capture, prove restoration and document limits using F-AUD. Chrome's tab mute has no effect on a captured tab, so AUD-003 and MED-009 follow [ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph).
 
 | ID | Feature | Description | User value | Priority | Phase | Dependencies | Feasibility | Preliminary acceptance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

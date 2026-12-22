@@ -9,6 +9,12 @@ Read [current status](docs/STATUS.md) and [agent instructions](AGENTS.md) before
 - Agree data ownership, message shapes, compatibility expectations, and migration order before implementing a shared contract in parallel. Coordinate changes to dependencies, the manifest, or build tooling with affected owners. Record architectural decisions in [DECISIONS.md](docs/DECISIONS.md).
 - If edits overlap, notify the other owner, pick an integration order, and review the combined changes. Resolve conflicts against accepted decisions and both authors' intent. Recheck affected behavior after resolution.
 
+## Set up
+
+Install Node 22.18 or newer, then run `npm ci`. The [README](README.md#getting-started) covers building and loading the extension, and [Testing](docs/TESTING.md#commands) covers every check. Dependencies are locked with npm. `@playwright/test` is pinned to an exact version on purpose.
+
+`src/core/` and `src/manifest.ts` are shared contracts. Agree changes to them before parallel work.
+
 ## Branch and review
 
 1. Keep `main` stable. Use short-lived branches such as `codex/m1-capture-lifecycle`, `docs/m1-findings`, or `feat/m3-media-state` from an agreed base. Authorized initial documentation work may take place on `main`.

@@ -1,6 +1,6 @@
 # Security
 
-Alloy is in product planning. Review security and privacy requirements before selecting permissions or implementing a runtime boundary.
+Alloy is in early development and has not been released. Review these requirements before changing permissions or a runtime boundary. The [M2 review](docs/PRIVACY.md#review-of-the-m2-build) records how the current build meets them.
 
 ## Vulnerability reporting
 
