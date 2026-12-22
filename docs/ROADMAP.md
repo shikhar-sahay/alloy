@@ -1,0 +1,113 @@
+# Roadmap
+
+M0–M9 represent provisional sequencing and feature allocation. Advance by reviewed evidence and explicit assignment. Follow-up milestones may be needed for advanced or experimental features. See [features](FEATURES.md) for capability-level mapping and [status](STATUS.md) for the active handoff.
+
+## M0 — Repository Initialization
+
+- **Objective** Establish a shared project record for two developers and their agents.
+- **Scope** M0-01 covers product specification, feature catalogue, proposals, roadmap, discovery plan, and repository governance.
+- **Dependencies** Access to the intended Alloy repository and the approved product brief.
+- **Deliverables** Documentation, Git hygiene and review configuration, validated repository structure, and M1 handoff.
+- **Acceptance** All capability groups have traceable criteria. Agent instructions agree and technical proposals are labeled.
+- **Exit** Review links, scope, repository diff, and handoff. Record actual status and stop.
+- **Exclusions** Application code, build tooling, experiments, publication, remote changes, collaborator invites, and license choice.
+- **Outstanding risks** Remote access and review settings are unverified.
+
+## M1 — Technical Discovery and Feasibility
+
+- **Objective** Validate the high-risk assumptions that underpin the extension.
+- **Scope** MV3 permissions and lifecycle, cross-tab audio and simultaneous capture, offscreen processing, media controls, PiP, and store policy. Run bounded, reproducible experiments.
+- **Dependencies** M0 handoff and explicit assignment, test Chrome profiles, controlled media, and official references.
+- **Deliverables** Reproduction artifacts, evidence, compatibility limits, and implications for decisions.
+- **Acceptance** Critical hypotheses have observed success, failure, or clear blocker records. Audio activation and recovery and worker lifecycle are evaluated before proposing the foundation.
+- **Exit** Review feasibility evidence and its gaps. Agree which foundation choices are ready for M2.
+- **Exclusions** Production extension, polished UI, production providers or adapters, and release commitments.
+- **Outstanding risks** Activation restrictions, concurrency, audio recovery, performance, and policy gates.
+
+## M2 — Engineering Foundation
+
+- **Objective** Establish a reproducible, minimally installable extension.
+- **Scope** Validated build and test tooling, strict TypeScript, frontend config, manifest, lifecycle, typed/validated messaging, popup and side-panel entry points, linting and formatting.
+- **Dependencies** Reviewed M1 evidence and approved foundation decisions.
+- **Deliverables** Minimal extension, build and test instructions, contract definitions, and repeatable validation.
+- **Acceptance** A clean checkout builds and loads in the agreed Chrome environment. Surfaces open and message validation and lifecycle are exercised.
+- **Exit** Foundation review covers packaging, permissions, code quality, and known limitations.
+- **Exclusions** Finished media application and unvalidated platform abstractions.
+- **Outstanding risks** Harness reliability and target-version choices.
+
+## M3 — Core Media Centre
+
+- **Objective** Make supported browsing media discoverable and controllable.
+- **Scope** Discovery and metadata, capability-aware cross-tab state, unified overview, basic controls and native tab muting.
+- **Dependencies** M2 contracts and validated discovery, permission and playback cases.
+- **Deliverables** Media registry, supported actions, and scoped controls in core surfaces.
+- **Acceptance** Multiple fixture tabs and elements report accurate identity, state and actions across navigation. Unsupported and unavailable behavior is visible.
+- **Exit** Evidence covers relevant frame, lifecycle, permission and error cases.
+- **Exclusions** Capture-based volume, EQ, advanced playback and media extraction.
+- **Outstanding risks** Restricted frames, inaccessible player types, and stale state.
+
+## M4 — Audio Infrastructure
+
+- **Objective** Deliver verified managed audio for supported sources.
+- **Scope** Per-tab volume and master controls, capture lifecycle, processing engine, EQ and profiles, normalization, and audio-focus primitives.
+- **Dependencies** M3 targeting and M1 capture, restoration, routing and performance evidence.
+- **Deliverables** Managed audio runtime, mixer controls, capture feedback and bounded processing.
+- **Acceptance** Targeted and group controls behave within measured limits. Stop, errors and context teardown restore ordinary audio.
+- **Exit** Review latency, resource usage, peak limits, permission behavior and recovery for scoped configurations.
+- **Exclusions** Autonomous capture, universal mixer claims, and general automation rule UX.
+- **Outstanding risks** Simultaneous sessions, device routing and low-resource environments.
+
+## M5 — Advanced Playback
+
+- **Objective** Provide practical supported playback and floating workflows.
+- **Scope** Speed, looping, A–B repeat, seeking enhancements, timestamps, site preferences, PiP, and validated visual controls.
+- **Dependencies** M3 media contracts and M1 playback/PiP findings.
+- **Deliverables** Advanced playback controls and a first timestamp bookmark path.
+- **Acceptance** Supported actions respect target constraints and are keyboard accessible. PiP and bookmarks recover from source loss with clear feedback.
+- **Exit** Verify media compatibility and document any custom or automatic PiP follow-ups.
+- **Exclusions** Universal frame-accurate seeking and unvalidated floating render paths.
+- **Outstanding risks** Activation, live seekable ranges, timing precision and site layout conflicts.
+
+## M6 — Downloads, Subtitles and Transcripts
+
+- **Objective** Support authorized resource and text-track workflows.
+- **Scope** Direct-file downloads and status, subtitle discovery/export/conversion, searchable accessible transcripts, and separate evaluation of floating captions and advanced processing.
+- **Dependencies** M3 capability model, M5 seeking for transcript links, and reviewed policy and resource boundaries.
+- **Deliverables** Download manager, subtitle tools, transcript workspace and follow-up findings.
+- **Acceptance** Authorized fixtures complete supported workflows. Excluded inputs and inaccessible tracks are clearly handled.
+- **Exit** Review permissions, authorization messaging, local data handling and separate advanced-path evidence.
+- **Exclusions** Circumvention, universal downloads, or mandatory transcription and external AI.
+- **Outstanding risks** Resource visibility, format support, packaged processing cost and policy review.
+
+## M7 — Intelligent Utilities and Personalization
+
+- **Objective** Combine validated primitives into configurable user workflows.
+- **Scope** Rules, scenes, sleep timer, site profiles, command palette, media library, session management and validated utilities.
+- **Dependencies** M3–M6 actions and persistence, reviewed automation and retention rules.
+- **Deliverables** Configurable workflows, settings, data controls, and scoped utilities or follow-up decisions.
+- **Acceptance** Rules are inspectable and reversible. Users can manage permissions and data. Keyboard workflows span supported modules.
+- **Exit** Resolve or document persistence, precedence, privacy and compatibility gaps.
+- **Exclusions** Hidden activity tracking, mandatory sync and premature browser expansion.
+- **Outstanding risks** Conflicting rules, stale sessions and unexpected restoration.
+
+## M8 — Product Refinement
+
+- **Objective** Prepare an accessible, reliable release candidate.
+- **Scope** Interface and onboarding polish, performance, compatibility, security/privacy review, error handling, integration and beta testing.
+- **Dependencies** Reviewed implementation milestones and agreed support matrix/quality budgets.
+- **Deliverables** Release candidate, review findings, regression evidence and beta results.
+- **Acceptance** Core flows meet documented accessibility, performance and reliability targets and high-impact defects are resolved.
+- **Exit** Maintainers review release candidate evidence and explicitly disposition remaining gaps.
+- **Exclusions** New unrelated features and public distribution.
+- **Outstanding risks** Platform variability and coverage of real user environments.
+
+## M9 — Distribution
+
+- **Objective** Prepare and distribute an approved Chrome release.
+- **Scope** Release artifacts, user documentation, store listing, privacy disclosures, permission justifications, final validation and distribution.
+- **Dependencies** M8 approval, store account access, current policies, and human release authorization.
+- **Deliverables** Reviewed package, listing, disclosure and release records.
+- **Acceptance** Package, behavior, documentation and disclosures agree. Install and update work in the release configuration.
+- **Exit** Record store submission and distribution outcome with approval and evidence.
+- **Exclusions** Cross-browser launches and unreconciled optional features.
+- **Outstanding risks** Store review, account access and platform-policy changes.
