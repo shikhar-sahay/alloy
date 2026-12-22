@@ -1,0 +1,82 @@
+import { AudioLines, PanelRight, Settings2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { listSources, nowPlaying } from '../core/sources.ts';
+import { Brand } from '../ui/components/brand.tsx';
+import { Button, IconButton } from '../ui/components/controls.tsx';
+import {
+  Broken,
+  Empty,
+  ErrorBanner,
+  Loading,
+  SiteAccessNotice,
+  useAllSites,
+} from '../ui/components/feedback.tsx';
+import { PlayerCard, VolumeRow } from '../ui/components/source.tsx';
+import { openPanel } from '../ui/navigation.ts';
+import { useAlloy } from '../ui/store.ts';
+
+function useActiveTab(): chrome.tabs.Tab | null {
+  const [tab, setTab] = useState<chrome.tabs.Tab | null>(null);
+  useEffect(() => {
+    void chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => setTab(t ?? null));
+  }, []);
+  return tab;
+}
+
+export function Popup() {
+  const { state, ready, broken } = useAlloy();
+  const tab = useActiveTab();
+  const open = (view: 'overview' | 'settings') => {
+    // Chrome opens the panel only while the click is being handled, so nothing may be awaited first.
+    if (tab) void openPanel(tab.windowId, view).then(() => window.close());
+  };
+  return (
+    <>
+      <header className="header">
+        <Brand />
+        <IconButton icon={PanelRight} label="Open side panel" tip="end" onClick={() => open('overview')} />
+        <IconButton icon={Settings2} label="Settings" tip="end" onClick={() => open('settings')} />
+      </header>
+      <main>
+        {broken ? <Broken /> : ready && state ? <Content activeTabId={tab?.id ?? -1} /> : <Loading />}
+      </main>
+    </>
+  );
+}
+
+function Content({ activeTabId }: { activeTabId: number }) {
+  const { state } = useAlloy();
+  const { granted, request } = useAllSites();
+  const sources = state ? listSources(state) : [];
+  const playing = nowPlaying(sources);
+  if (sources.length === 0) {
+    return (
+      <Empty
+        icon={AudioLines}
+        title="No media found"
+        action={!granted && <Button onClick={request}>Allow on all sites</Button>}
+      >
+        {granted
+          ? 'Play something in any tab and it will show up here.'
+          : 'Nothing is playing in this tab. Allow site access to find media in your other tabs too.'}
+      </Empty>
+    );
+  }
+  return (
+    <div className="stack">
+      <ErrorBanner />
+      {playing && <PlayerCard source={playing} />}
+      <section className="section">
+        <div className="section-head">
+          <h2>Tab volume</h2>
+        </div>
+        <ul className="rows">
+          {sources.map((s) => (
+            <VolumeRow key={s.tabId} source={s} reachable={s.tabId === activeTabId} />
+          ))}
+        </ul>
+      </section>
+      {sources.some((s) => s.can.discovery.status === 'permission-required') && <SiteAccessNotice />}
+    </div>
+  );
+}

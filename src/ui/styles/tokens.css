@@ -1,0 +1,70 @@
+/* The only file with literal colors. Components use these names. */
+:root {
+  color-scheme: dark;
+  --bg: #141518;
+  --surface: #1b1c20;
+  --raised: #26282d;
+  --raised-hover: #303339;
+  --border: #2b2d33;
+  --border-strong: #42464f;
+  --text: #eceef2;
+  --text-2: #a9adb7;
+  --text-3: #9298a4;
+  --accent: #a6b2c8;
+  --accent-hover: #bbc5d7;
+  --on-accent: #141518;
+  /* The fader: body and cut edge, the two metal tones of the Alloy symbol. */
+  --metal: #56627a;
+  --metal-edge: #d8e0ec;
+  --ok: #86c0a2;
+  --warn: #dcb873;
+  --error: #ee9a94;
+  --focus: #c9d6f0;
+  --shadow: 0 4px 14px rgb(0 0 0 / 40%);
+
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --size-1: 11.5px;
+  --size-2: 13px;
+  --size-3: 14.5px;
+  --line: 1.4;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+
+  --r1: 5px;
+  --r2: 8px;
+  --control: 28px;
+  --fast: 110ms;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f4f6;
+  --surface: #fff;
+  --raised: #e6e8ed;
+  --raised-hover: #dadde4;
+  --border: #dadde3;
+  --border-strong: #a9afbb;
+  --text: #191b1f;
+  --text-2: #4c515b;
+  --text-3: #5b616c;
+  --accent: #44546d;
+  --accent-hover: #35435a;
+  --on-accent: #fff;
+  --metal: #a3b0c5;
+  --metal-edge: #3b4a62;
+  --ok: #23694a;
+  --warn: #73500c;
+  --error: #a62f28;
+  --focus: #2c4f8f;
+  --shadow: 0 4px 14px rgb(30 35 45 / 18%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 0ms;
+  }
+}

@@ -1,0 +1,150 @@
+// Views hold no media state of their own. They read what the worker wrote and are told when it changes,
+// so the popup and side panel always agree, and neither keeps the worker awake.
+import { createContext, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { toAlloyError, type ErrorCode } from '../core/errors.ts';
+import { call, type Params, type RequestType } from '../core/messaging.ts';
+import type { AlloyState } from '../core/model.ts';
+import { DEFAULT_SETTINGS, parseSettings, SETTINGS_KEY, type Settings } from '../core/settings.ts';
+
+interface Snapshot {
+  state: AlloyState | null;
+  settings: Settings;
+}
+
+let snapshot: Snapshot = { state: null, settings: DEFAULT_SETTINGS };
+const listeners = new Set<() => void>();
+
+function set(change: Partial<Snapshot>): void {
+  snapshot = { ...snapshot, ...change };
+  for (const notify of listeners) notify();
+}
+
+/** Loads the first snapshot before anything renders, so the theme never flashes. */
+export async function connect(): Promise<void> {
+  chrome.storage.session.onChanged.addListener((changes) => {
+    if (changes.state) set({ state: (changes.state.newValue as AlloyState | undefined) ?? null });
+  });
+  chrome.storage.local.onChanged.addListener((changes) => {
+    if (changes[SETTINGS_KEY]) set({ settings: parseSettings(changes[SETTINGS_KEY].newValue) });
+  });
+  const [session, local] = await Promise.all([
+    chrome.storage.session.get('state'),
+    chrome.storage.local.get(SETTINGS_KEY),
+  ]);
+  set({
+    state: (session.state as AlloyState | undefined) ?? null,
+    settings: parseSettings(local[SETTINGS_KEY]),
+  });
+}
+
+export function useSnapshot(): Snapshot {
+  return useSyncExternalStore(
+    (notify) => {
+      listeners.add(notify);
+      return () => listeners.delete(notify);
+    },
+    () => snapshot,
+  );
+}
+
+type Send = <K extends RequestType<'worker'>>(type: K, params: Params<'worker', K>) => Promise<boolean>;
+
+export interface Alloy extends Snapshot {
+  /** False until the browser has been checked once since this view opened. */
+  ready: boolean;
+  /** The worker cannot be reached at all. */
+  broken: boolean;
+  error: ErrorCode | null;
+  /** Resolves to whether it worked. Failures are shown to the user, so callers need no error handling. */
+  send: Send;
+  refresh: () => void;
+}
+
+export const AlloyContext = createContext<Alloy | null>(null);
+
+export function useAlloy(): Alloy {
+  const alloy = use(AlloyContext);
+  if (!alloy) throw new Error('AlloyContext is missing');
+  return alloy;
+}
+
+export function useAlloyValue(): Alloy {
+  const { state, settings } = useSnapshot();
+  const [ready, setReady] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const [error, setError] = useState<ErrorCode | null>(null);
+
+  const send: Send = useCallback(async (type, params) => {
+    try {
+      await call('worker', type, params);
+      setError(null);
+      return true;
+    } catch (e) {
+      const { code } = toAlloyError(e);
+      // A refused start is explained next to the tab it belongs to.
+      if (type !== 'capture.start') setError(code);
+      return false;
+    }
+  }, []);
+
+  const refresh = useCallback(() => {
+    void call('worker', 'state.refresh', {})
+      .then(
+        () => setBroken(false),
+        () => setBroken(true),
+      )
+      .finally(() => setReady(true));
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    // A side panel can stay open for hours. Look again when the user comes back to it.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
+
+  useEffect(() => {
+    const light = matchMedia('(prefers-color-scheme: light)');
+    const apply = () => {
+      const theme = settings.theme === 'system' ? (light.matches ? 'light' : 'dark') : settings.theme;
+      document.documentElement.dataset.theme = theme;
+    };
+    apply();
+    light.addEventListener('change', apply);
+    return () => light.removeEventListener('change', apply);
+  }, [settings.theme]);
+
+  return useMemo(
+    () => ({ state, settings, ready, broken, error, send, refresh }),
+    [state, settings, ready, broken, error, send, refresh],
+  );
+}
+
+/** The clock behind a moving playback position. Stops when nothing moves. */
+export function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+/** Shows a dragged value at once, sends it at a steady pace, and then follows the confirmed one. */
+export function useDraft(value: number, commit: (value: number) => void): [number, (value: number) => void] {
+  const [draft, setDraft] = useState<number | null>(null);
+  useEffect(() => {
+    if (draft === null) return;
+    const send = setTimeout(() => commit(draft), 30);
+    const settle = setTimeout(() => setDraft(null), 600);
+    return () => {
+      clearTimeout(send);
+      clearTimeout(settle);
+    };
+  }, [draft, commit]);
+  return [draft ?? value, setDraft];
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Alloy icon</title>
+  <rect x="8" y="8" width="112" height="112" rx="22" fill="#1b1d22"/>
+  <rect x="9" y="9" width="110" height="110" rx="21" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>
+  <path d="M64 28 26 98h21l17-33z" fill="#eceef2"/>
+  <path d="m64 28 38 70H81L64 65z" fill="#a6b2c8"/>
+  <path d="M57 79h14l10 19H47z" fill="#6f7f9b"/>
+</svg>
