@@ -39,7 +39,14 @@ try {
       console.log(`note ${name} ${id}  ${JSON.stringify(observed)}`);
     };
     const browsers = [];
-    const launch = async (o) => { const b = await Browser.launch(o); browsers.push(b); await b.panel(); return b; };
+    // One browser at a time: they share a debugging port.
+    const launch = async (o) => {
+      await browsers.at(-1)?.close();
+      const b = await Browser.launch(o);
+      browsers.push(b);
+      await b.panel();
+      return b;
+    };
     try {
       await groups[name]({ launch, rec, check, note });
     } catch (e) {
@@ -49,7 +56,7 @@ try {
       date: new Date().toISOString(), browser: browsers[0]?.version.Browser, os: `Linux ${release()}`,
       cpu: `${cpus().length} x ${cpus()[0].model}`, output: 'PulseAudio null sink, 48 kHz, recorded from its monitor',
     };
-    for (const b of browsers) await b.close();
+    await browsers.at(-1)?.close();
     out.results[name] = rows;
     writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
   }

@@ -1,7 +1,8 @@
 import { sleep } from './lib.js';
+import { classify } from '../extension/shared/classify.js';
 
 const A = 440, B = 1000, C = 1700, BASE = -20;
-const CAPTURE = 'alt+shift+c', POPUP = 'alt+shift+a';
+const CAPTURE = 'alt+shift+c', POPUP = 'alt+shift+a', PIP = 'alt+shift+p';
 const near = (x, y, tol = 1) => Math.abs(x - y) <= tol;
 const silent = (x) => x < -60;
 const db = (gain) => BASE + 20 * Math.log10(gain);
@@ -339,4 +340,202 @@ export const groups = {
       !(await b.offscreen()) && (await b.snapshot()).sessions.length === 0);
     await levels(ctx, 'restored after 30 cycles', { [A]: BASE });
   },
+
+  // Preliminary cost. Software rendering on a small VM: compare the columns, not the absolute numbers.
+  async G(ctx) {
+    const { launch, note, rec } = ctx;
+    const b = await launch();
+    const tabs = [];
+    const cost = async () => {
+      await sleep(3000);
+      const u0 = b.usage(), at = Date.now();
+      await sleep(15000);
+      const u1 = b.usage();
+      return { cpuPercentOfOneCore: Math.round(((u1.cpu - u0.cpu) / (Date.now() - at)) * 100000 * 10) / 10, pssMb: u1.mb };
+    };
+    // The debug page polls twice a second, so remove it while measuring.
+    const measured = async () => { await b.closeTab(b.ui); const c = await cost(); await b.panel(); return c; };
+    for (const n of [1, 2, 4]) {
+      while (tabs.length < n) tabs.push(await toneTab(b, 400 + 200 * tabs.length));
+      const playing = await measured();
+      for (const t of tabs) await capture(b, t);
+      const captured = await measured();
+      const { context } = await b.snapshot();
+      for (const t of tabs) await b.send('stop', t.tabId);
+      const stopped = await measured();
+      note(`${n} tab(s)`, { playing, captured, stopped, context });
+    }
+    for (const t of tabs) await b.closeTab(t);
+
+    // Two tabs burst at the same instants. The change in their offset is the delay capture adds.
+    await b.fixture('burst.html?hz=2000', 'go.click()');
+    const sut = await b.fixture('burst.html?hz=3000', 'go.click()');
+    const offset = async () => {
+      await sleep(2500);
+      const from = Date.now();
+      await sleep(15000);
+      const pcm = rec.since(from);
+      const x = onsets(pcm, 2000), y = onsets(pcm, 3000);
+      const d = x.flatMap((a) => { const m = y.find((c) => Math.abs(c - a) < 400); return m === undefined ? [] : [m - a]; });
+      return d.sort((p, q) => p - q)[d.length >> 1];
+    };
+    const before = await offset();
+    await capture(b, sut);
+    const during = await offset();
+    await b.send('stop', sut.tabId);
+    const after = await offset();
+    note('delay of the captured tab relative to an uncaptured one, ms (median of about 15)', { before, during, after, added: Math.round((during - before) * 10) / 10 });
+  },
+
+  // Media discovery and playback control.
+  async M(ctx) {
+    const { launch, check, note } = ctx;
+    const describe = (r) => Object.fromEntries(r.media.map((m) => [`${m.label}@${m.frameId === 0 ? 'top' : 'child'}`, classify(m.facts).class]));
+    const b = await launch();
+    const none = await b.fixture('discovery.html');
+    const noGrant = await b.send('discover', none.tabId);
+    check('no grant: injection refused', noGrant.error, noGrant.ok === false);
+    await b.press(POPUP, none); // opening the popup is what grants activeTab
+    await sleep(1000);
+    await b.press('Escape');
+    await sleep(500);
+    let r = (await b.send('discover', none.tabId)).value;
+    let d = describe(r);
+    check('activeTab: classes', d, d['static-audio@top'] === 'controllable' && d['static-video@top'] === 'controllable'
+      && d['broken@top'] === 'unsupported' && d['empty@top'] === 'unsupported' && d['live@top'] === 'partial');
+    check('activeTab: open and closed shadow roots', { open: d['in-open@top'], closed: d['in-closed@top'] },
+      Boolean(d['in-open@top'] && d['in-closed@top']));
+    check('activeTab: cross-origin frame is counted but not entered', { seen: r.framesSeen, total: r.framesTotal, note: r.tabNote },
+      r.framesSeen === 2 && r.framesTotal === 3 && r.tabNote?.class === 'undiscoverable');
+    note('page Media Session metadata read from the isolated world', r.session);
+
+    const find = (label) => r.media.find((m) => m.label === label);
+    const cmd = (label, action, value) => {
+      const m = find(label);
+      return b.send('media', none.tabId, { frameId: m.frameId, documentId: m.documentId, mediaId: m.mediaId, action, value }).then((x) => x.value ?? x);
+    };
+    const audio = 'static-audio', video = 'static-video';
+    const blocked = await cmd(audio, 'play');
+    note('play before the page has had any click', blocked);
+    await none.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 300, y: 20, button: 'left', clickCount: 1 });
+    await none.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 300, y: 20, button: 'left', clickCount: 1 });
+    const play = await cmd(audio, 'play');
+    check('play', play, play.ok && !play.paused);
+    const both = await cmd(video, 'play');
+    r = (await b.send('discover', none.tabId)).value;
+    check('two elements play and are told apart', { audio: find(audio).paused, video: find(video).paused }, both.ok && !find(audio).paused && !find(video).paused);
+    const pause = await cmd(audio, 'pause');
+    r = (await b.send('discover', none.tabId)).value;
+    check('pause affects only its target', { audio: find(audio).paused, video: find(video).paused }, pause.paused && !find(video).paused);
+    const seek = await cmd(audio, 'seek', 7.25);
+    check('seek', seek, near(seek.time, 7.25, 0.05));
+    const rate = await cmd(video, 'rate', 1.75);
+    check('playback rate', rate, rate.rate === 1.75);
+    const badRate = await cmd(video, 'rate', 99);
+    check('out-of-range rate is reported', badRate, badRate.ok === false);
+    const liveSeek = await cmd('live', 'seek', 5);
+    note('seek on a live stream', liveSeek);
+    const broken = await cmd('broken', 'play');
+    check('play on broken media is reported', broken, broken.ok === false);
+
+    await none.eval("insert('late'); route('first')");
+    r = (await b.send('discover', none.tabId)).value;
+    check('inserted and routed elements appear', Object.keys(describe(r)), Boolean(find('late') && find('first')));
+    const oldLate = find('late');
+    await none.eval("document.getElementById('late').remove(); route('second')");
+    const stale = (await b.send('media', none.tabId, { frameId: 0, documentId: oldLate.documentId, mediaId: oldLate.mediaId, action: 'play' })).value;
+    check('removed element: command refused', stale, stale.ok === false);
+    r = (await b.send('discover', none.tabId)).value;
+    check('removed and replaced elements disappear', Object.keys(describe(r)), !find('late') && !find('first') && Boolean(find('second')));
+    const oldDoc = find(audio);
+    await none.send('Page.reload');
+    await sleep(1500);
+    const gone = await b.send('media', none.tabId, { frameId: 0, documentId: oldDoc.documentId, mediaId: oldDoc.mediaId, action: 'play' });
+    check('reloaded page: old document id is refused', gone.error ?? gone.value, gone.ok === false || gone.value?.ok === false);
+    note('activeTab after a same-origin reload', (await b.send('discover', none.tabId)).ok);
+
+    for (const [path, label] of [['detached.html', 'new Audio() never attached'], ['webaudio.html', 'Web Audio only']]) {
+      const t = await b.fixture(path, 'go.click()');
+      await b.press(POPUP, t);
+      await sleep(1000);
+      await b.press('Escape');
+      await sleep(1500);
+      const x = (await b.send('discover', t.tabId)).value;
+      check(`${label}: audible but no element`, { audible: x.audible, media: x.media.length, note: x.tabNote },
+        x.audible && x.media.length === 0 && x.tabNote?.class === 'unsupported');
+    }
+
+    const h = await launch({ hosts: true });
+    const t = await h.fixture('discovery.html');
+    r = (await h.send('discover', t.tabId)).value;
+    d = describe(r);
+    check('host access: no gesture needed and the cross-origin frame is entered',
+      { frames: r.framesSeen, inFrame: r.media.filter((m) => m.label === 'in-frame').length },
+      r.framesSeen === 3 && r.media.filter((m) => m.label === 'in-frame').length === 2);
+    const cap = await h.send('start', t.tabId);
+    check('host access does not grant tab capture', cap.error ?? 'started', cap.ok === false);
+  },
+
+  // Picture-in-Picture entry points.
+  async P(ctx) {
+    const { launch, check, note } = ctx;
+    const b = await launch({ hosts: true });
+    const t = await b.fixture('video.html', 'v.play()');
+    const active = () => t.eval('Boolean(document.pictureInPictureElement)');
+    await sleep(6000); // let the activation from starting playback expire
+    const cold = await b.send('pip', t.tabId);
+    check('no gesture: refused', cold.value, cold.value.ok === false && !(await active()));
+    await b.press(PIP, t);
+    await sleep(1500);
+    check('keyboard shortcut opens it', await active(), await active());
+    await b.press(PIP, t);
+    await sleep(1000);
+    check('keyboard shortcut closes it', await active(), !(await active()));
+    await sleep(6000);
+    await b.press(POPUP, t);
+    await sleep(1200);
+    const p = await b.attach((await b.targets()).find((x) => x.url === `chrome-extension://${b.id}/popup.html`));
+    await p.eval("document.getElementById('pip').click()", true);
+    await sleep(1500);
+    note('popup click relayed through the worker', { active: await active(), message: await p.eval("document.getElementById('reason').textContent").catch(() => 'popup closed') });
+    p.close();
+    await b.press('Escape');
+    if (await active()) await t.eval('document.exitPictureInPicture()');
+    await sleep(6000);
+    await b.press(POPUP, t);
+    await sleep(1200);
+    const q = await b.attach((await b.targets()).find((x) => x.url === `chrome-extension://${b.id}/popup.html`));
+    const direct = await q.eval(`chrome.scripting.executeScript({ target: { tabId: ${t.tabId} }, func: () =>
+      document.querySelector('video').requestPictureInPicture().then(() => 'opened', String) }).then((r) => r[0].result, String)`, true);
+    note('popup click calling executeScript directly', { direct, active: await active() });
+    q.close();
+    await b.press('Escape');
+    if (await active()) {
+      await t.send('Page.reload');
+      await sleep(1500);
+      check('source reload closes the window', await active(), !(await active()));
+    }
+    await t.eval('v.play()', true);
+    await t.eval('v.disablePictureInPicture = true');
+    await b.press(PIP, t);
+    await sleep(1000);
+    check('disablePictureInPicture is respected', await active(), !(await active()));
+  },
 };
+
+/** Start time in ms of every burst at this pitch. */
+function onsets(pcm, hz) {
+  const hop = 48, n = 480, out = [];
+  let on = false;
+  for (let i = 0; i + n < pcm.length; i += hop) {
+    let re = 0, im = 0;
+    for (let k = 0; k < n; k++) {
+      const w = (2 * Math.PI * hz * k) / 48000;
+      re += pcm[i + k] * Math.cos(w); im += pcm[i + k] * Math.sin(w);
+    }
+    const amp = (2 * Math.hypot(re, im)) / n / 32768;
+    if (!on && amp > 0.05) { out.push(i / 48); on = true; }
+    if (on && amp < 0.01) on = false;
+  }
+  return out;
+}

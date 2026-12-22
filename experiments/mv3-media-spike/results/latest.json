@@ -704,10 +704,349 @@
           "440": -20
         }
       }
+    ],
+    "G": [
+      {
+        "id": "1 tab(s)",
+        "observed": {
+          "playing": {
+            "cpuPercentOfOneCore": 4.9,
+            "pssMb": 512
+          },
+          "captured": {
+            "cpuPercentOfOneCore": 6,
+            "pssMb": 493
+          },
+          "stopped": {
+            "cpuPercentOfOneCore": 3.6,
+            "pssMb": 501
+          },
+          "context": {
+            "state": "running",
+            "sampleRate": 44100,
+            "baseLatency": 0.011609977324263039,
+            "outputLatency": 0.032
+          }
+        }
+      },
+      {
+        "id": "2 tab(s)",
+        "observed": {
+          "playing": {
+            "cpuPercentOfOneCore": 4.9,
+            "pssMb": 516
+          },
+          "captured": {
+            "cpuPercentOfOneCore": 8.9,
+            "pssMb": 512
+          },
+          "stopped": {
+            "cpuPercentOfOneCore": 5.4,
+            "pssMb": 514
+          },
+          "context": {
+            "state": "running",
+            "sampleRate": 44100,
+            "baseLatency": 0.011609977324263039,
+            "outputLatency": 0.032
+          }
+        }
+      },
+      {
+        "id": "4 tab(s)",
+        "observed": {
+          "playing": {
+            "cpuPercentOfOneCore": 6.7,
+            "pssMb": 562
+          },
+          "captured": {
+            "cpuPercentOfOneCore": 13.2,
+            "pssMb": 559
+          },
+          "stopped": {
+            "cpuPercentOfOneCore": 6.9,
+            "pssMb": 560
+          },
+          "context": {
+            "state": "running",
+            "sampleRate": 44100,
+            "baseLatency": 0.011609977324263039,
+            "outputLatency": 0.032
+          }
+        }
+      },
+      {
+        "id": "delay of the captured tab relative to an uncaptured one, ms (median of about 15)",
+        "observed": {
+          "before": 1,
+          "during": 73,
+          "after": 2,
+          "added": 72
+        }
+      }
+    ],
+    "P": [
+      {
+        "id": "no gesture: refused",
+        "pass": true,
+        "observed": {
+          "error": "NotAllowedError: Failed to execute 'requestPictureInPicture' on 'HTMLVideoElement': Must be handling a user gesture if there isn't already an element in Picture-in-Picture.",
+          "ok": false
+        }
+      },
+      {
+        "id": "keyboard shortcut opens it",
+        "pass": true,
+        "observed": true
+      },
+      {
+        "id": "keyboard shortcut closes it",
+        "pass": true,
+        "observed": false
+      },
+      {
+        "id": "popup click relayed through the worker",
+        "observed": {
+          "active": true,
+          "message": ""
+        }
+      },
+      {
+        "id": "popup click calling executeScript directly",
+        "observed": {
+          "direct": "opened",
+          "active": true
+        }
+      },
+      {
+        "id": "source reload closes the window",
+        "pass": true,
+        "observed": false
+      },
+      {
+        "id": "disablePictureInPicture is respected",
+        "pass": true,
+        "observed": false
+      }
+    ],
+    "M": [
+      {
+        "id": "no grant: injection refused",
+        "pass": true,
+        "observed": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+      },
+      {
+        "id": "activeTab: classes",
+        "pass": true,
+        "observed": {
+          "static-audio@top": "controllable",
+          "static-video@top": "controllable",
+          "broken@top": "unsupported",
+          "empty@top": "unsupported",
+          "live@top": "partial",
+          "in-open@top": "controllable",
+          "in-closed@top": "controllable",
+          "in-frame@child": "controllable"
+        }
+      },
+      {
+        "id": "activeTab: open and closed shadow roots",
+        "pass": true,
+        "observed": {
+          "open": "controllable",
+          "closed": "controllable"
+        }
+      },
+      {
+        "id": "activeTab: cross-origin frame is counted but not entered",
+        "pass": true,
+        "observed": {
+          "seen": 2,
+          "total": 3,
+          "note": {
+            "class": "undiscoverable",
+            "why": "1 frame(s) not accessible"
+          }
+        }
+      },
+      {
+        "id": "page Media Session metadata read from the isolated world",
+        "observed": {
+          "artist": "Fixture artist",
+          "title": "Fixture title"
+        }
+      },
+      {
+        "id": "play before the page has had any click",
+        "observed": {
+          "error": "NotAllowedError: play() failed because the user didn't interact with the document first. https://goo.gl/xX8pDD",
+          "ok": false
+        }
+      },
+      {
+        "id": "play",
+        "pass": true,
+        "observed": {
+          "ok": true,
+          "paused": false,
+          "rate": 1,
+          "time": 0,
+          "volume": 1
+        }
+      },
+      {
+        "id": "two elements play and are told apart",
+        "pass": true,
+        "observed": {
+          "audio": false,
+          "video": false
+        }
+      },
+      {
+        "id": "pause affects only its target",
+        "pass": true,
+        "observed": {
+          "audio": true,
+          "video": false
+        }
+      },
+      {
+        "id": "seek",
+        "pass": true,
+        "observed": {
+          "ok": true,
+          "paused": true,
+          "rate": 1,
+          "time": 7.25,
+          "volume": 1
+        }
+      },
+      {
+        "id": "playback rate",
+        "pass": true,
+        "observed": {
+          "ok": true,
+          "paused": false,
+          "rate": 1.75,
+          "time": 0.012092,
+          "volume": 1
+        }
+      },
+      {
+        "id": "out-of-range rate is reported",
+        "pass": true,
+        "observed": {
+          "error": "NotSupportedError: Failed to set the 'playbackRate' property on 'HTMLMediaElement': The provided playback rate (99) is not in the supported playback range.",
+          "ok": false
+        }
+      },
+      {
+        "id": "seek on a live stream",
+        "observed": {
+          "ok": true,
+          "paused": true,
+          "rate": 1,
+          "time": 0,
+          "volume": 1
+        }
+      },
+      {
+        "id": "play on broken media is reported",
+        "pass": true,
+        "observed": {
+          "error": "NotSupportedError: The element has no supported sources.",
+          "ok": false
+        }
+      },
+      {
+        "id": "inserted and routed elements appear",
+        "pass": true,
+        "observed": [
+          "static-audio@top",
+          "static-video@top",
+          "broken@top",
+          "empty@top",
+          "live@top",
+          "in-open@top",
+          "in-closed@top",
+          "first@top",
+          "late@top",
+          "in-frame@child"
+        ]
+      },
+      {
+        "id": "removed element: command refused",
+        "pass": true,
+        "observed": {
+          "error": "Stale target",
+          "ok": false
+        }
+      },
+      {
+        "id": "removed and replaced elements disappear",
+        "pass": true,
+        "observed": [
+          "static-audio@top",
+          "static-video@top",
+          "broken@top",
+          "empty@top",
+          "live@top",
+          "in-open@top",
+          "in-closed@top",
+          "second@top",
+          "in-frame@child"
+        ]
+      },
+      {
+        "id": "reloaded page: old document id is refused",
+        "pass": true,
+        "observed": "No document with id EC9D932B9F0B9937A7CA5918D902D530 in tab with id 1901181769"
+      },
+      {
+        "id": "activeTab after a same-origin reload",
+        "observed": true
+      },
+      {
+        "id": "new Audio() never attached: audible but no element",
+        "pass": true,
+        "observed": {
+          "audible": true,
+          "media": 0,
+          "note": {
+            "class": "unsupported",
+            "why": "tab is audible but no accessible element is playing"
+          }
+        }
+      },
+      {
+        "id": "Web Audio only: audible but no element",
+        "pass": true,
+        "observed": {
+          "audible": true,
+          "media": 0,
+          "note": {
+            "class": "unsupported",
+            "why": "tab is audible but no accessible element is playing"
+          }
+        }
+      },
+      {
+        "id": "host access: no gesture needed and the cross-origin frame is entered",
+        "pass": true,
+        "observed": {
+          "frames": 3,
+          "inFrame": 2
+        }
+      },
+      {
+        "id": "host access does not grant tab capture",
+        "pass": true,
+        "observed": "Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured."
+      }
     ]
   },
   "environment": {
-    "date": "2026-12-22T14:05:07.733Z",
+    "date": "2026-12-22T14:19:49.430Z",
     "browser": "Chrome/159.0.8154.112",
     "os": "Linux 6.18.44-fc-v4990",
     "cpu": "2 x Intel(R) Xeon(R) Processor @ 2.30GHz",

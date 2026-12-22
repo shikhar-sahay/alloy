@@ -34,7 +34,7 @@ export async function prepareDesktop() {
   env.PULSE_SERVER = /Server String: (.+)/.exec(run('pactl', ['info']))[1].replace(/^\//, 'unix:/');
   env.PULSE_COOKIE = join(process.env.HOME ?? '/root', '.config/pulse/cookie');
   background('Xvfb', [DISPLAY, '-screen', '0', '1280x900x24']);
-  await sleep(800);
+  for (let i = 0; i < 40 && quiet('xdotool', ['getdisplaygeometry']) === null; i++) await sleep(250);
   background('openbox', []);
   await sleep(500);
 }
@@ -297,7 +297,7 @@ export class Browser {
 }
 
 export function cleanup() {
-  for (const p of children) if (p.exitCode === null) p.kill('SIGKILL');
+  for (const p of children) if (p.exitCode === null) p.kill('SIGTERM'); // lets Xvfb remove its lock file
 }
 
 export const chromeExists = () => Boolean(process.env.CHROME ? existsSync(process.env.CHROME) : quiet('which', ['google-chrome']));
