@@ -43,6 +43,8 @@ test('the popup finds and controls the video in its tab', async ({ alloy }) => {
   await popup.close();
   await alloy.press(KEYS.pip, tab);
   await expect.poll(() => tab.evaluate(() => Boolean(document.pictureInPictureElement))).toBe(false);
+  await alloy.press(KEYS.pip, tab);
+  await expect.poll(() => tab.evaluate(() => Boolean(document.pictureInPictureElement))).toBe(true);
 });
 
 test('the popup opens the real side panel, on the view that was asked for', async ({ alloy }) => {
@@ -118,11 +120,16 @@ test.describe('with site access', () => {
     const b = await alloy.tone(1000);
     const panel = await alloy.panel('Overview');
     await expect(panel.getByRole('heading', { name: '1000 Hz tone' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Show controls for 440 Hz tone' }).click();
     await panel
-      .getByRole('button', { name: 'Go to 440 Hz tone' })
-      .or(panel.getByRole('button', { name: 'Go to tab' }))
-      .first()
+      .getByRole('region', { name: 'Now playing' })
+      .getByRole('button', { name: 'Go to tab' })
       .click();
+    await expect
+      .poll(() =>
+        panel.evaluate(() => chrome.tabs.query({ active: true }).then((t) => t.map((x) => x.title))),
+      )
+      .toContain('440 Hz tone');
     await b.close();
     await expect(panel.getByRole('heading', { name: '1000 Hz tone' })).toHaveCount(0);
     await expect(panel.getByRole('heading', { name: '440 Hz tone' })).toBeVisible();
