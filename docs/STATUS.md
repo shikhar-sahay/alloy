@@ -1,27 +1,28 @@
 # Current status and handoff
 
-## M0-01 — Repository Initialization, Product Specification and Project Governance
+## Repository state
 
-M0-01 is the completed documentation milestone. The checkout began as an initialized Git repository on unborn `main` with no project files, commits, refs, or working-tree changes. A remote named `origin` was configured. Remote contents, permissions, branch protection, checks, and collaborator access were outside the local inspection.
+| Milestone | Status | Delivered |
+| --- | --- | --- |
+| [M0-01](ROADMAP.md#m0-01--repository-initialization-product-specification-and-project-governance) | Complete | Canonical product and engineering documents, 171 feature IDs across 16 categories, M0–M9 roadmap, 11 planned investigations, and repository governance. Initialization commit `97f49afb5d37c80bfda20bbdd3f7b514806962a1` was pushed to `origin/main`. |
+| [M0-02](ROADMAP.md#m0-02--repository-presentation-documentation-refinement-and-brand-direction) | Complete | Redesigned [README](../README.md), preliminary [banner](assets/branding/hero.svg) and [symbol](assets/branding/symbol.svg), documentation audit, approved [design direction](DESIGN.md), incremental development protocol, and refreshed M1 handoff. |
 
-| State | Work |
-| --- | --- |
-| Completed | Product specification, 171 features across 16 categories, provisional architecture, decision records, M0–M9 roadmap, M1 feasibility plan, design, testing, privacy/security, collaboration instructions, and review configuration. |
-| In progress | No active implementation or discovery work. |
-| Outstanding | Explicit M1 assignment, review of technical evidence once produced, and later approval of a license and a private security reporting channel. |
-| Blockers | No blocker for M0-01. M1 requires an assigned owner with a checkout and access to suitable Chrome test environments. |
-| Known limitations | No extension, dependencies, build or application tests. No experiments run, compatibility validated, or remote access verified. |
+The repository contains documentation and static SVG assets. The [catalogue](FEATURES.md) retains all 171 features with Planned implementation status. Extension implementation and M1 experiments have yet to begin. There is no application dependency, command set, application test suite, or hosted CI workflow.
 
-[ADR-001 through ADR-003](DECISIONS.md) record approved product and governance constraints from the brief. ADR-004 through ADR-007 propose runtime, audio, tooling and playback choices for evidence-based review.
+At M0-02 delivery, `origin/main` was verified at the M0-01 commit. M0-02 was prepared on the local branch `codex/m0-02-repository-presentation`. Remote publication requires explicit authorization. Collaborator access and hosted branch settings have yet to be verified.
 
-Planning choices within M0-01 include the stable ID prefixes, initial priorities and milestone allocations, discovery order, and proposed evidence formats. Delivery estimates, supported Chrome/OS versions, processing budgets, interface tokens, and maintainers' workflow details remain open.
+## Decisions and open questions
 
-## Next milestone after authorization
+- [ADR-008](DECISIONS.md#adr-008--compact-system-font-first-design-direction) records the Apple macOS Control Centre, IINA, and Raycast design direction and system-font-first typography. Production tokens, final navigation, and the permanent brand identity remain open.
+- [ADR-009](DECISIONS.md#adr-009--incremental-validation-and-collaboration) records incremental commits, continuous validation, coordination of shared changes, and verified remote synchronization when authorized.
+- The [architecture](ARCHITECTURE.md) remains provisional. M1 must evaluate permission scope and worker lifetime, audio capture activation, playback restoration and concurrent routing, media discovery and floating playback eligibility, and the boundaries of authorized downloads and text workflows.
+- A software license and private security reporting channel remain maintainer decisions.
 
-M1 is the next engineering milestone eligible for assignment. M0-01 stops here.
+## Next engineering milestone
 
-1. Claude Code should open [CLAUDE.md](../CLAUDE.md) and load [AGENTS.md](../AGENTS.md). Read this status page, the [M1 roadmap entry](ROADMAP.md#m1--technical-discovery-and-feasibility), the [product specification](PRODUCT.md), related [features](FEATURES.md) and [decision records](DECISIONS.md).
-2. Use the [feasibility plan](FEASIBILITY.md) with [testing](TESTING.md), [architecture](ARCHITECTURE.md), [security](../SECURITY.md) and [privacy requirements](PRIVACY.md) at hand. Confirm a bounded assignment and reserve affected modules with the other developer.
-3. Start with permissions and lifecycle, then explicitly activated single-tab audio capture and playback restoration. Evaluate simultaneous capture, browser suspension, and routing next. Establish controlled baselines for discovery, playback, and PiP. Review relevant store policies and resource authorization before download or track investigations.
-4. Use a local checkout, a controlled Chrome profile and owned fixtures. If remote collaboration is needed, maintainers should verify access and the shared base through the [contribution workflow](../CONTRIBUTING.md).
-5. Keep work to small reproducible experiments. Record observations, limits and proposed decisions. Leave production extension code, polished UI, final tooling, and distribution for their assigned milestones.
+[M1 — Technical Discovery and Feasibility](ROADMAP.md#m1--technical-discovery-and-feasibility) is next. It requires a separate assignment to Claude Code. The handoff is ready locally once the developer has the M0-02 branch or an integrated copy, the required repository access, and a suitable Chrome test environment.
+
+1. Open [CLAUDE.md](../CLAUDE.md) and load [AGENTS.md](../AGENTS.md). Read this status page, the M1 roadmap entry, [product specification](PRODUCT.md), related [features](FEATURES.md), [design direction](DESIGN.md), and [decisions](DECISIONS.md).
+2. Verify the checkout, agree a task branch and owner, and use the [feasibility plan](FEASIBILITY.md#investigation-order) with the [testing](TESTING.md), [architecture](ARCHITECTURE.md), [security](../SECURITY.md), and [privacy](PRIVACY.md) requirements.
+3. Start with permissions and lifecycle on a controlled Chrome profile. Compare native mute and element volume before one explicitly activated capture. Verify ordinary playback restoration before attempting concurrent capture. Establish discovery, playback, and PiP baselines using controlled fixtures. Review policy and authorization before downloads or text tracks.
+4. Commit small, validated experiments and report environment, fixture provenance, observations, limitations, and decision implications. Leave production extension code, polished UI, tooling selection, and distribution for their assigned milestones.

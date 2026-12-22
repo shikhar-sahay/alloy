@@ -42,6 +42,30 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Evidence** M0-01 governance requirements and the [contribution workflow](../CONTRIBUTING.md).
 - **Reconsider when** Team workflow changes and maintainers agree on a revised canonical record.
 
+### ADR-008 — Compact, system-font-first design direction
+
+- **Status** Accepted
+- **Date** 2026-12-22
+- **Context** Alloy must offer substantial media controls in compact Chrome surfaces across desktop platforms.
+- **Options considered** A browser utility informed by native controls, a full-width dashboard, and a tightly platform-specific interface.
+- **Decision** Use macOS Control Centre as an interaction reference, IINA for media functionality, and Raycast for typography, density, and keyboard workflows. Use a system-font-first approach, charcoal surfaces, restrained cool accents, and progressive disclosure.
+- **Rationale** This direction fits extension widths and keeps common actions close to the source while preserving access to advanced controls.
+- **Consequences** Verify readable cross-platform typography, accessible interaction states and responsive layouts. Exact tokens, production assets, and final navigation remain design work.
+- **Evidence** Human-approved M0-02 direction documented in [DESIGN.md](DESIGN.md).
+- **Reconsider when** Accessibility, usability, or cross-platform review shows the direction creates practical barriers.
+
+### ADR-009 — Incremental validation and collaboration
+
+- **Status** Accepted
+- **Date** 2026-12-22
+- **Context** Two developers and their coding agents need visible progress, manageable review, and safe synchronization.
+- **Options considered** A milestone-wide commit, frequent independently reviewable checkpoints, and parallel changes without explicit ownership.
+- **Decision** Verify the baseline and ownership. Run targeted checks and commit coherent checkpoints throughout the task. Use stable `main` and task branches, coordinate shared changes, review significant work, and verify remote results after an authorized push.
+- **Rationale** Smaller validated changes make progress inspectable and reduce the cost of review and integration.
+- **Consequences** Record checkpoint evidence and run the complete applicable validation suite before closing a milestone. Preserve shared history and scope each push explicitly.
+- **Evidence** Human-approved M0-02 protocol in [AGENTS.md](../AGENTS.md) and [CONTRIBUTING.md](../CONTRIBUTING.md). This updates ADR-003’s workflow without replacing shared governance.
+- **Reconsider when** Both maintainers approve a revised workflow that retains reviewable changes and reproducible evidence.
+
 ## Provisional technical preferences
 
 ### ADR-004 — Coordinated MV3 contexts and local state

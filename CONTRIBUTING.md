@@ -22,3 +22,13 @@ These are team conventions. Repository branch protection, required checks, and c
 ## Synchronize an authorized branch
 
 Verify the destination remote and branch, compare local commits with the target, and push without rewriting shared history. Verify the remote HEAD for the pushed branch and confirm that local upstream tracking agrees. Inspect applicable hosted checks and report their state. If Git reports divergence, coordinate how to integrate both sets of changes before retrying. Force-pushing and rewriting shared history are prohibited.
+
+## Documentation ownership
+
+- Keep the [README](README.md) as the public product overview. Maintain canonical product intent in [PRODUCT.md](docs/PRODUCT.md), capability status in [FEATURES.md](docs/FEATURES.md), and interaction direction in [DESIGN.md](docs/DESIGN.md).
+- Maintain technical design in [ARCHITECTURE.md](docs/ARCHITECTURE.md), decision history in [DECISIONS.md](docs/DECISIONS.md), and investigations and findings in [FEASIBILITY.md](docs/FEASIBILITY.md).
+- Keep milestone scope and acceptance criteria in [ROADMAP.md](docs/ROADMAP.md). Record the current state and next assignment in [STATUS.md](docs/STATUS.md).
+- Maintain verification in [TESTING.md](docs/TESTING.md), engineering data requirements in [PRIVACY.md](docs/PRIVACY.md), and reporting and trust boundaries in [SECURITY.md](SECURITY.md).
+- Maintain shared agent rules in [AGENTS.md](AGENTS.md), the Claude entry point in [CLAUDE.md](CLAUDE.md), and collaboration conventions here.
+
+Link to the canonical source when a fact or requirement appears in another document. Keep feature, milestone, and decision IDs stable.

@@ -5,14 +5,14 @@ This proposal describes candidate Chrome Manifest V3 boundaries. M1 collects evi
 ## Runtime boundaries
 
 ```mermaid
-flowchart LR
-  Page["Web page and media elements"] -->|Untrusted observations| Content["Content scripts by document"]
-  Content <-->|Validated messages| Worker["Service worker coordinator"]
-  UI["Popup, side panel, and settings"] <-->|Commands and snapshots| Worker
-  Worker <-->|Settings and reconciliation data| Store["Local extension storage"]
+flowchart TD
+  Page["Web page and media elements"] -->|Untrusted observations| Content["Content scripts"]
+  UI["Popup, side panel, and settings"] <-->|Commands and snapshots| Worker["Service worker coordinator"]
+  Content <-->|Validated messages| Worker
+  Worker <-->|Settings and recovery data| Store["Local extension storage"]
+  Worker <--> Chrome["Chrome APIs and lifecycle"]
   Worker <-->|Capture commands and status| Audio["Candidate offscreen audio context"]
-  Chrome["Chrome APIs and lifecycle"] <--> Worker
-  Chrome -->|Explicitly activated tab stream| Audio
+  Chrome -->|Explicitly activated stream| Audio
   Audio -->|Managed output| Output["Audio device"]
 ```
 

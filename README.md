@@ -83,7 +83,7 @@ flowchart TD
 
 | Milestone | Focus | Status |
 | --- | --- | --- |
-| **M0** | Repository initialization, specification, and presentation | In progress |
+| **M0** | Repository initialization, specification, and presentation | Complete |
 | **M1** | Technical discovery and feasibility | Next assignment |
 | **M2** | Engineering foundation | Planned |
 | **M3** | Core Media Centre | Planned |

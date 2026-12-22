@@ -1,17 +1,25 @@
 # Roadmap
 
-M0–M9 represent provisional sequencing and feature allocation. Advance by reviewed evidence and explicit assignment. Follow-up milestones may be needed for advanced or experimental features. See [features](FEATURES.md) for capability-level mapping and [status](STATUS.md) for the active handoff.
+M0–M9 define the proposed delivery sequence. Advance by reviewed evidence and explicit assignment. Use the [feature catalogue](FEATURES.md) for capability-level scope and [current status](STATUS.md) for the active handoff.
 
 ## M0 — Repository Initialization
 
 - **Objective** Establish a shared project record for two developers and their agents.
-- **Scope** M0-01 covers product specification, feature catalogue, proposals, roadmap, discovery plan, and repository governance.
+- **Scope** Establish and refine the product specification, repository presentation, design direction, and development protocol.
 - **Dependencies** Access to the intended Alloy repository and the approved product brief.
-- **Deliverables** Documentation, Git hygiene and review configuration, validated repository structure, and M1 handoff.
-- **Acceptance** All capability groups have traceable criteria. Agent instructions agree and technical proposals are labeled.
-- **Exit** Review links, scope, repository diff, and handoff. Record actual status and stop.
+- **Deliverables** A canonical product catalogue, polished repository entry point, preliminary brand assets, shared agent instructions, and actionable M1 handoff.
+- **Acceptance** All capability groups have traceable criteria. Presentation matches the repository state, and architecture and feasibility candidates are labeled.
+- **Exit** Validate documentation integrity, assets, repository scope, and handoff. Review incremental M0-02 commits and record local and remote status.
 - **Exclusions** Application code, build tooling, experiments, publication, remote changes, collaborator invites, and license choice.
 - **Outstanding risks** Remote access and review settings are unverified.
+
+### M0-01 — Repository Initialization, Product Specification and Project Governance
+
+**Complete.** Established the specification, catalogue, architecture proposals, roadmap, discovery plan, and shared project governance. The verified initialization commit is `97f49af`.
+
+### M0-02 — Repository Presentation, Documentation Refinement and Brand Direction
+
+**Complete.** Refined the public README, added preliminary repository branding, documented the approved design references, and established incremental commits, continuous testing, and branch coordination. Preserved catalogue coverage and the evidence-led [M1 handoff](STATUS.md#next-engineering-milestone).
 
 ## M1 — Technical Discovery and Feasibility
 
