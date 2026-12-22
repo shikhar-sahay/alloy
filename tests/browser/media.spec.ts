@@ -25,7 +25,7 @@ test('without access, other tabs stay private', async ({ alloy }) => {
   const panel = await alloy.panel('Overview');
   await expect(panel.getByRole('heading', { name: 'Another tab' })).toBeVisible();
   await expect(panel.getByText('Allow site access to find')).toBeVisible();
-  expect(JSON.stringify(await alloy.state())).not.toContain('440');
+  expect(JSON.stringify(await alloy.state())).not.toMatch(/Hz tone|localhost/);
 });
 
 test('the popup finds and controls the video in its tab', async ({ alloy }) => {

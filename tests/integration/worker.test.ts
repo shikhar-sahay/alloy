@@ -239,3 +239,17 @@ test('nothing about pages is written to permanent storage', async () => {
   expect(Object.keys(fake.local.data)).toEqual(['settings']);
   expect(JSON.stringify(fake.local.data)).not.toContain('site1');
 });
+
+test('a late or repeated audible signal does not reorder tabs whose player is known', async () => {
+  fake.grant(['http://*/*', 'https://*/*']);
+  fake.addTab(1, { audible: false });
+  fake.setReport(1, [report([element({ paused: false })])]);
+  await fake.send('state.refresh');
+  const started = state().tabs[0]?.activeAt ?? 0;
+  expect(started).toBeGreaterThan(0);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  fake.tab(1).audible = true;
+  fake.events.onUpdated.emit(1, { audible: true }, await fake.chrome.tabs.get(1));
+  await settled(() => expect(state().tabs[0]?.audible).toBe(true));
+  expect(state().tabs[0]?.activeAt).toBe(started);
+});

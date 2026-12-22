@@ -97,7 +97,9 @@ export class TabRegistry {
       const known = s.tabs.find((t) => t.tabId === tabId);
       if (!known && !tab.audible) return s;
       const next = merge(known, tab, tabId);
-      if (change.audible && !known?.audible) next.activeAt = Date.now();
+      // Chrome says this about a second late, and again after every quiet passage. When a player is known to
+      // be playing, its own start time is the better answer.
+      if (change.audible && !known?.audible && !hasPlaying(next.frames)) next.activeAt = Date.now();
       const rest = s.tabs.filter((t) => t.tabId !== tabId);
       return { ...s, tabs: isWorthKeeping(next, s) ? [...rest, next] : rest };
     });
