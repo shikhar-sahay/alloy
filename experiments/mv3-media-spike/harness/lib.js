@@ -27,7 +27,7 @@ export async function prepareDesktop() {
     quiet('pulseaudio', ['--start', '--exit-idle-time=-1']);
     await sleep(1500);
   }
-  if (!quiet('pactl', ['list', 'short', 'sinks'])?.includes('alloy')) {
+  if (!quiet('pactl', ['list', 'short', 'sinks'])?.includes('\talloy\t')) {
     run('pactl', ['load-module', 'module-null-sink', 'sink_name=alloy', `rate=${RATE}`, 'channels=2']);
   }
   // Some Chrome wrappers change HOME, which is where the client looks for the audio server.

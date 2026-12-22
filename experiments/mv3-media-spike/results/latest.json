@@ -28,7 +28,7 @@
           "muted": false,
           "reason": "Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured.",
           "state": "error",
-          "tabId": 1009373491
+          "tabId": 1371522360
         }
       },
       {
@@ -238,16 +238,16 @@
       {
         "id": "10 start times, ms, including message round trips",
         "observed": [
-          60,
-          54,
-          55,
-          37,
           43,
-          60,
-          59,
-          59,
-          53,
-          48
+          38,
+          48,
+          44,
+          46,
+          41,
+          50,
+          42,
+          46,
+          56
         ]
       },
       {
@@ -271,13 +271,13 @@
             200,
             120,
             120,
-            200,
-            100
+            220,
+            120
           ],
           "stop": [
-            20,
-            20,
             40,
+            20,
+            20,
             20,
             20
           ]
@@ -303,7 +303,7 @@
         "id": "reload: session state",
         "pass": true,
         "observed": {
-          "tabId": 1871027454,
+          "tabId": 393693524,
           "state": "processing",
           "gain": 0.25,
           "muted": false,
@@ -321,7 +321,7 @@
         "id": "same-origin navigation: session state",
         "pass": true,
         "observed": {
-          "tabId": 1871027454,
+          "tabId": 393693524,
           "state": "processing",
           "gain": 0.25,
           "muted": false,
@@ -339,7 +339,7 @@
         "id": "cross-origin navigation: session state",
         "pass": true,
         "observed": {
-          "tabId": 1871027454,
+          "tabId": 393693524,
           "state": "processing",
           "gain": 0.25,
           "muted": false,
@@ -383,7 +383,7 @@
       {
         "id": "captured page crash: session state",
         "observed": {
-          "tabId": 1871027456,
+          "tabId": 393693526,
           "state": "processing",
           "gain": 0.25,
           "muted": false,
@@ -421,7 +421,7 @@
           "muted": false,
           "reason": "audio context lost",
           "state": "interrupted",
-          "tabId": 1871027458
+          "tabId": 393693528
         }
       },
       {
@@ -519,7 +519,7 @@
             "state": "running",
             "sampleRate": 44100,
             "baseLatency": 0.011609977324263039,
-            "outputLatency": 0.032
+            "outputLatency": 0.04
           }
         }
       },
@@ -643,7 +643,7 @@
         "id": "woken worker recovers the true state",
         "pass": true,
         "observed": {
-          "tabId": 589838669,
+          "tabId": 1365853615,
           "state": "processing",
           "gain": 0.25,
           "muted": false,
@@ -679,7 +679,7 @@
           "muted": false,
           "reason": "audio context lost",
           "state": "interrupted",
-          "tabId": 589838669
+          "tabId": 1365853615
         }
       },
       {
@@ -710,15 +710,15 @@
         "id": "1 tab(s)",
         "observed": {
           "playing": {
-            "cpuPercentOfOneCore": 4.4,
-            "pssMb": 512
+            "cpuPercentOfOneCore": 3.9,
+            "pssMb": 511
           },
           "captured": {
-            "cpuPercentOfOneCore": 6.7,
-            "pssMb": 491
+            "cpuPercentOfOneCore": 6.2,
+            "pssMb": 492
           },
           "stopped": {
-            "cpuPercentOfOneCore": 3.4,
+            "cpuPercentOfOneCore": 3.8,
             "pssMb": 501
           },
           "context": {
@@ -733,11 +733,11 @@
         "id": "2 tab(s)",
         "observed": {
           "playing": {
-            "cpuPercentOfOneCore": 5.1,
+            "cpuPercentOfOneCore": 4.9,
             "pssMb": 519
           },
           "captured": {
-            "cpuPercentOfOneCore": 9.1,
+            "cpuPercentOfOneCore": 8.1,
             "pssMb": 514
           },
           "stopped": {
@@ -756,15 +756,15 @@
         "id": "4 tab(s)",
         "observed": {
           "playing": {
-            "cpuPercentOfOneCore": 6.4,
-            "pssMb": 563
+            "cpuPercentOfOneCore": 6.6,
+            "pssMb": 562
           },
           "captured": {
             "cpuPercentOfOneCore": 14,
             "pssMb": 560
           },
           "stopped": {
-            "cpuPercentOfOneCore": 7.4,
+            "cpuPercentOfOneCore": 7.5,
             "pssMb": 557
           },
           "context": {
@@ -780,7 +780,7 @@
         "observed": {
           "before": 1,
           "during": 81,
-          "after": -1,
+          "after": -3,
           "added": 80
         }
       }
@@ -884,7 +884,7 @@
           "ok": true,
           "paused": false,
           "rate": 1.75,
-          "time": 0.01811,
+          "time": 0.011842,
           "volume": 1
         }
       },
@@ -956,7 +956,7 @@
       {
         "id": "reloaded page: old document id is refused",
         "pass": true,
-        "observed": "No document with id 62D83C35C38DA5BB91DAE7C0392401BD in tab with id 1883527912"
+        "observed": "No document with id 2F314F7AC74A4AD9D7E75EF2330E6579 in tab with id 1775941453"
       },
       {
         "id": "activeTab after a same-origin reload",
@@ -1016,12 +1016,12 @@
         "pass": true,
         "observed": [
           {
-            "at": 42,
+            "at": 26,
             "status": "loading",
             "origin": "http://localhost:8971"
           },
           {
-            "at": 57,
+            "at": 54,
             "status": "complete",
             "origin": "http://localhost:8971"
           }
@@ -1032,12 +1032,12 @@
         "pass": true,
         "observed": [
           {
-            "at": 49,
+            "at": 61,
             "status": "loading",
             "origin": null
           },
           {
-            "at": 99,
+            "at": 92,
             "status": "complete",
             "origin": null
           }
@@ -1077,18 +1077,18 @@
       {
         "id": "added delay, interactive (current), ms",
         "observed": {
-          "added": 74,
+          "added": 81,
           "context": {
             "rate": 44100,
             "base": 11.6,
-            "output": 32
+            "output": 40
           }
         }
       },
       {
         "id": "added delay, interactive at 48 kHz, ms",
         "observed": {
-          "added": 95,
+          "added": 97,
           "context": {
             "rate": 48000,
             "base": 11.6,
@@ -1099,7 +1099,7 @@
       {
         "id": "added delay, latencyHint 0 at 48 kHz, ms",
         "observed": {
-          "added": 77,
+          "added": 78,
           "context": {
             "rate": 48000,
             "base": 2.7,
@@ -1110,7 +1110,7 @@
       {
         "id": "added delay, balanced, ms",
         "observed": {
-          "added": 92,
+          "added": 83,
           "context": {
             "rate": 44100,
             "base": 10,
@@ -1121,8 +1121,8 @@
       {
         "id": "offset after all runs, ms",
         "observed": {
-          "before": -4,
-          "after": -4
+          "before": -2,
+          "after": 2
         }
       }
     ],
@@ -1172,7 +1172,7 @@
     ]
   },
   "environment": {
-    "date": "2026-12-22T15:21:53.770Z",
+    "date": "2026-12-22T17:04:44.798Z",
     "browser": "Chrome/159.0.8154.112",
     "os": "Linux 6.18.44-fc-v4990",
     "cpu": "2 x Intel(R) Xeon(R) Processor @ 2.30GHz",
