@@ -92,10 +92,8 @@
   line-height: 1.35;
   text-align: left;
   white-space: normal;
-  opacity: 0;
-  visibility: hidden;
+  display: none;
   transform: translateX(-50%);
-  transition: opacity var(--fast);
   pointer-events: none;
 }
 
@@ -116,9 +114,14 @@
 }
 
 :is(.icon-button:hover, .icon-button:focus-visible) > .tip {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 350ms;
+  display: block;
+  animation: tip var(--fast) 400ms backwards;
+}
+
+@keyframes tip {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Fader: Alloy's volume control. The fill ends in a cut facet, as the symbol does. */
@@ -290,6 +293,7 @@
 }
 
 .select {
+  width: 58px;
   height: var(--control);
   padding: 0 4px;
   border: 0;
@@ -444,6 +448,14 @@
 
 .tabs button:focus-visible {
   outline-offset: -2px;
+}
+
+[role='alert']:not(:empty) {
+  padding: var(--s3) var(--s4) 0;
+}
+
+[data-surface='popup'] [role='alert']:not(:empty) {
+  padding: 0 var(--s3) var(--s3);
 }
 
 /* Sections */

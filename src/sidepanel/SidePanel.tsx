@@ -34,13 +34,11 @@ export function SidePanel() {
         ))}
       </nav>
       <main>
+        <ErrorBanner />
         {broken ? (
           <Broken />
         ) : ready && state ? (
-          <div className="stack">
-            <ErrorBanner />
-            {PAGES[view].render()}
-          </div>
+          <div className="stack">{PAGES[view].render()}</div>
         ) : (
           <Loading />
         )}

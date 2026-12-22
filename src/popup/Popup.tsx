@@ -38,6 +38,7 @@ export function Popup() {
         <IconButton icon={Settings2} label="Settings" tip="end" onClick={() => open('settings')} />
       </header>
       <main>
+        <ErrorBanner />
         {broken ? <Broken /> : ready && state ? <Content activeTabId={tab?.id ?? -1} /> : <Loading />}
       </main>
     </>
@@ -64,7 +65,6 @@ function Content({ activeTabId }: { activeTabId: number }) {
   }
   return (
     <div className="stack">
-      <ErrorBanner />
       {playing && <PlayerCard source={playing} />}
       <section className="section">
         <div className="section-head">

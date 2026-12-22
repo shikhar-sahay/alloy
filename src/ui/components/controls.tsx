@@ -75,7 +75,7 @@ export function Fader({ label, value, onChange, muted = false, disabled = false 
     <>
       <div className={muted ? 'fader muted' : 'fader'} style={levelStyle(level)}>
         <div className="fader-fill" />
-        {level > 0 && <div className="fader-edge" />}
+        {level > 0 && level < 1 && <div className="fader-edge" />}
         <input
           type="range"
           min={0}

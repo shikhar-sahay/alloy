@@ -4,11 +4,12 @@ import {
   ExternalLink,
   Music,
   Pause,
+  PanelTopOpen,
   PictureInPicture2,
   Play,
+  Power,
   RotateCcw,
   RotateCw,
-  Square,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -82,7 +83,7 @@ function Progress({ player, title }: { player: Player; title: string }) {
         type="range"
         min={0}
         max={Math.max(duration, 0.1)}
-        step={Math.min(1, duration / 100 || 0.1)}
+        step={duration >= 60 ? 1 : 0.5}
         value={position}
         style={levelStyle(duration > 0 ? position / duration : 0)}
         aria-label={`Position in ${title}`}
@@ -99,10 +100,12 @@ function PlayButton({
   player,
   title,
   large = false,
+  tip = 'up',
 }: {
   player: Player | undefined;
   title: string;
   large?: boolean;
+  tip?: 'up' | 'end up' | 'start up';
 }) {
   const command = useCommand(player);
   const playing = player !== undefined && isPlaying(player.element);
@@ -110,6 +113,7 @@ function PlayButton({
     <IconButton
       icon={playing ? Pause : Play}
       large={large}
+      tip={tip}
       label={`${playing ? 'Pause' : 'Play'} ${title}`}
       disabledReason={player ? player.can.play.reason : 'This tab has no player Alloy can control'}
       onClick={() => command(playing ? 'pause' : 'play')}
@@ -191,13 +195,13 @@ export function PlayerCard({ source }: { source: Source }) {
   );
 }
 
-function MuteButton({ source }: { source: Source }) {
+function MuteButton({ source, tip = 'start up' }: { source: Source; tip?: 'start up' | 'end up' }) {
   const { send } = useAlloy();
   return (
     <IconButton
       icon={source.muted ? VolumeX : Volume2}
       label={`Mute ${source.title}`}
-      tip="start up"
+      tip={tip}
       pressed={source.muted}
       onClick={() => void send('tab.mute', { tabId: source.tabId, muted: !source.muted })}
     />
@@ -231,7 +235,7 @@ export function VolumeRow({ source, reachable }: VolumeRowProps) {
   return (
     <li className="row">
       <div className="identity">
-        {!session && <MuteButton source={source} />}
+        <MuteButton source={source} />
         <div className="identity-text">
           <h3 className="clip" title={title}>
             {title}
@@ -240,7 +244,7 @@ export function VolumeRow({ source, reachable }: VolumeRowProps) {
         </div>
         {session ? (
           <IconButton
-            icon={Square}
+            icon={Power}
             label={`Stop volume control for ${title}`}
             tip="end up"
             onClick={() => void send('capture.stop', { tabId })}
@@ -255,7 +259,6 @@ export function VolumeRow({ source, reachable }: VolumeRowProps) {
       </div>
       {session && (
         <div className="level">
-          <MuteButton source={source} />
           <Fader
             label={`Volume of ${title}`}
             value={session.volume}
@@ -298,21 +301,25 @@ export function SourceRow({ source, onSelect }: SourceRowProps) {
           </p>
         </div>
         <div className="row-actions">
-          <PlayButton player={players[0]} title={title} />
-          <MuteButton source={source} />
-          <IconButton
-            icon={ExternalLink}
-            label={`Go to ${title}`}
-            tip="end up"
-            onClick={() => void send('tab.focus', { tabId })}
-          />
+          <PlayButton player={players[0]} title={title} tip="end up" />
+          <MuteButton source={source} tip="end up" />
+          {players.length > 0 ? (
+            <IconButton
+              icon={PanelTopOpen}
+              label={`Show controls for ${title}`}
+              tip="end up"
+              onClick={onSelect}
+            />
+          ) : (
+            <IconButton
+              icon={ExternalLink}
+              label={`Go to ${title}`}
+              tip="end up"
+              onClick={() => void send('tab.focus', { tabId })}
+            />
+          )}
         </div>
       </div>
-      {players.length > 0 && (
-        <div className="players">
-          <Button onClick={onSelect}>Show controls</Button>
-        </div>
-      )}
     </li>
   );
 }
@@ -328,7 +335,7 @@ export function PlayerList({ source }: { source: Source }) {
           const name = `${p.element.kind === 'video' ? 'Video' : 'Audio'} ${i + 1}`;
           return (
             <li key={`${p.target.documentId}${p.target.mediaId}`}>
-              <PlayButton player={p} title={name} />
+              <PlayButton player={p} title={name} tip="start up" />
               <span className="clip">{name}</span>
               <span className="small quiet number">
                 {p.element.duration === null ? 'Live' : formatTime(p.element.duration)}

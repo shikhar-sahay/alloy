@@ -12,12 +12,25 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Chrome allows a popup 600px of height. Scrolling inside main keeps the scrollbar from squeezing the page. */
 [data-surface='popup'] body {
   width: 380px;
 }
 
-[data-surface='sidepanel'] body {
-  min-width: 280px;
+[data-surface='popup'] #root {
+  display: flex;
+  flex-direction: column;
+  max-height: 600px;
+}
+
+[data-surface='popup'] main {
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+[data-surface='sidepanel'] main {
+  overflow-x: clip;
 }
 
 h1,
