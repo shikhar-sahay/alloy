@@ -36,7 +36,7 @@ for (const file of files) {
   }
 }
 
-const ids = [...readFileSync('docs/FEATURES.md', 'utf8').matchAll(/^\| ([A-Z]{2,4}-\d{3}) /gm)].map(
+const ids = [...readFileSync('docs/FEATURES.md', 'utf8').matchAll(/^\| ([A-Z]{2,4}-\d{3}) \|/gm)].map(
   (m) => m[1],
 );
 if (ids.length !== FEATURES || new Set(ids).size !== FEATURES) {

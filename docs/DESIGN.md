@@ -124,6 +124,6 @@ axe finds no violations against WCAG 2.2 A and AA in the tested popup and side-p
 
 ![Preliminary Alloy symbol](assets/branding/symbol.svg)
 
-The [README banner](assets/branding/hero.svg) pairs a system-font wordmark with a faceted symbol and fine lines that suggest several media channels converging. Both assets are original static SVGs. Their charcoal surfaces, pale foregrounds, and cool accents keep contrast independent of the surrounding GitHub theme. The standalone symbol is for documentation. 
+The [README banner](assets/branding/hero.svg) pairs a system-font wordmark with a faceted symbol and fine lines that suggest several media channels converging. Both assets are original static SVGs. Their charcoal surfaces, pale foregrounds, and cool accents keep contrast independent of the surrounding GitHub theme. The standalone symbol is for documentation.
 
 M2 added [the extension icon](assets/branding/icon.svg) and [a version for small sizes](assets/branding/icon-small.svg). They keep the two-facet shape of the symbol. The tile has rounder corners, the outline is softer, and at 16 and 32 px the third facet is dropped and the contrast raised. Run `npm run icons` after editing them. The final lockup is still open.
