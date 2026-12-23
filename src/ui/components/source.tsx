@@ -13,24 +13,22 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { useCallback, useState } from 'react';
-import type { MediaAction } from '../../core/model.ts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { PLAYBACK_RATE, type MediaAction } from '../../core/model.ts';
 import { isPlaying, positionAt, type Player, type Source } from '../../core/sources.ts';
 import { ERROR_COPY, formatTime } from '../copy.ts';
-import { useAlloy, useDraft, useNow } from '../store.ts';
+import { useAlloy, useNow } from '../store.ts';
 import { Button, Fader, IconButton, levelStyle } from './controls.tsx';
 import { Notice } from './feedback.tsx';
 
-const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const RATES = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8, 16];
+const playerKey = ({ target }: Player) => `${target.tabId}:${target.documentId}:${target.mediaId}`;
 
 function useCommand(player: Player | undefined) {
   const { send } = useAlloy();
-  return useCallback(
-    (action: MediaAction, value: number | null = null) => {
-      if (player) void send('media.command', { target: player.target, action, value });
-    },
-    [player, send],
-  );
+  const target = player?.target;
+  return (action: MediaAction, value: number | null = null) =>
+    target ? send('media.command', { target, action, value }) : Promise.resolve(false);
 }
 
 function Artwork({ source, big = false }: { source: Source; big?: boolean }) {
@@ -66,32 +64,88 @@ function Progress({ player, title }: { player: Player; title: string }) {
   const { element, can } = player;
   const now = useNow(isPlaying(element));
   const command = useCommand(player);
-  const seek = useCallback((value: number) => command('seek', value), [command]);
-  const [position, setPosition] = useDraft(positionAt(element, Math.max(now, element.at)), seek);
+  const [draft, setDraft] = useState<number | null>(null);
+  const pointer = useRef<number | null>(null);
+  const pending = useRef(false);
+  const latest = useRef<number | null>(null);
+  const queued = useRef<number | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      queued.current = null;
+    };
+  }, []);
+
+  async function submit(value: number) {
+    queued.current = value;
+    if (pending.current) return;
+    pending.current = true;
+    while (mounted.current && queued.current !== null) {
+      const next = queued.current;
+      queued.current = null;
+      await command('seek', next);
+    }
+    pending.current = false;
+    if (mounted.current && pointer.current === null) setDraft(null);
+  }
+
+  const position = draft ?? positionAt(element, Math.max(now, element.at));
   const { duration } = element;
-  if (duration === null) {
+  const first = element.seekable[0];
+  const last = element.seekable.at(-1);
+  if (duration === null && (!first || !last)) {
     return (
       <p className="small quiet number">
         {element.ready ? `Live, ${formatTime(position)} played` : 'Length not known yet'}
       </p>
     );
   }
+  const start = first?.start ?? 0;
+  const end = last?.end ?? duration ?? start;
+  const span = Math.max(end - start, 0.01);
+  const value = Math.min(end, Math.max(start, position));
   return (
     <div className="progress number">
-      <span aria-hidden>{formatTime(position)}</span>
+      <span aria-hidden>{formatTime(value)}</span>
       <input
         type="range"
-        min={0}
-        max={Math.max(duration, 0.1)}
-        step={duration >= 60 ? 1 : 0.5}
-        value={position}
-        style={levelStyle(duration > 0 ? position / duration : 0)}
+        min={start}
+        max={start + span}
+        step={span >= 600 ? 1 : 0.1}
+        value={value}
+        style={levelStyle((value - start) / span)}
         aria-label={`Position in ${title}`}
-        aria-valuetext={`${formatTime(position)} of ${formatTime(duration)}`}
+        aria-valuetext={`${formatTime(value)} of ${formatTime(end)}`}
+        title={can.seek.reason ?? undefined}
         disabled={can.seek.status !== 'supported'}
-        onChange={(e) => setPosition(e.target.valueAsNumber)}
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          pointer.current = event.pointerId;
+          latest.current = null;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onChange={(event) => {
+          const next = event.currentTarget.valueAsNumber;
+          if (!Number.isFinite(next)) return;
+          latest.current = next;
+          setDraft(next);
+          if (pointer.current === null) void submit(next);
+        }}
+        onPointerUp={(event) => {
+          if (pointer.current !== event.pointerId) return;
+          pointer.current = null;
+          if (latest.current !== null) void submit(latest.current);
+          else if (!pending.current) setDraft(null);
+        }}
+        onLostPointerCapture={(event) => {
+          if (pointer.current !== event.pointerId) return;
+          pointer.current = null;
+          if (!pending.current) setDraft(null);
+        }}
       />
-      <span aria-hidden>{formatTime(duration)}</span>
+      <span aria-hidden>{duration === null ? 'Live' : formatTime(end)}</span>
     </div>
   );
 }
@@ -109,15 +163,97 @@ function PlayButton({
 }) {
   const command = useCommand(player);
   const playing = player !== undefined && isPlaying(player.element);
+  const [pending, setPending] = useState(false);
   return (
     <IconButton
       icon={playing ? Pause : Play}
       large={large}
       tip={tip}
       label={`${playing ? 'Pause' : 'Play'} ${title}`}
-      disabledReason={player ? player.can.play.reason : 'This tab has no player Alloy can control'}
-      onClick={() => command(playing ? 'pause' : 'play')}
+      disabledReason={
+        pending
+          ? 'Waiting for the player'
+          : player
+            ? player.can[playing ? 'pause' : 'play'].reason
+            : 'This tab has no player Alloy can control'
+      }
+      onClick={() => {
+        setPending(true);
+        void command(playing ? 'pause' : 'play').finally(() => setPending(false));
+      }}
     />
+  );
+}
+
+function SpeedControl({ player }: { player: Player }) {
+  const command = useCommand(player);
+  const { element, can } = player;
+  const [edit, setEdit] = useState<string | null>(null);
+  const [requested, setRequested] = useState<number | null>(null);
+  const [pending, setPending] = useState(false);
+  const disabled = can.rate.status !== 'supported' || pending;
+  const apply = (value: number) => {
+    setRequested(value);
+    setEdit(null);
+    setPending(true);
+    void command('rate', value).finally(() => setPending(false));
+  };
+  return (
+    <details className="speed-controls">
+      <summary className="number">
+        Speed <strong>{element.rate}×</strong>
+      </summary>
+      <form
+        className="speed-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          apply(Number(edit ?? element.rate));
+        }}
+      >
+        <label>
+          Speed multiplier
+          <input
+            type="number"
+            min={PLAYBACK_RATE.min}
+            max={PLAYBACK_RATE.max}
+            step="0.01"
+            required
+            value={edit ?? element.rate}
+            disabled={disabled}
+            onChange={(event) => setEdit(event.currentTarget.value)}
+          />
+        </label>
+        <button className="button" type="submit" disabled={disabled}>
+          Apply
+        </button>
+        <select
+          className="select"
+          aria-label="Speed preset"
+          value=""
+          disabled={disabled}
+          onChange={(event) => apply(Number(event.currentTarget.value))}
+        >
+          <option value="" disabled>
+            Presets
+          </option>
+          {RATES.map((rate) => (
+            <option key={rate} value={rate}>
+              {rate}×
+            </option>
+          ))}
+        </select>
+        <button className="button" type="button" disabled={disabled} onClick={() => apply(1)}>
+          Reset to 1×
+        </button>
+      </form>
+      <p className="small quiet" role="status">
+        {pending
+          ? `Applying ${requested}×`
+          : requested !== null && requested !== element.rate
+            ? `Requested ${requested}×. Player reports ${element.rate}×.`
+            : (can.rate.reason ?? 'Available speeds and audio depend on the player.')}
+      </p>
+    </details>
   );
 }
 
@@ -129,7 +265,6 @@ export function PlayerCard({ source }: { source: Source }) {
   if (!player) return null;
   const { element, can } = player;
   const pipActive = element.pip === 'active';
-  const rates = RATES.includes(element.rate) ? RATES : [...RATES, element.rate].sort((a, b) => a - b);
   return (
     <section className="player" aria-label="Now playing">
       <div className="identity">
@@ -145,40 +280,22 @@ export function PlayerCard({ source }: { source: Source }) {
           onClick={() => void send('tab.focus', { tabId: source.tabId })}
         />
       </div>
-      <Progress
-        key={`${player.target.documentId}${player.target.mediaId}`}
-        player={player}
-        title={source.title}
-      />
+      <Progress key={playerKey(player)} player={player} title={source.title} />
       <div className="transport">
-        <div>
-          <select
-            className="select"
-            aria-label="Playback speed"
-            value={element.rate}
-            disabled={can.rate.status !== 'supported'}
-            onChange={(e) => command('rate', Number(e.target.value))}
-          >
-            {rates.map((r) => (
-              <option key={r} value={r}>
-                {r}×
-              </option>
-            ))}
-          </select>
-        </div>
+        <div />
         <div>
           <IconButton
             icon={RotateCcw}
             label={`Back ${settings.skipSeconds} seconds`}
             disabledReason={can.seek.reason}
-            onClick={() => command('skip', -settings.skipSeconds)}
+            onClick={() => void command('skip', -settings.skipSeconds)}
           />
-          <PlayButton player={player} title={source.title} large />
+          <PlayButton key={playerKey(player)} player={player} title={source.title} large />
           <IconButton
             icon={RotateCw}
             label={`Forward ${settings.skipSeconds} seconds`}
             disabledReason={can.seek.reason}
-            onClick={() => command('skip', settings.skipSeconds)}
+            onClick={() => void command('skip', settings.skipSeconds)}
           />
         </div>
         <div>
@@ -187,10 +304,11 @@ export function PlayerCard({ source }: { source: Source }) {
             label={pipActive ? 'Close Picture-in-Picture' : 'Open Picture-in-Picture'}
             tip="end up"
             disabledReason={can.pip.reason}
-            onClick={() => command('pip')}
+            onClick={() => void command('pip')}
           />
         </div>
       </div>
+      <SpeedControl key={playerKey(player)} player={player} />
     </section>
   );
 }

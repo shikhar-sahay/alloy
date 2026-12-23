@@ -11,7 +11,7 @@ import {
   SiteAccessNotice,
   useAllSites,
 } from '../ui/components/feedback.tsx';
-import { PlayerCard, VolumeRow } from '../ui/components/source.tsx';
+import { PlayerCard, SourceRow, VolumeRow } from '../ui/components/source.tsx';
 import { openPanel } from '../ui/navigation.ts';
 import { useAlloy } from '../ui/store.ts';
 
@@ -49,7 +49,11 @@ function Content({ activeTabId }: { activeTabId: number }) {
   const { state } = useAlloy();
   const { granted, request } = useAllSites();
   const sources = state ? listSources(state) : [];
-  const playing = nowPlaying(sources);
+  const [selected, setSelected] = useState<number | null>(null);
+  const playing =
+    sources.find((source) => source.tabId === (selected ?? activeTabId) && source.players.length > 0) ??
+    nowPlaying(sources);
+  const others = sources.filter((source) => source !== playing);
   if (sources.length === 0) {
     return (
       <Empty
@@ -66,6 +70,18 @@ function Content({ activeTabId }: { activeTabId: number }) {
   return (
     <div className="stack">
       {playing && <PlayerCard source={playing} />}
+      {others.length > 0 && (
+        <section className="section" aria-label="Other media sources">
+          <div className="section-head">
+            <h2>Other media sources</h2>
+          </div>
+          <ul className="rows">
+            {others.map((source) => (
+              <SourceRow key={source.tabId} source={source} onSelect={() => setSelected(source.tabId)} />
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="section">
         <div className="section-head">
           <h2>Tab volume</h2>

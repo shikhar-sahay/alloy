@@ -49,6 +49,7 @@ export class TabRegistry {
 
   /** Runs the agent in every frame the current grant allows, and replaces what was known about the tab. */
   async scan(tabId: number): Promise<void> {
+    const startedAt = performance.timeOrigin + performance.now();
     const target = { tabId, allFrames: true };
     let frames: FrameState[] = [];
     try {
@@ -67,7 +68,15 @@ export class TabRegistry {
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (tab) await this.add(tab, tabId);
     }
-    await this.setFrames(tabId, () => frames);
+    await this.setFrames(tabId, (current) => {
+      // A scan can finish after a newer report or command result was already recorded.
+      const recent = current.filter(
+        (f) =>
+          f.observedAt >= startedAt &&
+          !frames.some((next) => next.frameId === f.frameId && next.observedAt >= f.observedAt),
+      );
+      return [...frames.filter((f) => !recent.some((next) => next.frameId === f.frameId)), ...recent];
+    });
   }
 
   /** Forgets frames whose page is gone, without waiting for the next full scan. */
@@ -82,14 +91,12 @@ export class TabRegistry {
 
   /** Takes a report from a page agent. Which page it came from is Chrome's word, not the report's. */
   async report(report: FrameReport, sender: chrome.runtime.MessageSender): Promise<void> {
-    const { tab, frameId, documentId } = sender;
+    const { tab, frameId, documentId, documentLifecycle } = sender;
     if (tab?.id === undefined || frameId === undefined || !documentId) return;
+    if (documentLifecycle && documentLifecycle !== 'active') return;
     const tabId = tab.id;
     if (report.elements.length > 0) await this.add(tab, tabId);
-    await this.setFrames(tabId, (frames) => [
-      ...frames.filter((f) => f.documentId !== documentId && f.frameId !== frameId),
-      ...(report.elements.length > 0 ? [{ ...report, frameId, documentId }] : []),
-    ]);
+    await this.recordFrame(tabId, { ...report, frameId, documentId });
   }
 
   async changed(tabId: number, change: { audible?: boolean }, tab: chrome.tabs.Tab): Promise<void> {
@@ -115,17 +122,24 @@ export class TabRegistry {
    * reaches a page that replaced its target.
    */
   async command(target: MediaTarget, action: MediaAction, value: number | null): Promise<void> {
-    let result: unknown;
+    let injection: chrome.scripting.InjectionResult | undefined;
     try {
-      const [first] = await chrome.scripting.executeScript({
+      [injection] = await chrome.scripting.executeScript({
         target: { tabId: target.tabId, documentIds: [target.documentId] },
         func: (mediaId: string, a: MediaAction, v: number | null) =>
           (globalThis as PageGlobal).alloyAgentApi?.command(mediaId, a, v) ?? null,
         args: [target.mediaId, action, value],
       });
-      result = first?.result;
     } catch {
-      result = null;
+      // The tab may have closed, navigated, or lost permission in the meantime.
+    }
+    const result: unknown = injection?.result;
+    if (injection && isRecord(result) && isFrameReport(result.report)) {
+      await this.recordFrame(target.tabId, {
+        ...result.report,
+        frameId: injection.frameId,
+        documentId: injection.documentId,
+      });
     }
     if (isRecord(result) && result.ok === true) return;
     if (isRecord(result) && oneOf(ERROR_CODES)(result.code)) throw new AlloyError(result.code);
@@ -158,6 +172,20 @@ export class TabRegistry {
     return this.store.update((s) =>
       s.tabs.some((t) => t.tabId === tabId) ? s : { ...s, tabs: [...s.tabs, merge(undefined, tab, tabId)] },
     );
+  }
+
+  private recordFrame(tabId: number, report: FrameState): Promise<void> {
+    return this.setFrames(tabId, (frames) => {
+      const known = frames.find((f) => f.frameId === report.frameId);
+      if (
+        known &&
+        (known.observedAt > report.observedAt ||
+          (report.elements.length === 0 && report.documentId !== known.documentId))
+      )
+        return frames;
+      const rest = frames.filter((f) => f.frameId !== report.frameId);
+      return report.elements.length > 0 ? [...rest, report] : rest;
+    });
   }
 
   private setFrames(tabId: number, change: (frames: FrameState[]) => FrameState[]): Promise<void> {

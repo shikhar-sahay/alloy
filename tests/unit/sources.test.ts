@@ -22,14 +22,14 @@ describe('element capabilities', () => {
   });
 
   test('a live stream plays but cannot be seeked', () => {
-    expect(status({ duration: null, seekable: false })).toMatchObject({
+    expect(status({ duration: null, seekable: [] })).toMatchObject({
       play: 'supported',
       seek: 'unsupported',
     });
   });
 
   test('loading, empty and broken players are told apart', () => {
-    expect(status({ ready: false, duration: null, seekable: false }).seek).toBe('unavailable');
+    expect(status({ ready: false, duration: null, seekable: [] }).seek).toBe('unavailable');
     expect(status({ hasSource: false }).play).toBe('unavailable');
     expect(status({ errorCode: 4 }).play).toBe('error');
   });
@@ -42,7 +42,7 @@ describe('element capabilities', () => {
     for (const e of [
       element({ errorCode: 4 }),
       element({ hasSource: false }),
-      element({ duration: null, seekable: false }),
+      element({ duration: null, seekable: [] }),
     ]) {
       for (const c of Object.values(elementCapabilities(e)))
         if (c.status !== 'supported') expect(c.reason).toBeTruthy();

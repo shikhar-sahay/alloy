@@ -21,7 +21,13 @@ const state = () => fake.session.data.state as AlloyState;
 const session = (tabId: number) => state().sessions.find((s) => s.tabId === tabId);
 const notice = (tabId: number) => state().tabs.find((t) => t.tabId === tabId)?.notice;
 const settled = (check: () => void) => vi.waitFor(check, { timeout: 1000, interval: 5 });
-const report = (elements = [element()]) => ({ title: 'Song', artist: null, artwork: null, elements });
+const report = (elements = [element()]) => ({
+  observedAt: 0,
+  title: 'Song',
+  artist: null,
+  artwork: null,
+  elements,
+});
 
 async function captured(tabId: number, change = {}) {
   fake.addTab(tabId, { invoked: true, ...change });

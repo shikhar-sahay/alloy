@@ -81,12 +81,13 @@ test.describe('with site access', () => {
       .toBeCloseTo(4, 0);
     await card.getByRole('button', { name: 'Back 10 seconds' }).click();
     await expect.poll(() => tab.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(0);
-    await card.getByLabel('Playback speed').selectOption('1.5');
+    await card.locator('.speed-controls summary').click();
+    await card.getByLabel('Speed preset').selectOption('1.5');
     await expect.poll(() => tab.locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
 
     // Changes made on the page show up without asking.
     await tab.locator('video').evaluate((v: HTMLVideoElement) => (v.playbackRate = 2));
-    await expect(card.getByLabel('Playback speed')).toHaveValue('2');
+    await expect(card.getByLabel('Speed multiplier')).toHaveValue('2');
   });
 
   test('several players in a tab are told apart, and unusable ones are left out', async ({ alloy }) => {

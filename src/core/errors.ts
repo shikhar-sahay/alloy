@@ -7,6 +7,8 @@ export const ERROR_CODES = [
   'interrupted',
   'left-site',
   'playback-blocked',
+  'rate-rejected',
+  'seek-failed',
   'stale-target',
   'unsupported',
   'invalid-message',

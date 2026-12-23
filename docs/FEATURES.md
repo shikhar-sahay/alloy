@@ -18,7 +18,7 @@ Every entry is **Planned** unless it appears in the [implementation record](#imp
 
 ## Implementation record
 
-Milestone for every entry: ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). Evidence covers Chrome 159 on Linux with local fixtures.
+The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). The portable M2-02 tests use local fixtures and render both production extension entry points.
 
 | State | Meaning |
 | --- | --- |
@@ -33,23 +33,23 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | Feature | State | Modules | Tests | Known limits |
 | --- | --- | --- | --- | --- |
 | MED-001 · Source discovery | Tested | `content/agent.ts`, `background/tabs.ts` | media | Other tabs need site access |
-| MED-002 · Play and pause state | Tested | `content/agent.ts`, `core/sources.ts` | media | None known |
+| MED-002 · Play and pause state | Tested | `content/agent.ts`, `core/sources.ts` | media, portable | Actual state and external changes verified on local fixtures |
 | MED-003 · Media metadata | Implemented | `content/agent.ts`, `ui/components/source.tsx` | media | Title, artist and site tested. Artwork is off by default and its display is untested |
-| MED-004 · Playback progress | Tested | `core/sources.ts`, `ui/components/source.tsx` | sources, media | Live streams show time played only |
-| MED-005 · Cross-tab play and pause | Tested | `background/tabs.ts` | media | Needs access to the tab |
+| MED-004 · Playback progress | Tested | `core/sources.ts`, `ui/components/source.tsx` | sources, media, portable | Reports finite seekable windows when the player exposes them |
+| MED-005 · Cross-tab play and pause | Tested | `background/tabs.ts` | media, portable | Needs access to the tab and playback permission from the browser |
 | MED-009 · Per-tab mute and unmute | Tested | `background/capture.ts` | capture, worker | None known |
-| MED-010 · Source seeking | Tested | `content/agent.ts` | media | None known |
+| MED-010 · Source seeking | Tested | `content/agent.ts` | media, portable | Positions are bounded to reported seekable ranges |
 | MED-012 · Jump to source | Tested | `background/tabs.ts` | media | None known |
-| MED-015 · Multi-element handling | Tested | `content/agent.ts`, `ui/components/source.tsx` | media | Players are numbered, not named |
+| MED-015 · Multi-element handling | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Numbered players. Feed fixture covers replacement and same-document navigation |
 | MED-016 · Unavailable sources | Implemented | `background/tabs.ts`, `core/capabilities.ts` | sources | Rejection of old targets was measured in M1, not again in M2 |
 | AUD-001 · Master volume | Tested | `offscreen/engine.ts`, `sidepanel/Mixer.tsx` | capture | Applies to captured tabs only, and says so |
 | AUD-002 · Independent tab volume | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | One activation per tab. 0 to 100% |
 | AUD-003 · Mixer tab mute | Tested | `background/capture.ts` | capture, worker | None known |
 | AUD-016 · Capture-state indicators | Tested | `ui/components/source.tsx`, `background/badge.ts` | capture | The toolbar badge itself is not checked |
 | AUD-018 · Ordinary playback restoration | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | Physical device changes are untested |
-| VID-001 · Playback speed | Tested | `content/agent.ts` | media | 0.5 to 2 times |
+| VID-001 · Playback speed | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Requests 0.1×–16×. Applied speed and audible output depend on the player |
 | VID-004 · Skip forward and back | Tested | `content/agent.ts` | media | 5, 10, 15 or 30 seconds |
-| VID-005 · Video seeking | Tested | `content/agent.ts`, `ui/components/source.tsx` | media | None known |
+| VID-005 · Video seeking | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Drag preview commits on release. Browser completion is checked within 0.35 s |
 | PIP-001 · One-click Picture-in-Picture | Tested | `content/agent.ts` | media | Sites can refuse it |
 | PIP-002 · Media Centre activation | Implemented | `ui/components/source.tsx` | media | Tested from the popup, not from the docked side panel |
 | PIP-004 · Shortcut | Tested | `background/index.ts` | media | None known |

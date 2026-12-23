@@ -67,7 +67,7 @@ const STATES: Record<string, AlloyState> = {
       tab(1, {
         title: 'Live stream',
         frames: [
-          frame([element({ kind: 'video', duration: null, seekable: false, pip: 'disabled', time: 95 })], {
+          frame([element({ kind: 'video', duration: null, seekable: [], pip: 'disabled', time: 95 })], {
             title: 'Live stream',
           }),
         ],

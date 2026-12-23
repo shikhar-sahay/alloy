@@ -11,6 +11,8 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
   interrupted: 'Volume control was interrupted. The tab’s normal sound is back.',
   'left-site': 'Volume control stopped because the tab went to a different site.',
   'playback-blocked': 'The site has not allowed playback yet. Click once on its page, then try again.',
+  'rate-rejected': 'The browser or player did not keep the requested speed.',
+  'seek-failed': 'The player did not reach the requested position.',
   'stale-target': 'That player is no longer there.',
   unsupported: 'This player did not accept that.',
   'invalid-message': 'Alloy could not do that. Reload the extension if it keeps happening.',

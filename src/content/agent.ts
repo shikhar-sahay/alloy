@@ -1,9 +1,19 @@
 // Runs inside web pages, in Chrome's isolated world. It watches audio and video elements, reports what it
 // sees, and acts only on the element it is told to. It never changes the page's own markup or scripts.
 import type { ErrorCode } from '../core/errors.ts';
-import { LIMITS, type ElementState, type FrameReport, type MediaAction } from '../core/model.ts';
+import {
+  LIMITS,
+  MAX_SEEK_RANGES,
+  PLAYBACK_RATE,
+  SEEK_TOLERANCE,
+  type ElementState,
+  type FrameReport,
+  type MediaAction,
+} from '../core/model.ts';
+import { seekPosition } from '../core/sources.ts';
 
-export type CommandResult = { ok: true } | { ok: false; code: ErrorCode };
+type ActionResult = { ok: true } | { ok: false; code: ErrorCode };
+export type CommandResult = ActionResult & { report: FrameReport };
 
 export interface AgentApi {
   isAlive(): boolean;
@@ -13,11 +23,15 @@ export interface AgentApi {
 
 const EVENTS = [
   'play',
+  'playing',
+  'waiting',
   'pause',
   'ended',
   'emptied',
   'loadedmetadata',
   'durationchange',
+  'progress',
+  'seeking',
   'seeked',
   'ratechange',
   'volumechange',
@@ -37,7 +51,12 @@ const clean = (value: string | null | undefined, max: number = LIMITS.text): str
     .slice(0, max) || null;
 
 class Agent implements AgentApi {
-  private readonly ids = new WeakMap<HTMLMediaElement, string>();
+  private readonly ids = new WeakMap<
+    HTMLMediaElement,
+    { id: string; current: string; src: string | null; stream: HTMLMediaElement['srcObject'] }
+  >();
+  private readonly starts = new WeakMap<HTMLMediaElement, number>();
+  private readonly waiting = new WeakSet<HTMLMediaElement>();
   private readonly elements = new Map<string, WeakRef<HTMLMediaElement>>();
   private readonly roots = new Set<Document | ShadowRoot>();
   private readonly observer = new MutationObserver((records) => this.onMutation(records));
@@ -51,7 +70,10 @@ class Agent implements AgentApi {
     this.watch(document);
     // The page may come back from the back-forward cache with its players intact.
     addEventListener('pageshow', this.onEvent);
-    addEventListener('pagehide', () => this.send({ title: null, artist: null, artwork: null, elements: [] }));
+    addEventListener('pagehide', () =>
+      this.send({ observedAt: sampleTime(), title: null, artist: null, artwork: null, elements: [] }),
+    );
+    addEventListener('scroll', this.onScroll, { capture: true, passive: true });
   }
 
   /** False once the extension that injected this agent has been reloaded or removed. */
@@ -60,41 +82,70 @@ class Agent implements AgentApi {
   }
 
   report(): FrameReport {
-    const found = [...this.roots].flatMap((root) => [
-      ...root.querySelectorAll<HTMLMediaElement>('audio, video'),
-    ]);
+    const observedAt = sampleTime();
+    const found = [...this.roots]
+      .flatMap((root) => [...root.querySelectorAll<HTMLMediaElement>('audio, video')])
+      .filter((el) => el.isConnected);
+    for (const [id, ref] of this.elements) {
+      if (!ref.deref()?.isConnected) this.elements.delete(id);
+    }
     const media = navigator.mediaSession.metadata;
     const artwork = media?.artwork.at(-1)?.src;
     return {
+      observedAt,
       title: clean(media?.title) ?? (window === top ? clean(document.title) : null),
       artist: clean(media?.artist),
       artwork: artwork?.startsWith('https:') && artwork.length <= LIMITS.url ? artwork : null,
-      elements: found.slice(0, LIMITS.elements).map((el) => this.describe(el)),
+      elements: found.slice(0, LIMITS.elements).map((el) => this.describe(el, observedAt)),
     };
   }
 
   async command(mediaId: string, action: MediaAction, value: number | null): Promise<CommandResult> {
     const el = this.elements.get(mediaId)?.deref();
-    if (!el?.isConnected) return { ok: false, code: 'stale-target' };
+    const finish = (result: ActionResult): CommandResult => ({ ...result, report: this.report() });
+    if (!el || !this.matches(el, mediaId)) return finish({ ok: false, code: 'stale-target' });
     try {
       const done = await act(el, action, value);
-      this.eventSeen = true;
-      this.schedule(0);
-      return done ? { ok: true } : { ok: false, code: 'unsupported' };
+      if (!this.matches(el, mediaId)) return finish({ ok: false, code: 'stale-target' });
+      const code =
+        action === 'rate'
+          ? 'rate-rejected'
+          : action === 'seek' || action === 'skip'
+            ? 'seek-failed'
+            : 'unsupported';
+      return finish(done ? { ok: true } : { ok: false, code });
     } catch (error) {
       const blocked = error instanceof DOMException && error.name === 'NotAllowedError';
-      return { ok: false, code: blocked ? 'playback-blocked' : 'unsupported' };
+      return finish({
+        ok: false,
+        code: action === 'rate' ? 'rate-rejected' : blocked ? 'playback-blocked' : 'unsupported',
+      });
     }
   }
 
-  private describe(el: HTMLMediaElement): ElementState {
-    let mediaId = this.ids.get(el);
-    if (!mediaId) {
-      mediaId = `m${this.nextId++}`;
-      this.ids.set(el, mediaId);
-      this.elements.set(mediaId, new WeakRef(el));
+  private matches(el: HTMLMediaElement, mediaId: string): boolean {
+    return el.isConnected && this.identify(el) === mediaId;
+  }
+
+  private identify(el: HTMLMediaElement): string {
+    const current = el.currentSrc;
+    const src = el.getAttribute('src');
+    const stream = el.srcObject;
+    const previous = this.ids.get(el);
+    if (previous && previous.current === current && previous.src === src && previous.stream === stream) {
+      return previous.id;
     }
+    if (previous) this.elements.delete(previous.id);
+    const id = `m${this.nextId++}`;
+    this.ids.set(el, { id, current, src, stream });
+    this.elements.set(id, new WeakRef(el));
+    return id;
+  }
+
+  private describe(el: HTMLMediaElement, at: number): ElementState {
+    const mediaId = this.identify(el);
     const video = el instanceof HTMLVideoElement ? el : null;
+    const rect = video?.getBoundingClientRect();
     return {
       mediaId,
       kind: video ? 'video' : 'audio',
@@ -105,10 +156,21 @@ class Agent implements AgentApi {
       ended: el.ended,
       muted: el.muted || el.volume === 0,
       rate: el.playbackRate,
+      visible: Boolean(
+        rect &&
+        rect.width > 0 &&
+        rect.height > 0 &&
+        rect.bottom > 0 &&
+        rect.right > 0 &&
+        rect.top < innerHeight &&
+        rect.left < innerWidth,
+      ),
+      activeAt: this.starts.get(el) ?? 0,
+      advancing: !el.seeking && !this.waiting.has(el) && el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA,
       time: el.currentTime,
-      at: Date.now(),
+      at,
       duration: Number.isFinite(el.duration) ? el.duration : null,
-      seekable: el.seekable.length > 0,
+      seekable: seekRanges(el),
       pip: !video
         ? 'none'
         : isInPip(video)
@@ -152,6 +214,23 @@ class Agent implements AgentApi {
   }
 
   private readonly onEvent = (event: Event): void => {
+    if (event.target instanceof HTMLMediaElement) {
+      const el = event.target;
+      if (event.type === 'play') this.starts.set(el, sampleTime());
+      if (event.type === 'waiting') this.waiting.add(el);
+      if (event.type === 'playing') this.waiting.delete(el);
+      if (event.type === 'emptied') {
+        const old = this.ids.get(el);
+        if (old) this.elements.delete(old.id);
+        this.ids.delete(el);
+        this.starts.delete(el);
+        this.waiting.delete(el);
+      }
+    }
+    if (event.type === 'progress') {
+      this.schedule();
+      return;
+    }
     this.eventSeen = true;
     this.schedule();
     if (event.type === 'play' || event.type === 'loadedmetadata') {
@@ -159,16 +238,33 @@ class Agent implements AgentApi {
     }
   };
 
+  private readonly onScroll = (): void => {
+    if (this.sentElements) this.schedule();
+  };
+
+  offer(): void {
+    this.schedule(0);
+  }
+
   private schedule(delay = REPORT_DELAY): void {
     this.timer ??= setTimeout(() => {
       this.timer = undefined;
+      let detached = false;
       for (const root of this.roots) {
-        if (root instanceof ShadowRoot && !root.host.isConnected) this.roots.delete(root);
+        if (root instanceof ShadowRoot && !root.host.isConnected) {
+          for (const type of EVENTS) root.removeEventListener(type, this.onEvent, true);
+          this.roots.delete(root);
+          detached = true;
+        }
+      }
+      if (detached) {
+        this.observer.disconnect();
+        for (const root of this.roots) this.observer.observe(root, { childList: true, subtree: true });
       }
       const report = this.report();
       // Playback moves the position all the time, and a busy page changes all the time. Neither is news.
       const summary = JSON.stringify(report, (key, value: unknown) =>
-        key === 'at' || key === 'time' ? undefined : value,
+        key === 'observedAt' || key === 'at' || key === 'time' ? undefined : value,
       );
       if (this.eventSeen || summary !== this.lastSent) this.send(report, summary);
       this.eventSeen = false;
@@ -189,6 +285,8 @@ class Agent implements AgentApi {
 
   private retire(): void {
     this.observer.disconnect();
+    removeEventListener('scroll', this.onScroll, true);
+    removeEventListener('pageshow', this.onEvent);
     for (const root of this.roots)
       for (const type of EVENTS) root.removeEventListener(type, this.onEvent, true);
     this.roots.clear();
@@ -203,20 +301,19 @@ async function act(el: HTMLMediaElement, action: MediaAction, value: number | nu
   switch (action) {
     case 'play':
       await el.play();
-      return true;
+      return !el.paused;
     case 'pause':
       el.pause();
-      return true;
+      return el.paused;
     case 'skip':
     case 'seek': {
-      if (value === null || el.seekable.length === 0) return false;
+      if (value === null) return false;
       const wanted = action === 'skip' ? el.currentTime + value : value;
-      const target = Math.min(Math.max(wanted, 0), Number.isFinite(el.duration) ? el.duration : wanted);
-      el.currentTime = target;
-      return Math.abs(el.currentTime - target) < 1;
+      const target = seekPosition(seekRanges(el), wanted);
+      return target !== null && seek(el, target);
     }
     case 'rate':
-      if (value === null) return false;
+      if (value === null || value < PLAYBACK_RATE.min || value > PLAYBACK_RATE.max) return false;
       el.playbackRate = value;
       return el.playbackRate === value;
     case 'pip': {
@@ -233,9 +330,33 @@ if (!page.alloyAgentApi?.isAlive()) {
   const agent = new Agent();
   page.alloyAgentApi = agent;
   // When Chrome injects this on a granted site nobody asks for the first report, so offer it.
-  if (agent.report().elements.length > 0) {
-    chrome.runtime
-      .sendMessage({ to: 'worker', type: 'agent.report', params: agent.report() })
-      .catch(() => undefined);
+  agent.offer();
+}
+const sampleTime = () => performance.timeOrigin + performance.now();
+
+function seekRanges(el: HTMLMediaElement) {
+  const ranges = el.seekable;
+  return Array.from({ length: Math.min(ranges.length, MAX_SEEK_RANGES) }, (_, index) => {
+    const i = index + Math.max(0, ranges.length - MAX_SEEK_RANGES);
+    return { start: ranges.start(i), end: ranges.end(i) };
+  }).filter(({ start, end }) => Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start);
+}
+
+async function seek(el: HTMLMediaElement, target: number): Promise<boolean> {
+  const settled = () => !el.seeking && Math.abs(el.currentTime - target) <= SEEK_TOLERANCE;
+  if (!el.seeking && Math.abs(el.currentTime - target) < 0.001) return true;
+  let finish: () => void = () => undefined;
+  const event = new Promise<void>((resolve) => (finish = resolve));
+  const timer = setTimeout(finish, 1500);
+  el.addEventListener('seeked', finish, { once: true });
+  el.addEventListener('emptied', finish, { once: true });
+  try {
+    el.currentTime = target;
+    if (el.seeking) await event;
+    return settled();
+  } finally {
+    clearTimeout(timer);
+    el.removeEventListener('seeked', finish);
+    el.removeEventListener('emptied', finish);
   }
 }

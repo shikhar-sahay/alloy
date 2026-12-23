@@ -6,7 +6,7 @@ import {
   type ElementFeature,
   type TabCapabilities,
 } from './capabilities.ts';
-import type { AlloyState, CaptureSession, ElementState, MediaTarget, TabState } from './model.ts';
+import type { AlloyState, CaptureSession, ElementState, MediaTarget, SeekRange, TabState } from './model.ts';
 import type { ErrorCode } from './errors.ts';
 
 export interface Player {
@@ -35,19 +35,35 @@ export const isPlaying = (e: ElementState) => !e.paused && !e.ended && e.hasSour
 
 /** Where playback is now, given when it was last read. */
 export function positionAt(e: ElementState, now: number): number {
-  const elapsed = isPlaying(e) ? (Math.max(0, now - e.at) / 1000) * e.rate : 0;
-  const time = e.time + elapsed;
+  const elapsed = isPlaying(e) && e.advancing ? (Math.max(0, now - e.at) / 1000) * e.rate : 0;
+  const time = Math.max(0, e.time + elapsed);
   return e.duration === null ? time : Math.min(time, e.duration);
 }
 
+/** Select the nearest reachable point, including discontinuous and rolling live windows. */
+export function seekPosition(ranges: readonly SeekRange[], wanted: number): number | null {
+  let best: number | null = null;
+  for (const { start, end } of ranges) {
+    if (end <= start) continue;
+    const candidate = Math.min(end, Math.max(start, wanted));
+    if (best === null || Math.abs(candidate - wanted) < Math.abs(best - wanted)) best = candidate;
+  }
+  return best;
+}
+
 function rank(e: ElementState): number {
-  return (isPlaying(e) ? 4 : 0) + (e.errorCode === null ? 2 : 0) + (e.muted ? 0 : 1);
+  return (isPlaying(e) ? 4 : 0) + (e.errorCode === null ? 2 : 0) + (e.visible ? 1 : 0);
 }
 
 function toSource(tab: TabState, session: CaptureSession | undefined, siteAccess: string[]): Source {
   const found = tab.frames
     .flatMap((frame) => frame.elements.filter((e) => e.hasSource).map((element) => ({ frame, element })))
-    .sort((a, b) => rank(b.element) - rank(a.element));
+    .sort(
+      (a, b) =>
+        rank(b.element) - rank(a.element) ||
+        b.element.activeAt - a.element.activeAt ||
+        Number(a.element.muted) - Number(b.element.muted),
+    );
   const lead = found[0]?.frame;
   const site = tab.origin === null ? null : new URL(tab.origin).host.replace(/^www\./, '');
   return {
@@ -89,7 +105,7 @@ export function listSources(state: AlloyState): Source[] {
 /** The source the now-playing area shows: the first one with a player Alloy can control. */
 export function nowPlaying(sources: readonly Source[]): Source | null {
   return (
-    sources.find((s) => s.playing && s.players.length > 0) ??
+    sources.find((s) => s.players.some((p) => isPlaying(p.element))) ??
     sources.find((s) => s.players.length > 0) ??
     null
   );

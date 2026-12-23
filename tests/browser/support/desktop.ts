@@ -24,7 +24,11 @@ function attempt(command: string, args: string[]): string | null {
 
 export default async function setup(): Promise<() => void> {
   if (process.platform !== 'linux') {
-    throw new Error('The browser tests record a virtual speaker and need Linux. See docs/TESTING.md.');
+    if (!existsSync(join(DIST, 'manifest.json'))) throw new Error('Run npm run build first.');
+    const servers = await startFixtures();
+    return () => {
+      for (const server of servers) server.close();
+    };
   }
   if (!existsSync(join(DIST, 'manifest.json'))) throw new Error('Run npm run build first.');
   const missing = ['pulseaudio', 'pactl', 'parec', 'Xvfb', 'openbox', 'xdotool'].filter(

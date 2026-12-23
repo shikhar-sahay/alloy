@@ -1,8 +1,13 @@
 // The shapes shared by every context. The worker owns AlloyState; everything else reads it.
 import type { ErrorCode } from './errors.ts';
-import { bool, finite, int, list, nullable, object, oneOf, range, text, type Checked } from './validate.ts';
+import { bool, finite, int, list, nullable, object, oneOf, text, type Checked } from './validate.ts';
 
 export const LIMITS = { text: 300, url: 2048, elements: 50 } as const;
+export const PLAYBACK_RATE = { min: 0.1, max: 16 } as const;
+export const SEEK_TOLERANCE = 0.35;
+export const MAX_SEEK_RANGES = 16;
+const isSeekRange = object({ start: finite, end: finite });
+export type SeekRange = Checked<typeof isSeekRange>;
 
 /** What the page agent reports about one media element. Page data: untrusted. */
 export const isElementState = object({
@@ -14,19 +19,23 @@ export const isElementState = object({
   paused: bool,
   ended: bool,
   muted: bool,
-  rate: range(0, 16),
+  rate: finite,
+  visible: bool,
+  activeAt: finite,
+  advancing: bool,
   /** Position in seconds, and the wall-clock time it was read, so a view can extrapolate. */
   time: finite,
   at: finite,
   /** Null when unknown or endless, as in a live stream. */
   duration: nullable(finite),
-  seekable: bool,
+  seekable: list(isSeekRange, MAX_SEEK_RANGES),
   pip: oneOf(['none', 'available', 'active', 'disabled']),
   textTracks: int,
 });
 export type ElementState = Checked<typeof isElementState>;
 
 export const isFrameReport = object({
+  observedAt: finite,
   title: nullable(text(LIMITS.text)),
   artist: nullable(text(LIMITS.text)),
   artwork: nullable(text(LIMITS.url)),

@@ -33,8 +33,7 @@ export function elementCapabilities(e: ElementState): Record<ElementFeature, Cap
     play: yes,
     pause: yes,
     rate: yes,
-    seek:
-      e.seekable && e.duration !== null ? yes : e.ready ? no('unsupported', 'Live or not seekable') : loading,
+    seek: e.seekable.length > 0 ? yes : e.ready ? no('unsupported', 'This media is not seekable') : loading,
     pip:
       e.kind === 'audio'
         ? no('unsupported', 'Picture-in-Picture needs a video')
