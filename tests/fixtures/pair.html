@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Pair</title>
+  <h1>Pair</h1>
+  <video id="first" src="media/clip.webm" width="200" muted loop></video>
+  <video id="second" src="media/clip.webm?2" width="200" muted loop></video>
+  <script>
+    // ?stubborn undoes every pause of the second player, as some advertisements do.
+    if (location.search.includes('stubborn')) {
+      const second = document.querySelector('#second');
+      second.addEventListener('pause', () => setTimeout(() => second.play(), 30));
+    }
+  </script>
+</html>

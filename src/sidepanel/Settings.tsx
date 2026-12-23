@@ -3,19 +3,8 @@ import { ALL_SITES, webOrigin } from '../core/model.ts';
 import type { SettingsPatch } from '../core/settings.ts';
 import { Button, Fader, Segmented, Switch } from '../ui/components/controls.tsx';
 import { useAllSites } from '../ui/components/feedback.tsx';
+import { Setting } from '../ui/components/setting.tsx';
 import { useAlloy } from '../ui/store.ts';
-
-function Setting({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) {
-  return (
-    <li className="setting">
-      <div className="setting-text">
-        <h3>{title}</h3>
-        {detail && <p>{detail}</p>}
-      </div>
-      {children}
-    </li>
-  );
-}
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -44,6 +33,16 @@ export function Settings() {
             onChange={(skipSeconds) => update({ skipSeconds })}
           />
         </Setting>
+        <Setting
+          title="Previous and next"
+          detail="Shows track buttons where a site offers them. Adds a small script to the sites you allowed, which those sites could notice. Reload open tabs after changing this."
+        >
+          <Switch
+            label="Previous and next"
+            checked={settings.trackButtons}
+            onChange={(trackButtons) => update({ trackButtons })}
+          />
+        </Setting>
         <Setting title="Starting volume" detail="Used when you turn on volume control for a tab.">
           <div className="level">
             <Fader label="Starting volume" value={settings.startVolume} onChange={setStart} />
@@ -51,6 +50,7 @@ export function Settings() {
         </Setting>
       </Group>
       <SiteAccess />
+      <DownloadAccess />
       <Group title="Privacy">
         <Setting
           title="Show artwork"
@@ -64,7 +64,7 @@ export function Settings() {
         </Setting>
         <Setting
           title="What Alloy keeps"
-          detail="Only the settings on this page, on this computer. No history, no recordings, no tracking. The list of open media is cleared when Chrome closes."
+          detail="Your settings, on this computer. The list of saved files too, if you turned that on in Downloads. No playback history, no recordings, no tracking. The list of open media is cleared when Chrome closes."
         />
       </Group>
       <Shortcuts />
@@ -86,7 +86,7 @@ export function Settings() {
         <Setting title={`Alloy ${chrome.runtime.getManifest().version}`} detail="Early development build" />
         <Setting
           title="Reset settings"
-          detail="Returns everything on this page to its default, except site access."
+          detail="Returns every setting to its default, including those in Downloads, and deletes a kept download list. Site and download access stay."
         >
           <Button
             onClick={() => {
@@ -149,6 +149,21 @@ function SiteAccess() {
             <Button onClick={() => void chrome.permissions.remove({ origins: [s] })}>Remove</Button>
           </Setting>
         ))}
+    </Group>
+  );
+}
+
+/** Shown once there is something to take back. The request itself is made where it is needed, in Downloads. */
+function DownloadAccess() {
+  const { state } = useAlloy();
+  if (!state?.canDownload) return null;
+  return (
+    <Group title="Download access">
+      <Setting title="Allowed" detail="Lets Alloy hand files to Chrome’s download manager.">
+        <Button onClick={() => void chrome.permissions.remove({ permissions: ['downloads'] })}>
+          Remove access
+        </Button>
+      </Setting>
     </Group>
   );
 }

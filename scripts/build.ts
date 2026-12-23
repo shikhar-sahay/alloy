@@ -1,5 +1,5 @@
-// Two passes: extension pages and the worker share ES module chunks, while the page agent has to be
-// one classic script because chrome.scripting cannot inject modules.
+// Two passes: extension pages and the worker share ES module chunks, while the page scripts have to be
+// classic scripts because chrome.scripting cannot inject modules.
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
@@ -35,21 +35,24 @@ await build({
   },
 });
 
-await build({
-  ...shared,
-  build: {
-    outDir,
-    target,
-    watch,
-    emptyOutDir: false,
-    lib: {
-      entry: resolve(root, 'content/agent.ts'),
-      formats: ['iife'],
-      name: 'alloyAgent',
-      fileName: () => 'agent.js',
+for (const name of ['agent', 'tracks']) {
+  await build({
+    ...shared,
+    build: {
+      outDir,
+      target,
+      watch,
+      emptyOutDir: false,
+      lib: {
+        entry: resolve(root, `content/${name}.ts`),
+        formats: ['iife'],
+        // An exported name would become a page global. Neither script exports anything.
+        name: `alloy_${name}`,
+        fileName: () => `${name}.js`,
+      },
     },
-  },
-});
+  });
+}
 
 writeFileSync(resolve(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 const bundled = ['react', 'react-dom', 'scheduler', 'lucide-react'].map((name) => {

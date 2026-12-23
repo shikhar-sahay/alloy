@@ -7,6 +7,8 @@ const ROOT = import.meta.dirname;
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.webm': 'video/webm',
+  '.mp4': 'video/mp4',
+  '.m3u8': 'application/vnd.apple.mpegurl',
   '.vtt': 'text/vtt',
 };
 export const SITE = 'http://localhost:8981';
@@ -46,7 +48,55 @@ async function find(path: string): Promise<{ type: string; data: Buffer } | null
   );
 }
 
+/** Addresses that misbehave in one way each. A player can load every one; saving is what goes wrong. */
+async function misbehave(path: string, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const match = /^\/(moved|moved-here|liar|gone|refused|slow|endless|cut)\/([\w-]+\.(mp4|webm))$/.exec(path);
+  if (!match) return false;
+  const [, how, name] = match;
+  // Chrome's player asks for ranges and its download manager does not, which is how these tell them apart.
+  const saving = req.headers.range === undefined;
+  if (!saving) {
+    req.url = `/media/${name}`;
+    return false;
+  }
+  const data = await readFile(join(ROOT, 'media', name ?? ''));
+  const head = { 'Content-Type': TYPES[extname(name ?? '')], 'Cache-Control': 'no-store' };
+  switch (how) {
+    case 'moved':
+      res.writeHead(302, { Location: `${OTHER_SITE}/media/${name}` }).end();
+      break;
+    case 'moved-here':
+      res.writeHead(302, { Location: `/media/${name}` }).end();
+      break;
+    case 'liar':
+      res.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>Please sign in');
+      break;
+    case 'gone':
+      res.writeHead(404).end();
+      break;
+    case 'refused':
+      res.writeHead(403).end();
+      break;
+    case 'cut':
+      res.writeHead(200, { ...head, 'Content-Length': data.length });
+      res.write(data.subarray(0, 2000), () => setTimeout(() => res.destroy(), 200));
+      break;
+    default: {
+      // Ten steps of 300 ms, with or without saying how much is coming.
+      res.writeHead(200, { ...head, ...(how === 'slow' && { 'Content-Length': data.length }) });
+      const step = Math.ceil(data.length / 10);
+      for (let at = 0; at < data.length && !res.destroyed; at += step) {
+        res.write(data.subarray(at, at + step));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+      res.end();
+    }
+  }
+  return true;
+}
+
 async function respond(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (await misbehave(new URL(req.url ?? '/', SITE).pathname, req, res)) return;
   const found = await find(new URL(req.url ?? '/', SITE).pathname);
   if (!found) {
     res.writeHead(404).end();

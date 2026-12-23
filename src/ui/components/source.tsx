@@ -1,6 +1,7 @@
 import {
   AudioLines,
   Clapperboard,
+  Download,
   ExternalLink,
   Music,
   Pause,
@@ -10,12 +11,21 @@ import {
   Power,
   RotateCcw,
   RotateCw,
+  SkipBack,
+  SkipForward,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PLAYBACK_RATE, type MediaAction } from '../../core/model.ts';
-import { isPlaying, positionAt, type Player, type Source } from '../../core/sources.ts';
+import {
+  activity,
+  isPlaying,
+  positionAt,
+  type Activity,
+  type Player,
+  type Source,
+} from '../../core/sources.ts';
 import { ERROR_COPY, formatTime } from '../copy.ts';
 import { useAlloy, useNow } from '../store.ts';
 import { Button, Fader, IconButton, levelStyle } from './controls.tsx';
@@ -60,6 +70,28 @@ function Artwork({ source, big = false }: { source: Source; big?: boolean }) {
       )}
     </div>
   );
+}
+
+const ACTIVITY: Record<Activity, { label: string; tone: string }> = {
+  playing: { label: 'Playing', tone: 'on' },
+  loading: { label: 'Loading', tone: 'busy' },
+  paused: { label: 'Paused', tone: 'quiet' },
+  ended: { label: 'Ended', tone: 'quiet' },
+  error: { label: 'Cannot play', tone: 'bad' },
+  audible: { label: 'Tab audio', tone: 'on' },
+  hidden: { label: 'Needs site access', tone: 'busy' },
+};
+
+/** What a source is doing, and what Alloy is doing to it. Every word comes from reported state. */
+function ActivityState({ source, short = false }: { source: Source; short?: boolean }) {
+  const { label, tone } = ACTIVITY[activity(source)];
+  const extra = [
+    source.muted && 'muted',
+    !short &&
+      source.session &&
+      (source.session.status === 'active' ? 'volume control on' : 'starting volume control'),
+  ].filter(Boolean);
+  return <span className={`state ${tone}`}>{[label, ...extra].join(', ')}</span>;
 }
 
 const subtitle = (s: Source) =>
@@ -266,20 +298,29 @@ function SpeedControl({ player }: { player: Player }) {
 }
 
 /** Everyday playback for one source: what it is, where it is, and the controls it supports. */
-export function PlayerCard({ source }: { source: Source }) {
+export function PlayerCard({ source, onSave }: { source: Source; onSave: () => void }) {
   const { settings, send } = useAlloy();
   const player = source.players[0];
   const command = useCommand(player);
+  const [changing, setChanging] = useState(false);
   if (!player) return null;
-  const { element, can } = player;
+  const { element, can, tracks } = player;
+  // Shown only while the site itself offers a track command, so a missing button is the honest answer.
+  const hasTracks = settings.trackButtons && (tracks.previous || tracks.next);
+  const trackReason = (offered: boolean) =>
+    changing ? 'Waiting for the site' : offered ? null : 'The site does not offer this right now';
+  const changeTrack = (action: 'previous' | 'next') => {
+    setChanging(true);
+    void command(action).finally(() => setChanging(false));
+  };
   const pipActive = element.pip === 'active';
   return (
     <section className="player" aria-label="Now playing">
       <div className="identity">
         <Artwork source={source} big />
         <div className="identity-text">
-          <span className={isPlaying(element) ? 'state on small' : 'state quiet small'}>
-            {isPlaying(element) ? 'Playing' : element.ended ? 'Ended' : 'Paused'}
+          <span className="small">
+            <ActivityState source={source} />
           </span>
           <h2 title={source.title}>{source.title}</h2>
           <p className="quiet clip">{subtitle(source)}</p>
@@ -293,8 +334,20 @@ export function PlayerCard({ source }: { source: Source }) {
       </div>
       <Progress key={`progress:${playerKey(player)}`} player={player} title={source.title} />
       <div className="transport">
-        <div />
         <div>
+          {can.save.status === 'supported' && (
+            <IconButton icon={Download} label="Save this video" tip="start up" onClick={onSave} />
+          )}
+        </div>
+        <div>
+          {hasTracks && (
+            <IconButton
+              icon={SkipBack}
+              label="Previous track"
+              disabledReason={trackReason(tracks.previous)}
+              onClick={() => changeTrack('previous')}
+            />
+          )}
           <IconButton
             icon={RotateCcw}
             label={`Back ${settings.skipSeconds} seconds`}
@@ -308,6 +361,14 @@ export function PlayerCard({ source }: { source: Source }) {
             disabledReason={can.seek.reason}
             onClick={() => void command('skip', settings.skipSeconds)}
           />
+          {hasTracks && (
+            <IconButton
+              icon={SkipForward}
+              label="Next track"
+              disabledReason={trackReason(tracks.next)}
+              onClick={() => changeTrack('next')}
+            />
+          )}
         </div>
         <div>
           <IconButton
@@ -426,11 +487,12 @@ export function SourceRow({ source, onSelect }: SourceRowProps) {
           <h3 className="clip" title={title}>
             {title}
           </h3>
-          <p className="small quiet clip">
+          <p className="small quiet meta">
+            <ActivityState source={source} short />
             {source.session ? (
-              <CaptureState source={source} />
+              <span className="row-site">Volume control on</span>
             ) : (
-              `${source.players.some((p) => isPlaying(p.element)) ? 'Playing' : source.players.length ? 'Paused' : 'Tab audio'} · ${subtitle(source)}`
+              source.site && <span className="row-site">{source.site}</span>
             )}
           </p>
         </div>

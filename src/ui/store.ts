@@ -53,6 +53,10 @@ export function useSnapshot(): Snapshot {
   );
 }
 
+type Ask = <K extends RequestType<'worker'>>(
+  type: K,
+  params: Params<'worker', K>,
+) => Promise<{ value: unknown } | null>;
 type Send = <K extends RequestType<'worker'>>(type: K, params: Params<'worker', K>) => Promise<boolean>;
 
 export interface Alloy extends Snapshot {
@@ -63,6 +67,8 @@ export interface Alloy extends Snapshot {
   error: ErrorCode | null;
   /** Resolves to whether it worked. Failures are shown to the user, so callers need no error handling. */
   send: Send;
+  /** Like send, for requests with an answer. Null if it failed, which is then already shown. */
+  ask: Ask;
   refresh: () => void;
 }
 
@@ -80,18 +86,20 @@ export function useAlloyValue(): Alloy {
   const [broken, setBroken] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
 
-  const send: Send = useCallback(async (type, params) => {
+  const ask: Ask = useCallback(async (type, params) => {
     try {
-      await call('worker', type, params);
+      // A group or a file can take longer than a single command.
+      const value = await call('worker', type, params, /^(group|download)\./.test(type) ? 20_000 : undefined);
       setError(null);
-      return true;
+      return { value };
     } catch (e) {
       const { code } = toAlloyError(e);
       // A refused start is explained next to the tab it belongs to.
       if (type !== 'capture.start') setError(code);
-      return false;
+      return null;
     }
   }, []);
+  const send: Send = useCallback(async (type, params) => (await ask(type, params)) !== null, [ask]);
 
   const refresh = useCallback(() => {
     void call('worker', 'state.refresh', {})
@@ -124,8 +132,8 @@ export function useAlloyValue(): Alloy {
   }, [settings.theme]);
 
   return useMemo(
-    () => ({ state, settings, ready, broken, error, send, refresh }),
-    [state, settings, ready, broken, error, send, refresh],
+    () => ({ state, settings, ready, broken, error, send, ask, refresh }),
+    [state, settings, ready, broken, error, send, ask, refresh],
   );
 }
 

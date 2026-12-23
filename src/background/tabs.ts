@@ -1,6 +1,7 @@
 import { AlloyError, ERROR_CODES } from '../core/errors.ts';
 import {
   isFrameReport,
+  sameTarget,
   webOrigin,
   type AlloyState,
   type FrameReport,
@@ -9,13 +10,16 @@ import {
   type MediaTarget,
   type TabState,
 } from '../core/model.ts';
+import { isFileAddress } from '../core/downloads.ts';
 import { isPlaying } from '../core/sources.ts';
-import { isRecord, oneOf } from '../core/validate.ts';
+import { isRecord, oneOf, type Checked } from '../core/validate.ts';
 import type { AgentApi } from '../content/agent.ts';
 import type { StateStore } from './store.ts';
 
 export const AGENT_FILE = 'agent.js';
 const AGENT_SCRIPT_ID = 'alloy-agent';
+const TRACKS_FILE = 'tracks.js';
+const TRACKS_SCRIPT_ID = 'alloy-tracks';
 
 /** The page agent, as seen by functions Chrome runs inside the page's isolated world. */
 type PageGlobal = typeof globalThis & { alloyAgentApi?: AgentApi };
@@ -25,6 +29,7 @@ const hasPlaying = (frames: readonly FrameState[]) => frames.some((f) => f.eleme
 /** Knows which tabs hold media. Chrome says which tabs are audible; page agents say what is inside. */
 export class TabRegistry {
   private readonly store: StateStore;
+  private syncing: Promise<unknown> = Promise.resolve();
   constructor(store: StateStore) {
     this.store = store;
   }
@@ -39,6 +44,8 @@ export class TabRegistry {
         ...s,
         siteAccess: granted.origins ?? [],
         tabs: open.map((t) => merge(known.get(t.id), t, t.id)),
+        // Chrome is the authority on mute, so a tab someone unmuted has left the group.
+        mutedTogether: s.mutedTogether.filter((id) => open.some((t) => t.id === id && t.mutedInfo?.muted)),
       };
     });
     await Promise.allSettled(
@@ -113,7 +120,12 @@ export class TabRegistry {
   }
 
   removed(tabId: number): Promise<void> {
-    return this.store.update((s) => ({ ...s, tabs: s.tabs.filter((t) => t.tabId !== tabId) }));
+    return this.store.update((s) => ({
+      ...s,
+      tabs: s.tabs.filter((t) => t.tabId !== tabId),
+      pausedTogether: s.pausedTogether.filter((t) => t.tabId !== tabId),
+      mutedTogether: s.mutedTogether.filter((id) => id !== tabId),
+    }));
   }
 
   /**
@@ -143,8 +155,40 @@ export class TabRegistry {
     }
     if (isRecord(result) && result.ok === true) return;
     if (isRecord(result) && oneOf(ERROR_CODES)(result.code)) throw new AlloyError(result.code);
+    // A site may answer a track command by opening another page, which takes the agent's reply with it.
+    if ((action === 'next' || action === 'previous') && (await this.pageChanged(target))) return;
     void this.scan(target.tabId);
     throw new AlloyError('stale-target');
+  }
+
+  /** Asks the page for the address of a file, by document, so another page can never answer. */
+  async file(target: MediaTarget, fileId: string): Promise<Checked<typeof isFileAddress>> {
+    const results = await chrome.scripting
+      .executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: (mediaId: string, id: string) =>
+          (globalThis as PageGlobal).alloyAgentApi?.file(mediaId, id) ?? null,
+        args: [target.mediaId, fileId],
+      })
+      .catch(() => []);
+    const file: unknown = results[0]?.result;
+    if (!isFileAddress(file)) throw new AlloyError('stale-target');
+    return file;
+  }
+
+  /** True once the tab shows another page. False if it closed, or still shows the same one. */
+  private async pageChanged({ tabId, documentId }: MediaTarget): Promise<boolean> {
+    // The old page is gone before the new one can be asked, so give it a moment to arrive.
+    for (let i = 0; i < 20; i++) {
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (!tab) return false;
+      const [page] = await chrome.scripting
+        .executeScript({ target: { tabId }, func: () => null })
+        .catch(() => []);
+      if (page) return page.documentId !== documentId;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    return false;
   }
 
   async focus(tabId: number): Promise<void> {
@@ -157,15 +201,33 @@ export class TabRegistry {
     }
   }
 
-  /** Keeps the agent running on granted sites, and only there. */
-  async syncAgentScript(): Promise<void> {
-    const origins = (await chrome.permissions.getAll()).origins ?? [];
-    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [AGENT_SCRIPT_ID] });
-    if (existing.length > 0) await chrome.scripting.unregisterContentScripts({ ids: [AGENT_SCRIPT_ID] });
-    if (origins.length === 0) return;
-    await chrome.scripting.registerContentScripts([
-      { id: AGENT_SCRIPT_ID, js: [AGENT_FILE], matches: origins, allFrames: true, runAt: 'document_idle' },
-    ]);
+  /** Keeps the agent running on granted sites, and only there. The track script follows, if it is wanted. */
+  syncScripts(trackButtons: () => Promise<boolean>): Promise<void> {
+    const run = this.syncing.then(async () => {
+      const matches = (await chrome.permissions.getAll()).origins ?? [];
+      const ids = [AGENT_SCRIPT_ID, TRACKS_SCRIPT_ID];
+      const existing = await chrome.scripting.getRegisteredContentScripts({ ids });
+      if (existing.length > 0) {
+        await chrome.scripting.unregisterContentScripts({ ids: existing.map((s) => s.id) });
+      }
+      if (matches.length === 0) return;
+      await chrome.scripting.registerContentScripts([
+        { id: AGENT_SCRIPT_ID, js: [AGENT_FILE], matches, allFrames: true, runAt: 'document_idle' },
+      ]);
+      if (!(await trackButtons())) return;
+      await chrome.scripting.registerContentScripts([
+        {
+          id: TRACKS_SCRIPT_ID,
+          js: [TRACKS_FILE],
+          matches,
+          allFrames: true,
+          runAt: 'document_start',
+          world: 'MAIN',
+        },
+      ]);
+    });
+    this.syncing = run.catch(() => undefined);
+    return run;
   }
 
   private add(tab: chrome.tabs.Tab, tabId: number): Promise<void> {
@@ -189,15 +251,24 @@ export class TabRegistry {
   }
 
   private setFrames(tabId: number, change: (frames: FrameState[]) => FrameState[]): Promise<void> {
-    return this.store.update((s) => ({
-      ...s,
-      tabs: s.tabs.map((t) => {
+    return this.store.update((s) => {
+      const tabs = s.tabs.map((t) => {
         if (t.tabId !== tabId) return t;
         const frames = change(t.frames);
         const started = hasPlaying(frames) && !hasPlaying(t.frames);
         return { ...t, frames, activeAt: started ? Date.now() : t.activeAt };
-      }),
-    }));
+      });
+      // A player that is gone, or that someone started again, is no longer one that the group paused.
+      const waiting = (tabs.find((t) => t.tabId === tabId)?.frames ?? []).flatMap((f) =>
+        f.elements
+          .filter((e) => !isPlaying(e))
+          .map((e) => ({ tabId, documentId: f.documentId, mediaId: e.mediaId })),
+      );
+      const pausedTogether = s.pausedTogether.filter(
+        (t) => t.tabId !== tabId || waiting.some((w) => sameTarget(w, t)),
+      );
+      return { ...s, tabs, pausedTogether };
+    });
   }
 
   /** Drops tabs with nothing to show, so the state never becomes a record of what the user has open. */
@@ -222,6 +293,7 @@ function merge(known: TabState | undefined, tab: chrome.tabs.Tab, tabId: number)
     windowId: tab.windowId,
     origin,
     title: origin === null ? null : (tab.title ?? '').slice(0, 300) || null,
+    incognito: tab.incognito,
     audible: tab.audible ?? false,
     muted: tab.mutedInfo?.muted ?? false,
     activeAt: known?.activeAt ?? 0,

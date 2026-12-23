@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Harbour film</title>
+  <h1>Files</h1>
+  <!-- ?src=address picks another file, and ?type= declares one. -->
+  <video id="clip" width="240" muted loop controls></video>
+  <script type="module">
+    const wanted = new URLSearchParams(location.search);
+    const video = document.querySelector('#clip');
+    const add = (src, type) => {
+      const source = document.createElement('source');
+      source.src = src;
+      if (type) source.type = type;
+      video.append(source);
+    };
+    if (wanted.has('both')) {
+      add('media/clip.mp4', 'video/mp4');
+      add('media/clip.webm', 'video/webm');
+    } else if (wanted.has('type')) {
+      add(wanted.get('src'), wanted.get('type'));
+    } else {
+      video.src = wanted.get('src') ?? 'media/clip.mp4';
+    }
+    if (wanted.has('title')) document.title = wanted.get('title');
+    if (wanted.has('nodownload')) video.setAttribute('controlslist', 'nodownload');
+  </script>
+</html>

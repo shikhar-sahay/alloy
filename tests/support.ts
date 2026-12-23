@@ -25,6 +25,7 @@ export const element = (change: Partial<ElementState> = {}): ElementState => ({
   seekable: [{ start: 0, end: 100 }],
   pip: 'none',
   textTracks: 0,
+  saving: { block: 'stream', files: [] },
   ...change,
 });
 
@@ -36,6 +37,7 @@ export const frame = (elements: ElementState[], change: Partial<FrameState> = {}
   artist: null,
   artwork: null,
   elements,
+  tracks: { previous: false, next: false },
   ...change,
 });
 
@@ -44,6 +46,7 @@ export const tab = (tabId: number, change: Partial<TabState> = {}): TabState => 
   windowId: 1,
   origin: 'https://a.test',
   title: `Tab ${tabId}`,
+  incognito: false,
   audible: false,
   muted: false,
   activeAt: 0,

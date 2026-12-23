@@ -446,6 +446,18 @@
   cursor: pointer;
 }
 
+/* Four views still fit beside each other at 200% zoom. */
+@media (max-width: 335px) {
+  .tabs {
+    gap: 2px;
+    padding-inline: 10px;
+  }
+
+  .tabs button {
+    padding-inline: 6px;
+  }
+}
+
 .tabs button:hover {
   background: var(--surface);
   color: var(--text);
@@ -709,4 +721,162 @@ kbd {
   border-radius: 4px;
   font: inherit;
   font-size: var(--size-1);
+}
+
+/* Group actions */
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.group-scope summary,
+.blocked summary,
+.file-options summary {
+  width: fit-content;
+  color: var(--text-2);
+  font-size: var(--size-1);
+  cursor: pointer;
+}
+
+.group-scope label,
+.file-options fieldset label {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  min-height: var(--control);
+  min-width: 0;
+}
+
+:is(.group-scope, .file-options) :is([type='checkbox'], [type='radio']) {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.group-report {
+  display: grid;
+  gap: 2px;
+  padding: 0 var(--s1);
+}
+
+.group-report li {
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+
+/* Downloads */
+.state.bad {
+  color: var(--error);
+}
+
+/* What it is doing, then where. */
+.meta {
+  display: flex;
+  column-gap: 7px;
+  min-width: 0;
+}
+
+.meta .state {
+  flex: none;
+}
+
+/* Both parts matter here, so a narrow panel puts them on two lines. */
+.meta.wrap {
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+
+.meta.wrap .state {
+  flex: 0 1 auto;
+}
+
+.meta.wrap .row-site {
+  padding: 0;
+  border: 0;
+}
+
+.row-site {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--border-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blocked[open] summary {
+  margin-bottom: var(--s2);
+}
+
+.blocked .row {
+  gap: 2px;
+}
+
+.file-options[open] {
+  display: grid;
+  gap: var(--s1);
+}
+
+.file-options fieldset {
+  margin: var(--s1) 0;
+  padding: 0;
+  border: 0;
+}
+
+.file-options input[type='text'] {
+  width: 100%;
+  margin-block: 2px;
+  min-height: var(--control);
+  padding-inline: var(--s2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r1);
+  background: var(--raised);
+}
+
+.file-name {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.file-problem {
+  color: var(--error);
+}
+
+.bar {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: var(--border-strong);
+  appearance: none;
+}
+
+.bar::-webkit-progress-bar {
+  background: var(--border-strong);
+}
+
+.bar::-webkit-progress-value {
+  background: var(--accent);
+}
+
+/* Size not known: movement, and no amount. */
+.bar:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 40% 100% no-repeat;
+  animation: seek 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes seek {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar:indeterminate::-webkit-progress-bar {
+    background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 12px);
+    animation: none;
+  }
 }

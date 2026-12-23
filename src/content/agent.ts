@@ -11,7 +11,10 @@ import {
   type FrameReport,
   type MediaAction,
 } from '../core/model.ts';
+import type { Format } from '../core/downloads.ts';
 import { seekPosition } from '../core/sources.ts';
+import { TRACK_EVENTS } from '../core/tracks.ts';
+import { FileFinder } from './files.ts';
 
 type ActionResult = { ok: true } | { ok: false; code: ErrorCode };
 export type CommandResult = ActionResult & { report: FrameReport };
@@ -20,6 +23,8 @@ export interface AgentApi {
   isAlive(): boolean;
   report(): FrameReport;
   command(mediaId: string, action: MediaAction, value: number | null): Promise<CommandResult>;
+  /** The address of a file the user asked to save, looked up again at that moment. */
+  file(mediaId: string, fileId: string): { url: string; type: string | null; format: Format } | null;
 }
 
 const EVENTS = [
@@ -39,6 +44,7 @@ const EVENTS = [
   'error',
   'enterpictureinpicture',
   'leavepictureinpicture',
+  'encrypted',
 ];
 const REPORT_DELAY = 100;
 const OBSERVE = {
@@ -48,6 +54,9 @@ const OBSERVE = {
 };
 /** Players often set their title just after playback starts, and nothing announces it. */
 const METADATA_DELAY = 1500;
+/** How long a site gets to change track, and a player to start, before Alloy reports what it sees. */
+const TRACK_WAIT = 3000;
+const PLAY_WAIT = 4000;
 
 const clean = (value: string | null | undefined, max: number = LIMITS.text): string | null =>
   // Control and direction-changing characters could disguise a title.
@@ -66,6 +75,9 @@ class Agent implements AgentApi {
   private readonly elements = new Map<string, WeakRef<HTMLMediaElement>>();
   private readonly roots = new Set<Document | ShadowRoot>();
   private readonly observer = new MutationObserver((records) => this.onMutation(records));
+  private readonly files = new FileFinder();
+  private tracks = '';
+  private asking = false;
   private nextId = 1;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private lastSent = '';
@@ -77,9 +89,17 @@ class Agent implements AgentApi {
     // The page may come back from the back-forward cache with its players intact.
     addEventListener('pageshow', this.onEvent);
     addEventListener('pagehide', () =>
-      this.send({ observedAt: sampleTime(), title: null, artist: null, artwork: null, elements: [] }),
+      this.send({
+        observedAt: sampleTime(),
+        title: null,
+        artist: null,
+        artwork: null,
+        elements: [],
+        tracks: { previous: false, next: false },
+      }),
     );
     addEventListener('scroll', this.onScroll, { capture: true, passive: true });
+    document.addEventListener(TRACK_EVENTS.tell, this.onTracks);
   }
 
   /** False once the extension that injected this agent has been reloaded or removed. */
@@ -89,9 +109,7 @@ class Agent implements AgentApi {
 
   report(): FrameReport {
     const observedAt = sampleTime();
-    const found = [...this.roots]
-      .flatMap((root) => [...root.querySelectorAll<HTMLMediaElement>('audio, video')])
-      .filter((el) => el.isConnected);
+    const found = this.players();
     for (const [id, ref] of this.elements) {
       if (!ref.deref()?.isConnected) this.elements.delete(id);
     }
@@ -113,12 +131,21 @@ class Agent implements AgentApi {
       artist: clean(media?.artist),
       artwork,
       elements: found.slice(0, LIMITS.elements).map((el) => this.describe(el, observedAt)),
+      tracks: this.readTracks(),
     };
+  }
+
+  file(mediaId: string, fileId: string) {
+    const el = this.elements.get(mediaId)?.deref();
+    return el && this.matches(el, mediaId) ? this.files.resolve(el, fileId) : null;
   }
 
   async command(mediaId: string, action: MediaAction, value: number | null): Promise<CommandResult> {
     const el = this.elements.get(mediaId)?.deref();
     const finish = (result: ActionResult): CommandResult => ({ ...result, report: this.report() });
+    // A track command is about this page's queue. The player it names may be swapped at any moment by the
+    // command before it, so the document, which Chrome has already checked, is what has to match.
+    if (action === 'previous' || action === 'next') return finish(await this.changeTrack(action));
     if (!el || !this.matches(el, mediaId)) return finish({ ok: false, code: 'stale-target' });
     try {
       const done = await act(el, action, value);
@@ -137,6 +164,53 @@ class Agent implements AgentApi {
         code: action === 'rate' ? 'rate-rejected' : blocked ? 'playback-blocked' : 'unsupported',
       });
     }
+  }
+
+  private players(): HTMLMediaElement[] {
+    return [...this.roots]
+      .flatMap((root) => [...root.querySelectorAll<HTMLMediaElement>('audio, video')])
+      .filter((el) => el.isConnected);
+  }
+
+  /** Empty unless the script in the page's own world is there to answer. */
+  private readTracks(): FrameReport['tracks'] {
+    this.asking = true;
+    this.tracks = '';
+    document.dispatchEvent(new CustomEvent(TRACK_EVENTS.ask));
+    this.asking = false;
+    return { previous: this.tracks.includes('p'), next: this.tracks.includes('n') };
+  }
+
+  private readonly onTracks = (event: Event): void => {
+    const detail: unknown = event instanceof CustomEvent ? event.detail : null;
+    this.tracks = typeof detail === 'string' ? detail.slice(0, 2) : '';
+    if (!this.asking) this.schedule();
+  };
+
+  /** Runs the site's own command, then waits until something about what is playing really changes. */
+  private async changeTrack(action: 'previous' | 'next'): Promise<ActionResult> {
+    if (!this.readTracks()[action]) return { ok: false, code: 'unsupported' };
+    const { metadata } = navigator.mediaSession;
+    const players = this.players();
+    const el = players.find((p) => !p.paused) ?? players[0];
+    if (!el) return { ok: false, code: 'stale-target' };
+    const look = () => {
+      const now = navigator.mediaSession.metadata;
+      return [this.identify(el), el.isConnected, now?.title, now?.artist, now?.album, location.href].join(
+        '\n',
+      );
+    };
+    const before = look();
+    const time = el.currentTime;
+    document.dispatchEvent(new CustomEvent(TRACK_EVENTS.run, { detail: `${action}track` }));
+    const deadline = performance.now() + TRACK_WAIT;
+    while (performance.now() < deadline) {
+      // Many players answer "previous" by starting the current item again.
+      const restarted = action === 'previous' && time > 1 && el.currentTime < time - 0.5;
+      if (look() !== before || navigator.mediaSession.metadata !== metadata || restarted) return { ok: true };
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return { ok: false, code: 'track-unchanged' };
   }
 
   private matches(el: HTMLMediaElement, mediaId: string): boolean {
@@ -197,6 +271,7 @@ class Agent implements AgentApi {
               ? 'available'
               : 'none',
       textTracks: el.textTracks.length,
+      saving: this.files.describe(el),
     };
   }
 
@@ -235,6 +310,7 @@ class Agent implements AgentApi {
       if (event.type === 'play') this.starts.set(el, sampleTime());
       if (event.type === 'waiting') this.waiting.add(el);
       if (event.type === 'playing') this.waiting.delete(el);
+      if (event.type === 'encrypted') this.files.sawEncryption(el);
       if (event.type === 'emptied') {
         const old = this.ids.get(el);
         if (old) this.elements.delete(old.id);
@@ -303,6 +379,7 @@ class Agent implements AgentApi {
     this.observer.disconnect();
     removeEventListener('scroll', this.onScroll, true);
     removeEventListener('pageshow', this.onEvent);
+    document.removeEventListener(TRACK_EVENTS.tell, this.onTracks);
     for (const root of this.roots)
       for (const type of EVENTS) root.removeEventListener(type, this.onEvent, true);
     this.roots.clear();
@@ -313,10 +390,15 @@ const isInPip = (video: HTMLVideoElement) =>
   (video.getRootNode() as Document | ShadowRoot).pictureInPictureElement === video;
 
 /** Returns false when the element accepted the request but did not follow it, as live streams do with seeks. */
-async function act(el: HTMLMediaElement, action: MediaAction, value: number | null): Promise<boolean> {
+async function act(
+  el: HTMLMediaElement,
+  action: Exclude<MediaAction, 'previous' | 'next'>,
+  value: number | null,
+): Promise<boolean> {
   switch (action) {
     case 'play':
-      await el.play();
+      // A player with no data yet never answers. It counts as started, and its state says it is loading.
+      await Promise.race([el.play(), new Promise((resolve) => setTimeout(resolve, PLAY_WAIT))]);
       return !el.paused;
     case 'pause':
       el.pause();

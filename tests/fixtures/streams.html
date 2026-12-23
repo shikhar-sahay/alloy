@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Streams</title>
+  <h1>Streams</h1>
+  <video id="pieces" width="160" muted></video>
+  <video id="blob" width="160" muted></video>
+  <video id="live" width="160" muted></video>
+  <video id="locked" src="media/clip.webm" width="160" muted></video>
+  <script type="module">
+    const get = async (path) => (await fetch(path)).arrayBuffer();
+    // Media Source Extensions, as streaming sites use them.
+    const source = new MediaSource();
+    document.querySelector('#pieces').src = URL.createObjectURL(source);
+    source.addEventListener('sourceopen', async () => {
+      const buffer = source.addSourceBuffer('video/webm; codecs="vp8,opus"');
+      // Everything before the first cluster, which is how a segmented site begins.
+      const file = new Uint8Array(await get('media/clip.webm'));
+      const cluster = file.findIndex((b, i) => b === 0x1f && file[i + 1] === 0x43 && file[i + 2] === 0xb6);
+      buffer.appendBuffer(file.slice(0, cluster));
+    });
+    document.querySelector('#blob').src = URL.createObjectURL(
+      new Blob([await get('media/clip.webm')], { type: 'video/webm' }),
+    );
+    const canvas = document.createElement('canvas');
+    canvas.getContext('2d').fillRect(0, 0, 9, 9);
+    document.querySelector('#live').srcObject = canvas.captureStream(5);
+    // Chrome's own test key system. It protects nothing, and marks the player as a protected one.
+    const access = await navigator.requestMediaKeySystemAccess('org.w3.clearkey', [
+      { initDataTypes: ['webm'], videoCapabilities: [{ contentType: 'video/webm; codecs="vp8"' }] },
+    ]);
+    await document.querySelector('#locked').setMediaKeys(await access.createMediaKeys());
+    document.body.dataset.ready = 'true';
+  </script>
+</html>

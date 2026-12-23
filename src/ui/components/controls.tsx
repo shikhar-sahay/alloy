@@ -9,11 +9,27 @@ interface ButtonProps {
   children: ReactNode;
   onClick: () => void;
   primary?: boolean;
+  icon?: LucideIcon;
+  /** A fuller name for assistive technology, starting with the visible word. */
+  label?: string;
+  /** Why the action is unavailable. The button stays focusable so the reason can be read. */
+  disabledReason?: string | null;
 }
 
-export function Button({ children, onClick, primary = false }: ButtonProps) {
+export function Button({ children, onClick, primary, icon: Icon, label, disabledReason }: ButtonProps) {
   return (
-    <button type="button" className={primary ? 'button primary' : 'button'} onClick={onClick}>
+    <button
+      type="button"
+      className={primary ? 'button primary' : 'button'}
+      aria-label={label}
+      aria-disabled={disabledReason ? true : undefined}
+      aria-description={disabledReason ?? undefined}
+      title={disabledReason ?? undefined}
+      onClick={() => {
+        if (!disabledReason) onClick();
+      }}
+    >
+      {Icon && <Icon size={14} strokeWidth={2} aria-hidden />}
       {children}
     </button>
   );

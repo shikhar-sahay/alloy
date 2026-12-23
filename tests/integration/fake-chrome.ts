@@ -11,6 +11,7 @@ interface FakeTab {
   mutedInfo: { muted: boolean };
   /** The user invoked Alloy here, which reveals the address and allows capture until the tab leaves the site. */
   invoked: boolean;
+  incognito: boolean;
 }
 
 class Event<A extends unknown[]> {
@@ -28,6 +29,10 @@ function area(initial: Record<string, unknown> = {}) {
       Object.assign(data, structuredClone(values));
       return Promise.resolve();
     },
+    remove: (key: string) => {
+      Reflect.deleteProperty(data, key);
+      return Promise.resolve();
+    },
   };
 }
 
@@ -40,6 +45,26 @@ interface OffscreenParams {
 
 export const ID = 'alloytest';
 
+/** Chrome's own record of a download, with the fields the worker reads. */
+export interface FakeItem {
+  id: number;
+  url: string;
+  finalUrl: string;
+  filename: string;
+  mime: string;
+  state: 'in_progress' | 'interrupted' | 'complete';
+  error?: string;
+  paused: boolean;
+  danger: string;
+  canResume: boolean;
+  bytesReceived: number;
+  totalBytes: number;
+  startTime: string;
+  endTime?: string;
+  byExtensionId?: string;
+  exists: boolean;
+}
+
 export function createChrome() {
   const tabs = new Map<number, FakeTab>();
   const session = area();
@@ -50,6 +75,15 @@ export function createChrome() {
   const log: string[] = [];
   let origins: string[] = [];
   let reports = new Map<number, unknown[]>();
+  /** Lets a test answer the commands a page agent would. */
+  let agent: (tabId: number, args: unknown[]) => unknown = () => null;
+  let mayDownload = false;
+  const items: FakeItem[] = [];
+  const downloadFaults = {
+    refuseNames: /[^ -~]/,
+    hold: null as Promise<void> | null,
+    next: {} as Partial<FakeItem>,
+  };
 
   const events = {
     onMessage: new Event<[unknown, unknown, (r: unknown) => void]>(),
@@ -59,6 +93,7 @@ export function createChrome() {
     onCommand: new Event<[string, unknown]>(),
     onAdded: new Event<[]>(),
     onPermissionRemoved: new Event<[]>(),
+    onDownloadChanged: new Event<[{ id: number }]>(),
   };
 
   const covered = (t: FakeTab) =>
@@ -70,6 +105,7 @@ export function createChrome() {
     id: t.id,
     windowId: t.windowId,
     audible: t.audible,
+    incognito: t.incognito,
     mutedInfo: t.mutedInfo,
     url: visible(t) ? t.url : undefined,
     title: visible(t) ? t.title : undefined,
@@ -105,7 +141,58 @@ export function createChrome() {
     return { ok: true, value: null };
   }
 
+  const item = (id: number) => {
+    const found = items.find((i) => i.id === id);
+    if (!found) throw new Error('Invalid download id');
+    return found;
+  };
+  const downloads = {
+    onChanged: events.onDownloadChanged,
+    download: vi.fn(async ({ url, filename }: { url: string; filename: string }) => {
+      if (downloadFaults.hold) await downloadFaults.hold;
+      if (downloadFaults.refuseNames.test(filename)) throw new Error('Invalid filename');
+      const made: FakeItem = {
+        id: items.length + 1,
+        url,
+        finalUrl: url,
+        filename: `/home/user/Downloads/${filename}`,
+        mime: url.includes('.webm') ? 'video/webm' : 'video/mp4',
+        state: 'in_progress',
+        paused: false,
+        danger: 'safe',
+        canResume: false,
+        bytesReceived: 0,
+        totalBytes: 1000,
+        startTime: `2026-01-01T00:00:0${items.length}.000Z`,
+        byExtensionId: ID,
+        exists: true,
+        ...downloadFaults.next,
+      };
+      items.push(made);
+      return made.id;
+    }),
+    search: (q: { id?: number; state?: string }) =>
+      Promise.resolve(
+        items
+          .filter((i) => (q.id === undefined || i.id === q.id) && (!q.state || i.state === q.state))
+          .map((i) => structuredClone(i)),
+      ),
+    cancel: vi.fn((id: number) =>
+      Promise.resolve().then(() => {
+        const i = item(id);
+        if (i.state === 'in_progress') Object.assign(i, { state: 'interrupted', error: 'USER_CANCELED' });
+      }),
+    ),
+    removeFile: vi.fn((id: number) => Promise.resolve(void (item(id).exists = false))),
+    erase: vi.fn(() => Promise.resolve([])),
+    show: vi.fn(),
+  };
+
   const chrome = {
+    // Like Chrome, the namespace exists only while the permission does.
+    get downloads() {
+      return mayDownload ? downloads : undefined;
+    },
     runtime: {
       id: ID,
       ContextType: { OFFSCREEN_DOCUMENT: 'OFFSCREEN_DOCUMENT' },
@@ -158,10 +245,20 @@ export function createChrome() {
     },
     windows: { update: vi.fn(() => Promise.resolve()) },
     scripting: {
-      executeScript: ({ target, files }: { target: { tabId: number }; files?: string[] }) =>
+      executeScript: ({
+        target,
+        files,
+        args,
+      }: {
+        target: { tabId: number; documentIds?: string[] };
+        files?: string[];
+        args?: unknown[];
+      }) =>
         Promise.resolve().then(() => {
           if (!visible(need(target.tabId))) throw new Error('Cannot access contents of the page.');
           if (files) return [];
+          const documentId = target.documentIds?.[0];
+          if (documentId) return [{ frameId: 0, documentId, result: agent(target.tabId, args ?? []) }];
           return (reports.get(target.tabId) ?? []).map((result, i) => ({
             frameId: i,
             documentId: `D${target.tabId}-${i}`,
@@ -176,6 +273,7 @@ export function createChrome() {
       onAdded: events.onAdded,
       onRemoved: events.onPermissionRemoved,
       getAll: () => Promise.resolve({ origins }),
+      contains: () => Promise.resolve(mayDownload),
     },
     commands: { onCommand: events.onCommand },
     action: {
@@ -198,6 +296,19 @@ export function createChrome() {
     loseAudioPage: () => (audio = null),
     setReport: (tabId: number, frames: unknown[]) => (reports = new Map(reports).set(tabId, frames)),
     grant: (next: string[]) => (origins = next),
+    answer: (next: typeof agent) => (agent = next),
+    downloads,
+    downloadFaults,
+    items,
+    allowDownloads(allowed: boolean) {
+      mayDownload = allowed;
+      (allowed ? events.onAdded : events.onPermissionRemoved).emit();
+    },
+    /** Something happened to a download in Chrome. */
+    progress(id: number, change: Partial<FakeItem>) {
+      Object.assign(item(id), change);
+      events.onDownloadChanged.emit({ id });
+    },
     addTab(id: number, change: Partial<FakeTab> = {}) {
       tabs.set(id, {
         id,
@@ -207,6 +318,7 @@ export function createChrome() {
         audible: true,
         mutedInfo: { muted: false },
         invoked: false,
+        incognito: false,
         ...change,
       });
     },
@@ -224,7 +336,7 @@ export function createChrome() {
     tab: need,
     /** Sends a request the way a page would, and waits for the reply. */
     send: (type: string, params: unknown = {}, from = 'popup.html') =>
-      new Promise<{ ok: boolean; code?: string }>((resolve) => {
+      new Promise<{ ok: boolean; code?: string; value?: unknown }>((resolve) => {
         events.onMessage.emit(
           { to: 'worker', type, params },
           { id: ID, url: `chrome-extension://${ID}/${from}` },

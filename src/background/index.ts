@@ -4,6 +4,8 @@ import { serve } from '../core/messaging.ts';
 import { nowPlaying, listSources } from '../core/sources.ts';
 import { showCaptureBadge } from './badge.ts';
 import { CaptureCoordinator } from './capture.ts';
+import { DownloadCoordinator } from './downloads.ts';
+import { GroupCoordinator } from './groups.ts';
 import { Preferences } from './preferences.ts';
 import { StateStore } from './store.ts';
 import { TabRegistry } from './tabs.ts';
@@ -12,6 +14,9 @@ const store = new StateStore();
 const preferences = new Preferences();
 const tabs = new TabRegistry(store);
 const capture = new CaptureCoordinator(store, preferences);
+const groups = new GroupCoordinator(store, tabs, capture);
+const downloads = new DownloadCoordinator(store, tabs, preferences);
+downloads.listen();
 
 /** For work nobody is waiting on. The outcome is already visible in the shared state. */
 const inBackground = (work: Promise<unknown>) => void work.catch(() => undefined);
@@ -19,7 +24,10 @@ const inBackground = (work: Promise<unknown>) => void work.catch(() => undefined
 async function refresh(): Promise<void> {
   await capture.reconcile();
   await tabs.refresh();
+  await downloads.refresh();
 }
+
+const syncScripts = () => tabs.syncScripts(async () => (await preferences.read()).trackButtons);
 
 serve('worker', {
   'state.refresh': refresh,
@@ -32,16 +40,30 @@ serve('worker', {
     await showCaptureBadge(tabId, false);
   },
   'tab.volume': ({ tabId, volume }) => capture.setVolume(tabId, volume),
-  'tab.mute': ({ tabId, muted }) => capture.setMuted(tabId, muted),
+  'tab.mute': async ({ tabId, muted }) => {
+    await capture.setMuted(tabId, muted);
+    await groups.release(tabId);
+  },
   'tab.focus': ({ tabId }) => tabs.focus(tabId),
   'media.command': ({ target, action, value }) => tabs.command(target, action, value),
+  'group.playback': ({ action, targets }) => groups.playback(action, targets),
+  'group.mute': ({ tabIds, muted }) => groups.mute(tabIds, muted),
+  'download.start': ({ target, fileId, name }) => downloads.start(target, fileId, name),
+  'download.refresh': () => downloads.refresh(),
+  'download.cancel': ({ key }) => downloads.cancel(key),
+  'download.show': ({ key }) => downloads.show(key),
+  'download.clear': ({ key }) => downloads.clear(key),
   'settings.update': async (patch) => {
     const settings = await preferences.update(patch);
     if (patch.masterVolume !== undefined) await capture.setMaster(settings.masterVolume);
+    if (patch.trackButtons !== undefined) await syncScripts();
+    if (patch.keepDownloads !== undefined) await downloads.retentionChanged();
   },
   'settings.reset': async () => {
     const settings = await preferences.reset();
     await capture.setMaster(settings.masterVolume);
+    await syncScripts();
+    await downloads.retentionChanged();
   },
   'agent.report': (report, sender) => tabs.report(report, sender),
   'audio.ended': async ({ tabId }) => {
@@ -80,6 +102,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
       }
       if (change.mutedInfo && change.mutedInfo.reason !== 'capture') {
         await capture.mutedInBrowser(tabId, change.mutedInfo.muted);
+        if (!change.mutedInfo.muted) await groups.release(tabId);
       }
       await tabs.changed(tabId, change, tab);
       if (change.status === 'loading') await tabs.prune(tabId);
@@ -98,7 +121,10 @@ chrome.tabCapture.onStatusChanged.addListener(({ status }) => {
   if (status === 'stopped' || status === 'error') inBackground(capture.reconcile());
 });
 
-const accessChanged = () => inBackground(tabs.syncAgentScript().then(refresh));
+const accessChanged = () => {
+  downloads.listen();
+  inBackground(syncScripts().then(refresh));
+};
 chrome.permissions.onAdded.addListener(accessChanged);
 chrome.permissions.onRemoved.addListener(accessChanged);
 chrome.runtime.onInstalled.addListener(accessChanged);

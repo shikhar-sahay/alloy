@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { oneOf } from '../core/validate.ts';
 
-export const VIEWS = ['overview', 'mixer', 'settings'] as const;
+export const VIEWS = ['overview', 'mixer', 'downloads', 'settings'] as const;
 export type View = (typeof VIEWS)[number];
 const KEY = 'panelView';
 const isView = oneOf(VIEWS);

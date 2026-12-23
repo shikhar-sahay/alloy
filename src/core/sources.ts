@@ -1,6 +1,7 @@
 // Turns the shared state into the ordered list both surfaces show. Pure, so they cannot disagree.
 import {
   elementCapabilities,
+  saveCapability,
   tabCapabilities,
   type Capability,
   type ElementFeature,
@@ -12,6 +13,7 @@ import {
   type CaptureSession,
   type ElementState,
   type MediaTarget,
+  sameTarget,
   type SeekRange,
   type TabState,
 } from './model.ts';
@@ -20,7 +22,9 @@ import type { ErrorCode } from './errors.ts';
 export interface Player {
   target: MediaTarget;
   element: ElementState;
-  can: Record<ElementFeature, Capability>;
+  can: Record<ElementFeature | 'save', Capability>;
+  /** Track commands the site offers. They act on the page's current queue, so only the lead player has them. */
+  tracks: { previous: boolean; next: boolean };
 }
 
 export interface Source {
@@ -84,10 +88,11 @@ function toSource(tab: TabState, session: CaptureSession | undefined, siteAccess
     playing: tab.audible || found.some((f) => isPlaying(f.element)),
     muted: session ? session.muted : tab.muted,
     session: session ?? null,
-    players: found.map(({ frame, element }) => ({
+    players: found.map(({ frame, element }, i) => ({
       target: { tabId: tab.tabId, documentId: frame.documentId, mediaId: element.mediaId },
       element,
-      can: elementCapabilities(element),
+      can: { ...elementCapabilities(element), save: saveCapability(element, tab) },
+      tracks: i === 0 ? frame.tracks : { previous: false, next: false },
     })),
     can: tabCapabilities(tab, session, siteAccess),
     notice: tab.notice,
@@ -117,4 +122,48 @@ export function nowPlaying(sources: readonly Source[]): Source | null {
     sources.find((s) => s.players.length > 0) ??
     null
   );
+}
+
+export type Activity = 'playing' | 'loading' | 'paused' | 'ended' | 'error' | 'audible' | 'hidden';
+
+/** The one word for what a source is doing, from what Chrome and the page last reported. */
+export function activity(source: Source): Activity {
+  const lead = source.players[0]?.element;
+  if (!lead) return source.can.discovery.status === 'permission-required' ? 'hidden' : 'audible';
+  if (lead.errorCode !== null) return 'error';
+  if (isPlaying(lead)) return lead.advancing ? 'playing' : 'loading';
+  if (lead.ended) return 'ended';
+  return lead.ready ? 'paused' : 'loading';
+}
+
+export interface GroupScope {
+  /** Every player that is playing. */
+  pause: MediaTarget[];
+  /** Making sound, but with no player Alloy can reach. Reported, because pausing will miss them. */
+  unreachable: Source[];
+  /** The main player of each tab where nothing plays. */
+  play: MediaTarget[];
+  /** What the last group pause stopped, as far as it is still there and still paused. */
+  resume: MediaTarget[];
+  mute: number[];
+  /** Only tabs a group mute silenced. */
+  unmute: number[];
+}
+
+/** What each group action would touch right now. The views show these numbers and send these targets. */
+export function groupScope(state: AlloyState, sources: readonly Source[]): GroupScope {
+  const players = sources.flatMap((s) => s.players);
+  const leads = sources.flatMap((s) =>
+    s.players.some((p) => isPlaying(p.element)) ? [] : s.players.slice(0, 1),
+  );
+  return {
+    pause: players.filter((p) => isPlaying(p.element)).map((p) => p.target),
+    unreachable: sources.filter((s) => s.audible && s.players.length === 0),
+    play: leads.filter((p) => p.can.play.status === 'supported').map((p) => p.target),
+    resume: players
+      .filter((p) => !isPlaying(p.element) && state.pausedTogether.some((t) => sameTarget(t, p.target)))
+      .map((p) => p.target),
+    mute: sources.filter((s) => !s.muted).map((s) => s.tabId),
+    unmute: sources.filter((s) => s.muted && state.mutedTogether.includes(s.tabId)).map((s) => s.tabId),
+  };
 }

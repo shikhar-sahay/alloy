@@ -1,12 +1,13 @@
 // One protocol for every context. A contract names each request, who may send it, and what it carries.
 import { AlloyError, ERROR_CODES, toAlloyError, type ErrorCode } from './errors.ts';
-import { isFrameReport, isMediaTarget, MEDIA_ACTIONS } from './model.ts';
+import { isFrameReport, isMediaTarget, LIMITS, MEDIA_ACTIONS } from './model.ts';
 import { isSettingsPatch } from './settings.ts';
 import {
   bool,
   finite,
   int,
   isRecord,
+  list,
   nullable,
   object,
   oneOf,
@@ -39,6 +40,21 @@ export const workerContract = {
     UI,
     object({ target: isMediaTarget, action: oneOf(MEDIA_ACTIONS), value: nullable(finite) }),
   ),
+  // The view names every player or tab it means, so nothing outside what the user saw is touched.
+  'group.playback': request(
+    UI,
+    object({ action: oneOf(['play', 'pause']), targets: list(isMediaTarget, LIMITS.group) }),
+  ),
+  'group.mute': request(UI, object({ tabIds: list(int, LIMITS.group), muted: bool })),
+  'download.start': request(
+    UI,
+    object({ target: isMediaTarget, fileId: text(20), name: nullable(text(LIMITS.text)) }),
+  ),
+  'download.refresh': request(UI, object({})),
+  'download.cancel': request(UI, object({ key: text(64) })),
+  'download.show': request(UI, object({ key: text(64) })),
+  /** One finished record, or all of them. Never a file, and never Chrome's own list. */
+  'download.clear': request(UI, object({ key: nullable(text(64)) })),
   'settings.update': request(UI, isSettingsPatch),
   'settings.reset': request(UI, object({})),
   'agent.report': request(['content'], isFrameReport),

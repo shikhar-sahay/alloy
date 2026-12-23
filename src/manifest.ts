@@ -8,6 +8,8 @@ export const manifest = {
   description: 'Media, unified. Find what is playing and control it from one place.',
   minimum_chrome_version: '116',
   permissions: ['activeTab', 'offscreen', 'scripting', 'sidePanel', 'storage', 'tabCapture'],
+  // Asked for in the Downloads view, after saying what it is for. Nothing else needs it.
+  optional_permissions: ['downloads'],
   optional_host_permissions: ['http://*/*', 'https://*/*'],
   background: { service_worker: 'background.js', type: 'module' },
   action: {

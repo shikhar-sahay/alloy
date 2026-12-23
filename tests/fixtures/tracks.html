@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Queue</title>
+  <h1>Queue</h1>
+  <video id="player" width="240" muted loop controls></video>
+  <script type="module">
+    // A three-item queue that uses the Media Session API as a site would. ?stuck ignores every command,
+    // ?pages opens a new page for each item, and ?plain registers nothing.
+    const wanted = new URLSearchParams(location.search);
+    const video = document.querySelector('#player');
+    let item = Number(wanted.get('item') ?? 1);
+    const session = navigator.mediaSession;
+    const show = () => {
+      video.src = `media/clip.webm?item=${item}`;
+      session.metadata = new MediaMetadata({ title: `Item ${item}`, artist: 'Fixture queue' });
+      if (wanted.has('plain')) return;
+      session.setActionHandler('previoustrack', item > 1 ? () => go(-1) : null);
+      session.setActionHandler('nexttrack', item < 3 ? () => go(1) : null);
+    };
+    const go = (step) => {
+      window.commands = (window.commands ?? 0) + 1;
+      if (wanted.has('stuck')) return;
+      item += step;
+      if (wanted.has('pages')) location.search = `?pages&item=${item}`;
+      else show();
+    };
+    show();
+  </script>
+</html>

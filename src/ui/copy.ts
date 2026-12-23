@@ -15,6 +15,21 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
   'seek-failed': 'The player did not reach the requested position.',
   'stale-target': 'That player is no longer there.',
   unsupported: 'This player did not accept that.',
+  'not-kept': 'The site changed it back straight away.',
+  'track-unchanged': 'The site did not change track. This may be the end of its list.',
+  'downloads-off': 'Allow downloads first. Chrome asks when you choose Allow.',
+  'already-saving': 'This file is already being saved.',
+  'not-eligible': 'This file can no longer be saved. Load it again, then try again.',
+  incognito:
+    'Alloy does not save from Incognito tabs, because Chrome would record it in your normal profile.',
+  'wrong-type': 'The site sent something other than the expected video, so Alloy stopped it.',
+  'left-scope': 'The link led to a different site, so Alloy stopped it.',
+  'file-refused': 'The site refused to give the file.',
+  'file-unavailable': 'The site did not provide this file. It may have moved.',
+  'file-network': 'The connection was lost. Save it again from the player.',
+  'file-disk': 'The file could not be written. Check your disk space and folder.',
+  'download-failed': 'Chrome could not save this file.',
+  'no-record': 'Chrome no longer has this file at the place it was saved.',
   'invalid-message': 'Alloy could not do that. Reload the extension if it keeps happening.',
   'not-allowed': 'Alloy could not do that. Reload the extension if it keeps happening.',
   timeout: 'Alloy took too long to respond. Try again.',
@@ -30,3 +45,18 @@ export function formatTime(seconds: number): string {
 }
 
 export const formatPercent = (level: number): string => `${Math.round(level * 100)}%`;
+
+/** Sizes as Chrome shows them, in steps of 1024. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = -1;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit] ?? ''}`;
+}
+
+export const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;

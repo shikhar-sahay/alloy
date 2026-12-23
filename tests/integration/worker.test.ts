@@ -28,6 +28,7 @@ const report = (elements = [element()]) => ({
   artist: null,
   artwork: null,
   elements,
+  tracks: { previous: false, next: false },
 });
 
 async function captured(tabId: number, change = {}) {

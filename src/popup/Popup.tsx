@@ -11,8 +11,9 @@ import {
   SiteAccessNotice,
   useAllSites,
 } from '../ui/components/feedback.tsx';
+import { GroupBar } from '../ui/components/group.tsx';
 import { PlayerCard, SourceRow, VolumeRow } from '../ui/components/source.tsx';
-import { openPanel } from '../ui/navigation.ts';
+import { openPanel, type View } from '../ui/navigation.ts';
 import { useAlloy } from '../ui/store.ts';
 
 function useActiveTab(): chrome.tabs.Tab | null {
@@ -26,7 +27,7 @@ function useActiveTab(): chrome.tabs.Tab | null {
 export function Popup() {
   const { state, ready, broken } = useAlloy();
   const tab = useActiveTab();
-  const open = (view: 'overview' | 'settings') => {
+  const open = (view: View) => {
     // Chrome opens the panel only while the click is being handled, so nothing may be awaited first.
     if (tab) void openPanel(tab.windowId, view).then(() => window.close());
   };
@@ -39,13 +40,19 @@ export function Popup() {
       </header>
       <main>
         <ErrorBanner />
-        {broken ? <Broken /> : ready && state ? <Content activeTabId={tab?.id ?? -1} /> : <Loading />}
+        {broken ? (
+          <Broken />
+        ) : ready && state ? (
+          <Content activeTabId={tab?.id ?? -1} onSave={() => open('downloads')} />
+        ) : (
+          <Loading />
+        )}
       </main>
     </>
   );
 }
 
-function Content({ activeTabId }: { activeTabId: number }) {
+function Content({ activeTabId, onSave }: { activeTabId: number; onSave: () => void }) {
   const { state } = useAlloy();
   const { granted, request } = useAllSites();
   const sources = state ? listSources(state) : [];
@@ -69,7 +76,8 @@ function Content({ activeTabId }: { activeTabId: number }) {
   }
   return (
     <div className="stack">
-      {playing && <PlayerCard source={playing} />}
+      {playing && <PlayerCard source={playing} onSave={onSave} />}
+      <GroupBar />
       {others.length > 0 && (
         <section className="section" aria-label="Other media sources">
           <div className="section-head">

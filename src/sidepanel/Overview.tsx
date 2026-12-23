@@ -2,10 +2,11 @@ import { AudioLines } from 'lucide-react';
 import { useState } from 'react';
 import { listSources, nowPlaying } from '../core/sources.ts';
 import { Empty, SiteAccessNotice, useAllSites } from '../ui/components/feedback.tsx';
+import { GroupBar } from '../ui/components/group.tsx';
 import { PlayerCard, PlayerList, SourceRow } from '../ui/components/source.tsx';
 import { useAlloy } from '../ui/store.ts';
 
-export function Overview() {
+export function Overview({ onSave }: { onSave: () => void }) {
   const { state } = useAlloy();
   const { granted } = useAllSites();
   const [selected, setSelected] = useState<number | null>(null);
@@ -23,10 +24,11 @@ export function Overview() {
       )}
       {current && (
         <div className="section">
-          <PlayerCard source={current} />
+          <PlayerCard source={current} onSave={onSave} />
           <PlayerList source={current} />
         </div>
       )}
+      <GroupBar choose />
       {others.length > 0 && (
         <section className="section">
           <div className="section-head">

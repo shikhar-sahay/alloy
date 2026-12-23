@@ -13,6 +13,12 @@ const shape = {
   skipSeconds: oneOf([5, 10, 15, 30]),
   /** Show eligible artwork from the media's site. */
   loadArtwork: bool,
+  /** Add the script that notices a site's own previous and next commands. */
+  trackButtons: bool,
+  /** Let the user pick the folder and name for every file. */
+  askWhere: bool,
+  /** Keep the list of saved files after Chrome closes. */
+  keepDownloads: bool,
 };
 
 export const isSettingsPatch = partial(shape);
@@ -25,6 +31,9 @@ export const DEFAULT_SETTINGS: Settings = {
   masterVolume: 1,
   skipSeconds: 10,
   loadArtwork: true,
+  trackButtons: false,
+  askWhere: false,
+  keepDownloads: false,
 };
 
 type Stored = Record<string, unknown>;
