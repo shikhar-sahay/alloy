@@ -1,6 +1,6 @@
 # Architecture
 
-How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M2](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
+How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M3](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
 
 ## Runtime
 
@@ -13,6 +13,9 @@ flowchart TD
   Local -->|Change events| UI
   Agent["Page agent in each allowed frame"] -->|Reports| Worker
   Worker -->|Commands through chrome.scripting| Agent
+  Agent <-->|Three DOM events, opt-in| Tracks["Track script in the page's own world"]
+  Worker -->|Checked address| Chrome["Chrome's download manager"]
+  Chrome -->|State of Alloy's own downloads| Worker
   Worker -->|Requests| Audio["Offscreen audio page"]
   Audio -->|Stream ended| Worker
   Tab["Captured tab audio"] --> Audio
@@ -23,11 +26,12 @@ flowchart TD
 | --- | --- | --- | --- |
 | Service worker | `src/background/` | Shared state, settings, permission follow-up, every decision to start or end capture | Hold audio, or assume it stays alive |
 | Page agent | `src/content/agent.ts` | References to media elements in one frame | Change page markup, or act on an element it was not told to |
+| Track script | `src/content/tracks.ts` | References to two handlers the page gave Chrome | Hold privileges, or talk to the extension |
 | Audio page | `src/offscreen/` | Streams, the audio graph, live volume and mute | Decide anything, or touch settings |
 | Popup and side panel | `src/popup/`, `src/sidepanel/`, `src/ui/` | UI-only state, such as the selected source or a slider being dragged | Keep their own copy of media state |
 | Shared contracts | `src/core/` | Types, message contracts, validation, capabilities, settings schema, source ordering | Import from any other folder |
 
-The build makes two passes. Extension pages and the worker share ES modules. The page agent is one classic script, because `chrome.scripting` cannot inject modules. See `scripts/build.ts`.
+The build makes two passes. Extension pages and the worker share ES modules. The page agent and the track script are classic scripts, because `chrome.scripting` cannot inject modules. See `scripts/build.ts`.
 
 ## State ownership
 
@@ -36,6 +40,8 @@ The build makes two passes. Extension pages and the worker share ES modules. The
 | Players and playback | Page agent reports, worker records | `storage.session`, cleared with the browser session |
 | Tab audibility and mute | Chrome, worker records | `storage.session` |
 | Capture sessions | Audio page | Its memory. The worker mirrors it in `storage.session` |
+| Group records | Worker (`GroupCoordinator`) | `storage.session` |
+| Downloads | Chrome. Worker (`DownloadCoordinator`) restates its records | `storage.session`, and `storage.local` if the user keeps the list |
 | Settings | Worker (`Preferences`) | `storage.local`, versioned |
 | Permissions | Chrome | Read with `chrome.permissions`, mirrored for views |
 | View-only state | React components | Memory |
@@ -51,7 +57,7 @@ The build makes two passes. Extension pages and the worker share ES modules. The
 
 | Receiver | Requests | Accepted from |
 | --- | --- | --- |
-| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.focus`, `media.command`, `settings.update`, `settings.reset` | Popup and side panel |
+| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.focus`, `media.command`, `group.playback`, `group.mute`, `download.start`, `download.refresh`, `download.cancel`, `download.show`, `download.clear`, `settings.update`, `settings.reset` | Popup and side panel |
 | Worker | `agent.report` | Page agents |
 | Worker | `audio.ended` | Audio page |
 | Audio page | `audio.prepare`, `audio.attach`, `audio.detach`, `audio.volume`, `audio.mute`, `audio.master`, `audio.list` | Worker |
@@ -67,6 +73,30 @@ To add a request, add it to the contract. The compiler then requires a handler.
 - A target is a tab, a `documentId` and an element id. The agent rotates the id when the media resource changes and discards detached references. Discovery ranks playing, usable and visible players, using recent playback to break ties.
 - Commands go through `chrome.scripting.executeScript`. Chrome checks the grant again each time, and a click in Alloy counts as a user action in the page, which playback and Picture-in-Picture need.
 - The agent clamps seeks to the nearest reachable range and waits for browser completion. It reads back playback and rate outcomes. The worker applies the result snapshot before it acknowledges the command and prefers newer frame observations over older scan data.
+
+## Group actions
+
+`groupScope` in `core/sources.ts` works out what each button would touch. The view shows that number and sends exactly those targets. `GroupCoordinator` runs one action at a time, gives every target its own outcome, waits 300 ms and reads the state again before calling anything a success. It remembers which players a group paused and which tabs a group muted, and forgets each one as soon as someone else changes it. [ADR-017](DECISIONS.md#adr-017--group-actions-name-their-targets-and-report-each-outcome)
+
+## Track commands
+
+With the setting on, `tracks.js` runs at document start in the page's own world on allowed sites. It notes the previous and next handlers a site registers. The agent asks it which exist and tells it which to run, through `document` events named in `core/tracks.ts`. The agent then waits until the player, its metadata or the page changes. A track command is bound to the document rather than to one player, because the site replaces the player while answering. [ADR-018](DECISIONS.md#adr-018--track-buttons-use-the-sites-own-commands-and-are-opt-in)
+
+## Downloads
+
+1. The agent judges each video player with `judgeFile` and reports formats and sizes, or the reason there is nothing to save. The address stays in the page.
+2. Saving sends the player, the file id and a name. The worker claims the file in shared state, which stops a second click, and asks the page for the address by document and player.
+3. The worker judges the address again, cleans the name and hands both to Chrome.
+4. Chrome's record is compared with what was promised: the type, and the site after redirects. A mismatch is cancelled.
+5. Chrome announces changes, and an open Downloads view asks for the bytes in between. After a worker restart `refresh` finds each record by Chrome's number, start time and the extension's id. A record Chrome does not know is shown as unknown.
+
+```text
+preparing -> starting -> in-progress <-> paused / attention
+                             |-> completed | cancelled | interrupted | failed
+any active state, no record in Chrome or no permission -> unknown
+```
+
+`chrome.downloads.onChanged` reports every download in the browser. The worker compares the number with its own records and ignores the rest. [ADR-019](DECISIONS.md#adr-019--save-direct-files-through-chrome-and-check-what-arrives) · [ADR-020](DECISIONS.md#adr-020--the-list-of-saved-files-is-kept-only-on-request)
 
 ## Capabilities
 
@@ -101,12 +131,12 @@ No folders exist for these yet. Add them with their first working feature.
 
 | Category | Attaches to |
 | --- | --- |
-| Media Centre | Previous and next (MED-011) need page-world access to Media Session handlers, a separate security review. Group actions are loops over `media.command` with per-source results. |
+| Media Centre | Search, filters and pins work on the list from `listSources`. |
 | Audio mixer | Balance, mono and fades are inserts or gain ramps in `engine.ts`. Focus and ducking are worker decisions that set levels. Meters need an analyser insert and a direct channel to the view, not storage. |
 | Equalizer and processing | The `inserts` list of each channel, with parameters sent through new `audio.*` requests. A limiter goes between master and output. Profiles get their own storage key. |
 | Advanced video | New agent actions and element capabilities. Appearance changes must be reversible and removed with the agent. |
 | Picture-in-Picture | Document Picture-in-Picture needs its own page or tab as opener. Test that before designing the mini-player. |
-| Downloads | A worker module using `chrome.downloads`, with that permission requested on first use. Policy review comes first. |
+| Downloads | A queue decides when `DownloadCoordinator.start` runs. Segmented streams and conversion need their own review, and must not widen `judgeFile` for direct files. |
 | Subtitles and transcripts | Agent requests that return cues on demand, and pure parsers in `core`. Cues do not belong in the shared state. |
 | Automation | A worker module reacting to `StateStore` changes, using `chrome.alarms` for time. Rules may never start capture. |
 | Library and sessions | IndexedDB behind one owner in the worker, opt-in, with deletion from the first version. |

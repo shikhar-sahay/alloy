@@ -17,7 +17,7 @@ These are intended engineering requirements. A published legal privacy policy an
 | Preferences and profiles | Store the minimum local fields required. Limit site identifiers to the scope needed. Evaluate optional preference sync separately, with explicit opt-in and clear data scope. |
 | Pins, bookmarks, notes and local tracks | Treat titles, URLs, artwork, notes, files, captions, and transcripts as sensitive. Store only fields required for a user action. Make user-saved library items deletable and clearly identify what persists. |
 | Recent media, playback history and activity summaries | Live data is transient. Durable history and derived statistics require explicit opt-in, disclosed retention, bounded collection, and user deletion. Clearing history must also clear derived records. |
-| Download-manager history and diagnostics | Keep the minimum necessary to support user actions. Prefer local sanitized diagnostics and avoid logging full URLs or credentials. Distinguish Alloy records from Chrome download history and files on disk. |
+| Download-manager history and diagnostics | Opt-in, as [ADR-020](DECISIONS.md#adr-020--the-list-of-saved-files-is-kept-only-on-request) defines. Keep the minimum necessary to support user actions. Prefer local sanitized diagnostics and avoid logging full URLs or credentials. Distinguish Alloy records from Chrome download history and files on disk. |
 
 Finalize schema, retention periods and migration behavior before enabling durable collection. Deletion must reach copies and aggregates Alloy owns. Explain what clearing data affects, including exported copies or data held by Chrome. Export and import are user-directed and schema-validated.
 
@@ -39,7 +39,9 @@ Support downloads, subtitle exports, and transcript exports only for accessible 
 | `sidePanel` | Show the side panel | Always |
 | Site access (`http://*/*`, `https://*/*`) | Find and control players in other tabs | **Optional.** Requested by the user with a stated reason, for one site or all, and removable in Settings |
 
-Alloy does not ask for `tabs`, `history`, `cookies`, `webRequest` or `downloads`. Without site access Chrome hides the address and title of other tabs. Alloy then knows only that a tab is making sound.
+| `downloads` | Save a file the user chose, and follow that download | **Optional.** Requested in Downloads with a stated reason, and removable in Settings |
+
+Alloy does not ask for `tabs`, `history`, `cookies` or `webRequest`. Without site access Chrome hides the address and title of other tabs. Alloy then knows only that a tab is making sound.
 
 ## Review of the M2 build
 
@@ -61,6 +63,23 @@ Reviewed on 2026-12-22 against this specification and [SECURITY.md](../SECURITY.
 **Remaining risks** A compromised page process on a granted site could send false reports about its own frame, such as a wrong title. It could not reach other tabs or start capture. If a user allows Alloy in Incognito, those titles are also held in session storage until Chrome closes. A published privacy policy is still an M9 deliverable.
 
 The [artwork decision](DECISIONS.md#adr-016--eligible-artwork-is-on-by-default) preserves every saved v1 artwork preference, including the ambiguous old default of false. The artwork change adds no production permission, image service, persistent media records, or capture behavior.
+
+## Review of the M3 build
+
+Reviewed on 2026-12-24.
+
+| Question | Finding |
+| --- | --- |
+| What can the download permission reach? | Chrome gives an extension with it the whole download list. Alloy looks up its own records by number, and searches running downloads only to find its own after a reload. Entries of others are discarded in memory and never stored. |
+| What is kept about a saved file? | During the session: name, format, sizes, times, result, the site and player it came from. If the user turns on "Keep this list": name, format, size, times, result and Chrome's number, in local storage, for 30 days and 100 entries at most. Never the address. |
+| Why keep it at all? | So the user can find a file or see how it ended after closing Chrome. It is off by default. |
+| What does deletion do? | Removing entries, turning the list off and resetting settings delete Alloy's copy at once. Files and Chrome's list stay. |
+| What happens after a restart or update? | Without the setting the list is gone. A download still running is found again through Chrome. |
+| Does saving reveal anything? | Chrome requests the file as if the user had opened it, with that site's cookies and no referrer. The address comes from the page the user is on. |
+| Incognito? | Refused, because Chrome would record the file in the ordinary profile. |
+| What does the track script change? | It is off by default. It replaces one function in the page, which the page could notice. It sends nothing anywhere. |
+
+**Remaining risks** Chrome follows a redirect before Alloy can refuse it, so the other site sees one request. A site can hide credentials in a part of the address that Alloy does not recognize. The address is still not stored. File names come from page titles, and may say something about the user to others who use the computer.
 
 ## Release review
 

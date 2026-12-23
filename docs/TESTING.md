@@ -5,9 +5,9 @@
 | Command | Covers | Does not show |
 | --- | --- | --- |
 | `npm run check` | Types, lint, format, documentation links, feature IDs, unit and integration tests, build | Any real browser behavior |
-| `npm run test:unit` | Message contracts and sender checks, settings and migration, capabilities, source ordering | |
+| `npm run test:unit` | File eligibility, names and history rules, group scope, message contracts and sender checks, settings and migration, capabilities, source ordering | |
 | `npm run test:integration` | The real worker code against a stand-in for Chrome: sessions, cleanup, races, restart, permissions, persistence | That Chrome behaves like the stand-in |
-| `npm run test:browser` | Production extension pages and local fixtures. On Linux it also runs the native desktop and recorded-output cases | Physical speakers, permission prompts, real-site compatibility |
+| `npm run test:browser` | Production extension pages and local fixtures. On Linux it also runs the native desktop and recorded-output cases | Physical speakers, the site-access prompt, real-site compatibility |
 
 The M1 experiment keeps its own suite: see its [README](../experiments/mv3-media-spike/README.md).
 
@@ -28,11 +28,17 @@ On Windows and macOS, run `npx playwright install chromium`, `npm run check`, th
 | --- | --- |
 | `capture.spec.ts` | Activation, level accuracy, mute, three independent tabs, master, site changes, restart, loss of the audio page. Levels are measured, within 0.8 dB. |
 | `media.spec.ts` | Permissions held, privacy without access, discovery, playback, Picture-in-Picture, popup and docked side panel |
+| `groups.spec.ts` | Pause, resume and mute across tabs and windows, on real players and recorded sound. Partial failure, stale targets, chosen tabs, activity words |
+| `tracks.spec.ts` | The page's own world stays untouched until the setting is on. Queue, navigation, ignored commands, a hostile page |
+| `downloads.spec.ts` | Files saved by Chrome compared with the fixtures by SHA-256. Names, progress, pause, cancel, redirects, wrong types, refusals, broken connections, explanations, history |
+| `lifecycle.spec.ts` | Chrome's own permission prompt dismissed, denied, allowed and revoked. The Save As dialog. An extension update. A browser restart |
 | `surfaces.spec.ts` | Every state at several sizes, overflow, accessibility audit, keyboard, settings, agreement between views |
 | `timing.spec.ts` | Records the start gap and added delay. Its limits only catch a serious regression. |
 | `portable.spec.ts` | Held-input seek reconciliation at a 0.35-second tolerance, real play/pause/resume and feed replacement, actual speed and reset, artwork with opt-out, responsive layouts, axe accessibility checks, and synthetic graph peaks |
 
-Two things are arranged for the tests and differ from normal use. Shortcuts are assigned through Chrome's settings page, because Chrome does not assign them to extensions loaded from the command line. Tests that need site access load a copy of the build that already has it, because Chrome's prompt cannot be automated.
+Two things are arranged for the tests and differ from normal use. Shortcuts are assigned through Chrome's settings page, because Chrome does not assign them to extensions loaded from the command line. Tests that need site or download access load a copy of the build that already has it. Only `lifecycle.spec.ts` answers Chrome's real prompt, with key presses through the X server.
+
+Playwright takes over downloads by default, names included. The fixture hands them back to Chrome, so names and folders are the ones a person would get. The addresses `/moved`, `/liar`, `/gone`, `/refused`, `/cut`, `/slow` and `/endless` on the fixture server play normally and misbehave only when saved.
 
 `surfaces.spec.ts` puts sample data into the page to reach rare states. It checks appearance, not function. Its screenshots are for a person to look at. There are no pixel baselines, because fonts differ between machines.
 
@@ -45,6 +51,7 @@ Two things are arranged for the tests and differ from normal use. Shortcuts are 
 - Sound quality, clicks and lip-sync on real speakers, headphones and Bluetooth.
 - Switching or unplugging the output device, and sleep and wake, during volume control.
 - Chrome's site access prompt: allow, deny, dismiss, and revoke from Chrome's own menu.
+- Saving a file on Windows and macOS, and previous and next on a real site.
 - Appearance on Windows and macOS, and use with a screen reader.
 - A few real sites the tester is allowed to use.
 

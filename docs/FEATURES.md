@@ -18,7 +18,7 @@ Every entry is **Planned** unless it appears in the [implementation record](#imp
 
 ## Implementation record
 
-The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). The portable M2-02 tests use local fixtures and render both production extension entry points.
+The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups` and `downloads` exist in all three. The portable M2-02 tests use local fixtures and render both production extension entry points.
 
 | State | Meaning |
 | --- | --- |
@@ -37,11 +37,16 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | MED-003 · Media metadata | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Local fixture verifies artwork, image failure and opt-out. HTTPS artwork initially on the media site only |
 | MED-004 · Playback progress | Tested | `core/sources.ts`, `ui/components/source.tsx` | sources, media, portable | Reports finite seekable windows when the player exposes them |
 | MED-005 · Cross-tab play and pause | Tested | `background/tabs.ts` | media, portable | Needs access to the tab and playback permission from the browser |
+| MED-006 · Global play and pause | Tested | `background/groups.ts`, `core/sources.ts`, `ui/components/group.tsx` | groups | Play starts one main player per silent tab, or what the last group pause stopped. The site may refuse |
+| MED-007 · Pause all | Tested | `background/groups.ts`, `ui/components/group.tsx` | groups | Names tabs whose player it cannot see. Not a control over all browser sound |
+| MED-008 · Global mute and unmute | Tested | `background/groups.ts`, `background/capture.ts` | groups | Delivered in M3. The record of what the group muted ends with the browser session or an update. Focus and ducking stay in M4 |
 | MED-009 · Per-tab mute and unmute | Tested | `background/capture.ts` | capture, worker | None known |
 | MED-010 · Source seeking | Tested | `content/agent.ts` | media, portable | Positions are bounded to reported seekable ranges |
+| MED-011 · Previous and next track | Implemented | `content/tracks.ts`, `content/agent.ts` | tracks | Opt-in. Allowed sites that register Media Session track handlers, after a reload. Fixtures only, no real site checked |
 | MED-012 · Jump to source | Tested | `background/tabs.ts` | media | None known |
 | MED-015 · Multi-element handling | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Numbered players. Feed fixture covers replacement and same-document navigation |
 | MED-016 · Unavailable sources | Tested | `background/tabs.ts`, `content/agent.ts`, `core/capabilities.ts` | sources, portable | A real replacement invalidates the old target and stays paused after the rejected command |
+| MED-017 · Activity indicators | Tested | `core/sources.ts`, `ui/components/source.tsx` | groups | Describes the main player of each tab. No level meters |
 | AUD-001 · Master volume | Tested | `offscreen/engine.ts`, `sidepanel/Mixer.tsx` | capture | Applies to captured tabs only, and says so |
 | AUD-002 · Independent tab volume | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | One activation per tab. 0 to 100% |
 | AUD-003 · Mixer tab mute | Tested | `background/capture.ts` | capture, worker | None known |
@@ -54,16 +59,25 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | PIP-002 · Media Centre activation | Implemented | `ui/components/source.tsx` | media | Tested from the popup, not from the docked side panel |
 | PIP-004 · Shortcut | Tested | `background/index.ts` | media | None known |
 | PIP-010 · Incompatible media handling | Implemented | `core/capabilities.ts` | sources, surfaces | None known |
+| DLD-001 · Resource detection | Tested | `core/downloads.ts`, `content/files.ts` | downloads | Judges what the player loaded or the page listed. Makes no request of its own |
+| DLD-002 · Direct MP4 and WebM | Tested | `background/downloads.ts` | downloads | Video players only. Saved files match the fixtures by hash |
+| DLD-003 · Formats and resolutions | Tested | `content/files.ts`, `ui/components/download.tsx` | downloads | Resolution is known for the loaded file only. Others say so |
+| DLD-004 · Chrome download handoff | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Chrome's real prompt is answered in the test |
+| DLD-005 · Progress and status | Tested | `background/downloads.ts`, `core/downloads.ts` | downloads, lifecycle | No resume button. An interrupted file is saved again |
+| DLD-007 · Download history | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Kept after Chrome closes only on request. 100 entries, 30 days |
+| DLD-008 · File naming | Tested | `core/downloads.ts` | downloads | A name per file. No naming templates. Windows and macOS rules are unit-tested only |
+| DLD-013 · Unsupported explanations | Tested | `core/capabilities.ts`, `sidepanel/Downloads.tsx` | downloads | None known |
 | INT-001 · Toolbar popup | Tested | `popup/` | media, capture, surfaces | None known |
 | INT-002 · Side panel | Tested | `sidepanel/` | media, surfaces | The docked panel is opened in tests. Its content is tested in a window |
 | INT-004 · Browser keyboard shortcuts | Tested | `manifest.ts`, `background/index.ts` | capture, media | Chrome may leave suggested keys unassigned |
-| INT-006 · Permission flows | Implemented | `ui/components/feedback.tsx`, `background/tabs.ts` | worker | Chrome's own prompt cannot be automated |
+| INT-006 · Permission flows | Tested | `ui/components/feedback.tsx`, `sidepanel/Downloads.tsx`, `background/tabs.ts` | worker, lifecycle | Chrome's prompt is answered for downloads. The site-access prompt still needs a person |
+| INT-008 · Update handling | Tested | `background/index.ts`, `core/settings.ts` | lifecycle | An unpacked build is replaced and reloaded. A Web Store update is untested |
 | INT-009 · Compatibility and error messaging | Implemented | `ui/copy.ts`, `core/errors.ts` | capture, surfaces | None known |
 | CFG-008 · Theme preferences | Tested | `ui/styles/tokens.css`, `sidepanel/Settings.tsx` | surfaces | None known |
 | CFG-011 · Reset all settings | Tested | `sidepanel/Settings.tsx`, `background/preferences.ts` | surfaces | Site access is removed separately |
-| CFG-013 · Permission management | Implemented | `sidepanel/Settings.tsx` | worker | Chrome's own prompt cannot be automated |
+| CFG-013 · Permission management | Tested | `sidepanel/Settings.tsx` | worker, lifecycle | Removing site access is checked against the stand-in only |
 
-The other 141 features are Planned. Stronger amplification is covered by AUD-017, EQ-008 and EQ-011, and waits for a limiter ([ADR-014](DECISIONS.md#adr-014--no-amplification-without-a-limiter)).
+The other 127 features are Planned. Stronger amplification is covered by AUD-017, EQ-008 and EQ-011, and waits for a limiter ([ADR-014](DECISIONS.md#adr-014--no-amplification-without-a-limiter)).
 
 ## Unified Media Centre
 

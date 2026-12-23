@@ -4,12 +4,12 @@ This plan defines the 11 investigations. The [M2 build](ARCHITECTURE.md) now use
 
 | Investigation | Status | Evidence and what remains |
 | --- | --- | --- |
-| [F-MV3](#f-mv3--lifecycle-permissions-and-isolation) | Partially Verified | [Worker idle, wake and reconciliation](findings/ALLOY-M1-01.md#f--lifecycle-and-recovery) verified. Permission prompt outcomes, revocation and extension update remain. |
+| [F-MV3](#f-mv3--lifecycle-permissions-and-isolation) | Partially Verified | [Worker idle, wake and reconciliation](findings/ALLOY-M1-01.md#f--lifecycle-and-recovery) verified. [M3](findings/ALLOY-M3.md) verified the downloads prompt, its revocation and an extension update. The site-access prompt remains. |
 | [F-AUD](#f-aud--cross-tab-control-capture-and-routing) | Partially Verified | [Activation, routing, gain, restoration and three concurrent tabs](findings/ALLOY-M1-01.md#summary) verified. Real devices, output selection, clipping and budgets remain. |
 | [F-DISC](#f-disc--media-discovery-and-identity) | Partially Verified | [Fixture matrix](findings/ALLOY-M1-01.md#media-discovery-and-playback) verified. Continuous observation and real sites remain. |
 | [F-PLAY](#f-play--playback-capabilities) | Partially Verified | Play, pause, seek and rate verified. Looping, A–B timing, frame stepping and visual effects remain. |
 | [F-PIP](#f-pip--native-and-document-picture-in-picture) | Partially Verified | [Native PiP](findings/ALLOY-M1-01.md#secondary-investigations) verified from shortcut and popup. Side panel, Document PiP and automatic PiP remain. |
-| [F-DLD](#f-dld--direct-resource-downloads) | Not Tested | Documentation and policy review only. |
+| [F-DLD](#f-dld--direct-resource-downloads) | Partially Verified | [Direct files](findings/ALLOY-M3.md#direct-downloads) verified in Chrome 159 on Linux with owned fixtures. Real sites, Windows, macOS and Chrome 116 remain. |
 | [F-SUB](#f-sub--accessible-text-tracks) | Not Tested | Documentation review only. |
 | [F-SEG](#f-seg--segmented-streams-remuxing-and-conversion) | Not Tested | Held behind policy review. |
 | [F-AUTO](#f-auto--rule-precedence-and-restoration) · [F-LOCAL](#f-local--user-selected-media) · [F-PORT](#f-port--platform-expansion) | Planned | Not needed for an M1 decision. |

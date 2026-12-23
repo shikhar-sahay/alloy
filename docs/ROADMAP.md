@@ -73,6 +73,10 @@ Playback targeting, seeking, speed, artwork, interface refinement, and regressio
 - Sanitize suggested basenames, keep paths user-controlled, and distinguish Alloy’s local activity records from Chrome history and saved files. Define retention and deletion before enabling history. Validate immediate failures, invalid formats, unavailable resources, redirects leaving the approved scope, denied access, cancellation and interrupted sessions with controlled fixtures.
 - Design state transitions and the representation model so M6 can add queues and separately gated processing without changing the direct-file authorization boundary.
 
+### ALLOY-M3 — Unified Media Centre and direct downloads
+
+**Complete within verified scope.** Delivered MED-006, MED-007, MED-008, MED-017, INT-008 and DLD-001 to 005, 007, 008 and 013. MED-011 works for sites that register Media Session track handlers and awaits checks on real sites. MED-008 was brought forward from M4, which keeps audio focus, ducking and group levels. [Findings](findings/ALLOY-M3.md)
+
 ## M4 — Audio Infrastructure
 
 - **Objective** Deliver verified managed audio for supported sources.

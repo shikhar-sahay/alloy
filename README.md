@@ -10,12 +10,15 @@
 
 | | |
 | --- | --- |
-| ![Alloy popup with a playing video, artwork, and expanded speed controls](docs/assets/screenshots/m2-02-popup.png) | ![Alloy side-panel Overview with the same playing source](docs/assets/screenshots/m2-02-overview.png) |
+| ![Alloy side panel controlling two playing videos at once](docs/assets/screenshots/m3-overview.png) | ![Alloy Downloads view with one file being saved and one finished](docs/assets/screenshots/m3-downloads.png) |
 
-*Browser captures of the built extension controlling an owned media fixture.*
+*Browser captures of the built extension with owned media fixtures.*
 
 - **Find what is playing** in the current tab, or in every tab once you allow site access.
 - **Control it from one place.** Play, pause, seek within the source's available timeline, request a speed from 0.1× to 16×, open Picture-in-Picture, or jump to the tab.
+- **Act on several tabs at once.** Pause all, resume what you paused, and mute as a group. Alloy says which players did not follow, and leaves tabs you had already muted alone.
+- **Previous and next**, on sites that offer them. Off until you turn it on.
+- **Save direct files.** When a page plays a video from a single MP4 or WebM file, save it through Chrome with progress, cancel and a safe name. Streams and protected media are explained, not extracted.
 - **Identify media at a glance.** Eligible cover artwork is enabled for new preferences and can be turned off in Settings.
 - **Balance tabs.** Give each tab its own volume and mute, with a master level for the tabs you manage.
 - **Get your sound back.** Stopping, closing, a failure, or a move to another site returns the tab to normal.
@@ -44,7 +47,7 @@ Each surface starts with the current source and its common controls. Detailed co
 
 ## Planned capabilities
 
-The table describes the whole product as intended. [Thirty of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
+The table describes the whole product as intended. [Forty-four of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
 
 | Area | Product direction |
 | --- | --- |
@@ -97,8 +100,8 @@ flowchart TD
 | **M0** | Repository initialization, specification, and presentation | Complete |
 | **M1** | Technical discovery and feasibility | Complete, see [findings](docs/findings/ALLOY-M1-01.md) |
 | **M2** | Engineering foundation, playback fixes and interface refinement | Engineering changes delivered |
-| **M3** | Core Media Centre and initial authorized direct-media downloads | Next assignment |
-| **M4** | Audio infrastructure | Planned |
+| **M3** | Core Media Centre and direct downloads | Complete within verified scope, see [findings](docs/findings/ALLOY-M3.md) |
+| **M4** | Audio infrastructure | Next assignment |
 | **M5** | Advanced playback | Planned |
 | **M6** | Downloads, subtitles, and transcripts | Planned |
 | **M7** | Intelligent utilities and personalization | Planned |

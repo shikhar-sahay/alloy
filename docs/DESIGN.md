@@ -94,6 +94,9 @@ Both pictures are the real interface showing sample data.
 | `components/controls.tsx` | Button, IconButton, Fader, Segmented, Switch | Native elements underneath. An icon button always has a name and a tooltip. An unavailable one stays focusable and says why. |
 | `components/source.tsx` | PlayerCard, SourceRow, VolumeRow, PlayerList | Controls follow the capability model. Nothing decides support on its own. |
 | `components/feedback.tsx` | Notice, Empty, Loading, ErrorBanner, Broken, SiteAccessNotice | Say what happened, then what to do. Wording for every error is in `copy.ts`. |
+| `components/group.tsx` | GroupBar | Every button says how many players or tabs it reaches. The result names what did not follow. |
+| `components/download.tsx` | FileRow, DownloadRow | Chrome's numbers only. A bar without a known size moves and shows no amount. |
+| `components/setting.tsx` | Setting | Shared by Settings and Downloads. |
 | `components/brand.tsx` | AlloySymbol, Brand | |
 
 One main button style per row. No dialogs yet: resetting asks for a second press on the same button.
@@ -101,13 +104,15 @@ One main button style per row. No dialogs yet: resetting asks for a second press
 ### Layout
 
 - **Popup** Up to 380 px wide and 600 px high, with scrolling content. The active tab is preferred when it has a player. Other sources offer playback, mute and selection. Volume control stays in its own section.
-- **Side panel** Overview is for playback and source selection, Mixer separates managed audio from available sources, and Settings owns preferences.
+- **Side panel** Overview is for playback and source selection, Mixer separates managed audio from available sources, Downloads offers files, follows them and holds the settings that belong to them, and Settings owns the other preferences. Saving always goes through Downloads, where the file is described first.
 - **Two sliders, two shapes** Position has a round thumb and 28 px hit area with a held preview. Volume keeps the faceted fill in a compact bar.
 - **Speed** A keyboard-operable disclosure shows the confirmed rate while closed. Open it for presets, precise input, reset and capability feedback.
 - **Navigation** Ship only implemented destinations. Group future Playback, Downloads, Subtitles and Transcripts, Library, Automation, and audio profiles by task when the current text navigation reaches capacity.
 - **Room in the mixer** Each channel is a row that can grow downward. Equalizer, balance and profile controls belong in an expandable area under the fader, and meters inside its track.
 
 ### Interaction states
+
+Activity uses one word per source, from reported state, with muted and volume control added in words. There are no simulated meters.
 
 Loading, empty, permission needed, activation needed, starting, active, muted, interrupted, left the site, failed, live, still loading, and not responding are all designed. `tests/browser/surfaces.spec.ts` renders most of them and saves screenshots to `test-results/screens`.
 
