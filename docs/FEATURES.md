@@ -41,7 +41,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | MED-010 · Source seeking | Tested | `content/agent.ts` | media, portable | Positions are bounded to reported seekable ranges |
 | MED-012 · Jump to source | Tested | `background/tabs.ts` | media | None known |
 | MED-015 · Multi-element handling | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Numbered players. Feed fixture covers replacement and same-document navigation |
-| MED-016 · Unavailable sources | Implemented | `background/tabs.ts`, `core/capabilities.ts` | sources | Rejection of old targets was measured in M1, not again in M2 |
+| MED-016 · Unavailable sources | Tested | `background/tabs.ts`, `content/agent.ts`, `core/capabilities.ts` | sources, portable | A real replacement invalidates the old target and stays paused after the rejected command |
 | AUD-001 · Master volume | Tested | `offscreen/engine.ts`, `sidepanel/Mixer.tsx` | capture | Applies to captured tabs only, and says so |
 | AUD-002 · Independent tab volume | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | One activation per tab. 0 to 100% |
 | AUD-003 · Mixer tab mute | Tested | `background/capture.ts` | capture, worker | None known |

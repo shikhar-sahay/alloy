@@ -8,9 +8,9 @@
 | [M0-02](ROADMAP.md#m0-02--repository-presentation-documentation-refinement-and-brand-direction) | Complete | Redesigned [README](../README.md), preliminary [banner](assets/branding/hero.svg) and [symbol](assets/branding/symbol.svg), documentation audit, approved [design direction](DESIGN.md), incremental development protocol, and refreshed M1 handoff. |
 | [ALLOY-M1-01](ROADMAP.md#alloy-m1-01--manifest-v3-technical-feasibility-and-audio-architecture-spikes) | Complete | [MV3 experiment](../experiments/mv3-media-spike/README.md), browser harness with measured audio output, and [findings](findings/ALLOY-M1-01.md). |
 | [ALLOY-M2](ROADMAP.md#m2--engineering-foundation) | Complete, with human checks pending | The first production version of the extension: popup, side panel, discovery, playback and per-tab volume, with tests and CI. |
-| [ALLOY-M2-02](findings/ALLOY-M2-02.md) | Engineering changes delivered | Independent audit, playback and seeking fixes, wider speed controls, artwork defaults, interface refinement, and M3 download scope. |
+| [ALLOY-M2-02](findings/ALLOY-M2-02.md) | Complete within verified scope | Independent audit, playback and seeking fixes, wider speed controls, artwork defaults, interface refinement, and M3 download scope. |
 
-Version 0.2.0 builds to `dist/` and loads in Chrome. [30 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 24 Tested and six Implemented with part of the evidence missing. The other 141 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
+Version 0.2.0 builds to `dist/` and loads in Chrome. [30 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 25 Tested and five Implemented with part of the evidence missing. The other 141 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
 
 ## What works
 
@@ -24,8 +24,8 @@ Version 0.2.0 builds to `dist/` and loads in Chrome. [30 of 171 features](FEATUR
 
 | Objective | Recorded output in Linux CI | Met |
 | --- | --- | --- |
-| Added delay under 50 ms | 78 ms at the baseline and 75 ms at the first M2-02 checkpoint | No |
-| Start gap under 100 ms | 130–150 ms at the baseline and 130–140 ms at the first M2-02 checkpoint | No |
+| Added delay under 50 ms | 78 ms at the baseline and 72 ms on the passing M2-02 production rerun | No |
+| Start gap under 100 ms | 130–150 ms at the baseline and 100–140 ms on the passing M2-02 production rerun | No |
 | Restoration in every tested ending | Yes | Yes |
 | No streams left behind | None after 10 restarts, or with several sessions | Yes |
 | Idle use | The worker sleeps after 29 s, even with a tab captured and the panel open | Yes |

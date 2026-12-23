@@ -42,9 +42,12 @@ The offline test renders two identical in-phase 0.75-peak tones through the curr
 | Baseline `cc90acf`, CI | 78 ms | 130–150 ms | 40–50 ms |
 | Playback checkpoint `ea19e7f`, CI | 75 ms | 130–140 ms | 30–40 ms |
 | Artwork and compatibility checkpoint `6497269`, CI | 76 ms | 130–170 ms | 40–50 ms |
+| Production checkpoint `2662fd1`, passing CI rerun | 72 ms | 100–140 ms | 0–50 ms |
 | Provisional objective | Less than 50 ms | Less than 100 ms | |
 
 These are the original PulseAudio null-sink browser tests, using paired tone onsets for delay and five starts and stops sampled in 10 ms frames for the gap. Differences between shared-runner samples do not establish a speedup. [Baseline run](https://github.com/shikhar-sahay/alloy/actions/runs/51122662864) · [Playback checkpoint run](https://github.com/shikhar-sahay/alloy/actions/runs/51295420503) · [Artwork checkpoint run](https://github.com/shikhar-sahay/alloy/actions/runs/51297531925)
+
+The first production checkpoint run passed 34 of 35 tests. The failure was a 1000 Hz reading of −27.7 dBFS against −26.0 dBFS expected in the three-tab capture test. The unchanged commit passed all 35 tests on rerun with the same 0.8 dB tolerance. The cause of that single measurement deviation is unconfirmed. [First run](https://github.com/shikhar-sahay/alloy/actions/runs/51299552907/job/158470811955) · [Passing rerun](https://github.com/shikhar-sahay/alloy/actions/runs/51299552907/job/158474233870)
 
 ### M4 protection plan
 
