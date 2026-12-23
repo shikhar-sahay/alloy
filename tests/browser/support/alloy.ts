@@ -23,11 +23,14 @@ export class Alloy {
   readonly folder: string;
   /** The unpacked extension this profile loaded. */
   readonly extension: string;
+  /** The profile folder, for starting Chrome again. */
+  readonly profile: string;
   private panelPage: Page | null = null;
 
   constructor(context: BrowserContext, id: string, speaker: Speaker, folder: string, extension: string) {
     this.folder = folder;
     this.extension = extension;
+    this.profile = join(folder, '../profile');
     this.context = context;
     this.id = id;
     this.speaker = speaker;
@@ -178,6 +181,23 @@ interface Options {
   mayDownload: boolean;
 }
 
+/** Starts Chrome on a profile. Doing it twice with one profile is a browser restart. */
+export const launch = (profile: string, extension: string) =>
+  chromium.launchPersistentContext(profile, {
+    channel: 'chromium',
+    headless: false,
+    viewport: null,
+    ignoreDefaultArgs: ['--disable-extensions'],
+    args: [
+      `--disable-extensions-except=${extension}`,
+      `--load-extension=${extension}`,
+      `--remote-debugging-port=${DEBUG_PORT}`,
+      '--window-size=860,900',
+      '--window-position=0,0',
+      '--proxy-server=direct://',
+    ],
+  });
+
 export const test = base.extend<Options & { alloy: Alloy }>({
   allSites: [false, { option: true }],
   mayDownload: [false, { option: true }],
@@ -206,20 +226,7 @@ export const test = base.extend<Options & { alloy: Alloy }>({
       join(profile, 'Default', 'Preferences'),
       JSON.stringify({ download: { default_directory: folder, prompt_for_download: false } }),
     );
-    const context = await chromium.launchPersistentContext(profile, {
-      channel: 'chromium',
-      headless: false,
-      viewport: null,
-      ignoreDefaultArgs: ['--disable-extensions'],
-      args: [
-        `--disable-extensions-except=${extension}`,
-        `--load-extension=${extension}`,
-        `--remote-debugging-port=${DEBUG_PORT}`,
-        '--window-size=860,900',
-        '--window-position=0,0',
-        '--proxy-server=direct://',
-      ],
-    });
+    const context = await launch(profile, extension);
     const worker =
       context.serviceWorkers().find((w) => w.url().endsWith('/background.js')) ??
       (await context.waitForEvent('serviceworker'));

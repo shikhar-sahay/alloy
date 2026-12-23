@@ -21,6 +21,8 @@ async function ready(alloy: Alloy, query = ''): Promise<Page> {
   await alloy.open(`files.html${query}`);
   const panel = await alloy.panel('Downloads');
   await expect(save(panel)).toBeVisible();
+  // Until the worker has answered, the button says that downloads are not allowed yet.
+  await expect(save(panel)).not.toHaveAttribute('aria-disabled', 'true');
   return panel;
 }
 
@@ -97,6 +99,18 @@ test('progress is Chrome’s, and is not invented when the size is unknown', asy
   expect(await unknown.getAttribute('value')).toBeNull();
   await panel.screenshot({ path: `${SHOTS}/downloads-unknown-size.png`, fullPage: true });
   await expect.poll(() => alloy.files()['Endless.webm']).toBe(WEBM);
+});
+
+test('a pause made in Chrome is shown, and the file still arrives whole', async ({ alloy }) => {
+  const panel = await ready(alloy, '?src=/slow/clip.mp4');
+  await save(panel).click();
+  await expect(list(panel).getByText(/ KB of 64 KB/)).toBeVisible();
+  // As the pause button in Chrome's own list does.
+  await panel.evaluate(() => chrome.downloads.search({}).then(([d]) => chrome.downloads.pause(d?.id ?? 0)));
+  await expect(list(panel).getByText('Paused in Chrome')).toBeVisible();
+  await panel.evaluate(() => chrome.downloads.search({}).then(([d]) => chrome.downloads.resume(d?.id ?? 0)));
+  await expect(list(panel).getByText('Saved')).toBeVisible();
+  expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
 });
 
 test('cancelling stops Chrome and leaves no file', async ({ alloy }) => {

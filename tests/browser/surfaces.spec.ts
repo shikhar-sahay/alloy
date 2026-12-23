@@ -219,6 +219,30 @@ test('side panel: every view fits from 320 to 600 px and at 200% zoom', async ({
   }
 });
 
+test('a wide system font does not push anything out of a narrow panel', async ({ alloy }) => {
+  for (const [surface, width] of [
+    ['sidepanel', 290],
+    ['sidepanel', 320],
+    ['popup', 380],
+  ] as const) {
+    const page = await show(alloy, surface, 'busy', { width, height: 900 });
+    // Half a point of extra width per letter is more than any common interface font adds.
+    await page.evaluate(() => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('* { letter-spacing: 0.06em !important; }');
+      document.adoptedStyleSheets = [sheet];
+    });
+    for (const view of surface === 'popup' ? [] : ['Overview', 'Mixer', 'Downloads', 'Settings']) {
+      await page.getByRole('button', { name: view, exact: true }).click();
+      await place(page, view === 'Downloads' ? 'downloads' : 'busy');
+      await expectNoOverflow(page);
+      await page.screenshot({ path: `${SHOTS}/wide-font-${view.toLowerCase()}-${width}.png` });
+    }
+    await expectNoOverflow(page);
+    await page.close();
+  }
+});
+
 test('side panel: other states, and the light theme', async ({ alloy }) => {
   for (const name of ['empty', 'permission', 'problems', 'long-title', 'needs-permission', 'tracks']) {
     const page = await show(alloy, 'sidepanel', name, { width: 360, height: 900 });

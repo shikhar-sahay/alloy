@@ -1,19 +1,36 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, hash, NORMAL, test, type Alloy } from './support/alloy.ts';
+import { expect, hash, launch, NORMAL, test, type Alloy } from './support/alloy.ts';
 import { run } from './support/desktop.ts';
 
 const MP4 = hash(join(import.meta.dirname, '../fixtures/media/clip.mp4'));
 const SHOTS = 'test-results/screens';
 
-/** Presses keys in whatever window Chrome has in front, which is where its own prompts are. */
-async function answer(page: Page, ...keys: string[]): Promise<void> {
-  await page.waitForTimeout(1200);
+const focused = () => run('xdotool', ['getwindowfocus']);
+
+async function press(page: Page, keys: string[]): Promise<void> {
   for (const key of keys) {
     run('xdotool', ['key', '--clearmodifiers', key]);
     await page.waitForTimeout(250);
   }
+}
+
+/** The permission prompt is part of Chrome's window, so nothing announces it. It ignores very early keys too. */
+async function answerPrompt(page: Page, ...keys: string[]): Promise<void> {
+  await page.waitForTimeout(2500);
+  await press(page, keys);
+}
+
+/** The Save As dialog is a window of its own. */
+async function answerDialog(page: Page, open: () => Promise<void>, key: string): Promise<void> {
+  await page.bringToFront();
+  const before = focused();
+  await open();
+  await expect.poll(focused, { message: 'the dialog opens', timeout: 15_000 }).not.toBe(before);
+  await page.waitForTimeout(1000);
+  await press(page, [key]);
+  await expect.poll(focused, { message: 'the dialog closes' }).toBe(before);
 }
 const allowed = (panel: Page) =>
   panel.evaluate(() => chrome.permissions.contains({ permissions: ['downloads'] }));
@@ -32,7 +49,7 @@ test.describe('with access to all sites', () => {
     // Escape closes the prompt. Return presses Deny, which Chrome focuses first.
     for (const keys of [['Escape'], ['Return']]) {
       await allow.click();
-      await answer(panel, ...keys);
+      await answerPrompt(panel, ...keys);
       await expect(panel.getByText('Downloads are still off, and nothing was saved.')).toBeVisible();
       expect(await allowed(panel)).toBe(false);
       expect((await alloy.state()).canDownload).toBe(false);
@@ -40,7 +57,7 @@ test.describe('with access to all sites', () => {
     await panel.screenshot({ path: `${SHOTS}/downloads-denied.png`, fullPage: true });
 
     await allow.click();
-    await answer(panel, 'Tab', 'Return');
+    await answerPrompt(panel, 'Tab', 'Return');
     await expect(allow).toHaveCount(0);
     // Access to sites is unchanged, and nothing else was added.
     const held = await panel.evaluate(() => chrome.permissions.getAll());
@@ -132,17 +149,45 @@ async function updateExtension(alloy: Alloy, panel: Page): Promise<void> {
 test.describe('with a folder prompt', () => {
   test.use({ allSites: true, mayDownload: true });
 
+  test('after Chrome restarts, only a kept list is there, and an unfinished file is not called saved', async ({
+    alloy,
+  }) => {
+    await alloy.open('files.html');
+    let panel = await alloy.panel('Downloads');
+    const save = panel.getByRole('button', { name: /^Save / });
+    await save.click();
+    await expect(panel.locator('.state', { hasText: 'Saved' })).toBeVisible();
+    await panel.getByRole('switch', { name: 'Keep this list after Chrome closes' }).click();
+    await alloy.open('files.html?src=/slow/clip.mp4&title=Unfinished');
+    await panel.getByRole('button', { name: 'Save Unfinished' }).click();
+    await expect(panel.getByText(/ KB of 64 KB/)).toBeVisible();
+    await alloy.context.close();
+
+    const again = await launch(alloy.profile, alloy.extension);
+    try {
+      panel = await again.newPage();
+      await panel.goto(alloy.url('sidepanel'));
+      await panel.getByRole('button', { name: 'Downloads', exact: true }).click();
+      const rows = panel.locator('section', { hasText: 'Saved with Alloy' }).getByRole('listitem');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.filter({ hasText: 'Harbour film.mp4' }).locator('.state')).toHaveText('Saved');
+      const unfinished = rows.filter({ hasText: 'Unfinished.mp4' }).locator('.state');
+      await expect(unfinished).toHaveText(/Interrupted|Not saved|Cancelled|no record/);
+      expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
+    } finally {
+      await again.close();
+    }
+  });
+
   test('the user can choose where each file goes, or change their mind', async ({ alloy }) => {
     await alloy.open('files.html');
     const panel = await alloy.panel('Downloads');
     await panel.getByRole('switch', { name: 'Ask where to save each file' }).click();
     const save = panel.getByRole('button', { name: /^Save / });
-    await save.click();
-    await answer(panel, 'Escape');
+    await answerDialog(panel, () => save.click(), 'Escape');
     await expect(panel.getByText('Cancelled')).toBeVisible();
     expect(alloy.files()).toEqual({});
-    await save.click();
-    await answer(panel, 'Return');
+    await answerDialog(panel, () => save.click(), 'Return');
     await expect(panel.locator('.state', { hasText: 'Saved' })).toBeVisible();
     expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
   });

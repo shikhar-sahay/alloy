@@ -431,6 +431,8 @@
 
 .tabs {
   display: flex;
+  /* A wide system font may need a second line. */
+  flex-wrap: wrap;
   gap: var(--s2);
   padding: var(--s1) var(--s4) var(--s2);
   border-bottom: 1px solid var(--border);
