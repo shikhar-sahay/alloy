@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import type { DownloadRecord } from '../../src/core/downloads.ts';
 import type { AlloyState, TabState } from '../../src/core/model.ts';
 import { element, frame, state, tab } from '../support.ts';
 import { expect, test, type Alloy } from './support/alloy.ts';
@@ -49,7 +50,71 @@ const busy: AlloyState = state({
   siteAccess: ['http://*/*', 'https://*/*'],
 });
 
+const file = (key: string, change: Partial<DownloadRecord>): DownloadRecord => ({
+  key,
+  chromeId: 1,
+  chromeStart: null,
+  name: `${key}.mp4`,
+  format: 'mp4',
+  status: 'completed',
+  error: null,
+  received: 48_600_000,
+  total: 48_600_000,
+  startedAt: 0,
+  endedAt: null,
+  source: null,
+  scope: null,
+  ...change,
+});
+const saveable = (id: number, title: string) => {
+  const t = video(id, title);
+  const player = t.frames[0]?.elements[0];
+  if (player) {
+    player.saving = {
+      block: null,
+      files: [
+        { fileId: 'f1', format: 'mp4', width: 1920, height: 1080 },
+        { fileId: 'f2', format: 'webm', width: null, height: null },
+      ],
+    };
+  }
+  return t;
+};
+
 const STATES: Record<string, AlloyState> = {
+  downloads: state({
+    tabs: [saveable(2, 'Tidepool ecology field notes'), saveable(1, LONG), video(3, 'Night radio')],
+    siteAccess: ['http://*/*', 'https://*/*'],
+    canDownload: true,
+    downloads: [
+      file('Low tide survey', { status: 'in-progress', received: 31_000_000 }),
+      file('Interview without a stated size', { status: 'in-progress', received: 2_400_000, total: null }),
+      file('Paused lecture', { status: 'paused', received: 9_000_000 }),
+      file('Harbour film', {}),
+      file(LONG, { status: 'interrupted', error: 'file-network' }),
+      file('Moved concert', { status: 'failed', error: 'left-scope' }),
+      file('Changed my mind', { status: 'cancelled' }),
+      file('From before the restart', { status: 'unknown' }),
+    ],
+  }),
+  'needs-permission': state({ tabs: [saveable(1, 'Tidepool ecology field notes')] }),
+  tracks: state({
+    tabs: [
+      tab(1, {
+        origin: 'https://queue.example',
+        title: 'Queue',
+        frames: [
+          frame([element({ kind: 'video', pip: 'available', paused: false })], {
+            title: 'Second movement',
+            artist: 'Fixture Orchestra',
+            tracks: { previous: true, next: true },
+          }),
+        ],
+      }),
+      video(2, 'Tidepool ecology field notes', { muted: true }),
+    ],
+    mutedTogether: [2],
+  }),
   empty: state(),
   busy,
   'long-title': state({ tabs: [video(1, LONG)], sessions: [session(1, 1)] }),
@@ -95,6 +160,8 @@ async function show(
 async function place(page: Page, name: string): Promise<void> {
   await page.waitForTimeout(150);
   await page.evaluate((s) => chrome.storage.session.set({ state: s }), STATES[name]);
+  if (name === 'tracks')
+    await page.evaluate(() => chrome.storage.local.set({ settings: { version: 2, trackButtons: true } }));
   await page.waitForTimeout(100);
 }
 
@@ -134,15 +201,16 @@ test('popup: every state fits and passes the accessibility audit', async ({ allo
 test('side panel: every view fits from 320 to 600 px and at 200% zoom', async ({ alloy }) => {
   for (const [label, width] of [
     ['320', 320],
+    ['360', 360],
     ['400', 400],
     ['480', 480],
     ['600', 600],
     ['zoomed', 290],
   ] as const) {
     const page = await show(alloy, 'sidepanel', 'busy', { width, height: 900 });
-    for (const view of ['Overview', 'Mixer', 'Settings']) {
+    for (const view of ['Overview', 'Mixer', 'Downloads', 'Settings']) {
       await page.getByRole('button', { name: view, exact: true }).click();
-      await place(page, 'busy');
+      await place(page, view === 'Downloads' ? 'downloads' : 'busy');
       await expectNoOverflow(page);
       await page.screenshot({ path: `${SHOTS}/panel-${view.toLowerCase()}-${label}.png`, fullPage: true });
       if (width === 400) await audit(page);
@@ -152,9 +220,9 @@ test('side panel: every view fits from 320 to 600 px and at 200% zoom', async ({
 });
 
 test('side panel: other states, and the light theme', async ({ alloy }) => {
-  for (const name of ['empty', 'permission', 'problems', 'long-title']) {
+  for (const name of ['empty', 'permission', 'problems', 'long-title', 'needs-permission', 'tracks']) {
     const page = await show(alloy, 'sidepanel', name, { width: 360, height: 900 });
-    for (const view of ['Overview', 'Mixer']) {
+    for (const view of ['Overview', 'Mixer', 'Downloads']) {
       await page.getByRole('button', { name: view, exact: true }).click();
       await place(page, name);
       await expectNoOverflow(page);
@@ -167,9 +235,9 @@ test('side panel: other states, and the light theme', async ({ alloy }) => {
   await settings.getByRole('button', { name: 'Settings', exact: true }).click();
   await settings.getByText('Light', { exact: true }).click();
   await expect(settings.locator('html')).toHaveAttribute('data-theme', 'light');
-  for (const view of ['Settings', 'Mixer', 'Overview']) {
+  for (const view of ['Settings', 'Mixer', 'Downloads', 'Overview']) {
     await settings.getByRole('button', { name: view, exact: true }).click();
-    await place(settings, 'busy');
+    await place(settings, view === 'Downloads' ? 'downloads' : 'busy');
     await settings.screenshot({ path: `${SHOTS}/panel-${view.toLowerCase()}-light.png`, fullPage: true });
     await audit(settings);
   }

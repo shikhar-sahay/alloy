@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test as base, chromium, expect, type BrowserContext, type Page } from '@playwright/test';
@@ -18,9 +19,15 @@ export class Alloy {
   readonly id: string;
   readonly speaker: Speaker;
   readonly errors: string[] = [];
+  /** Where Chrome puts files in this profile. */
+  readonly folder: string;
+  /** The unpacked extension this profile loaded. */
+  readonly extension: string;
   private panelPage: Page | null = null;
 
-  constructor(context: BrowserContext, id: string, speaker: Speaker) {
+  constructor(context: BrowserContext, id: string, speaker: Speaker, folder: string, extension: string) {
+    this.folder = folder;
+    this.extension = extension;
     this.context = context;
     this.id = id;
     this.speaker = speaker;
@@ -54,7 +61,7 @@ export class Alloy {
   }
 
   /** The side panel's page in a window of its own, which leaves the tab under test in front. */
-  async panel(view?: 'Overview' | 'Mixer' | 'Settings'): Promise<Page> {
+  async panel(view?: 'Overview' | 'Mixer' | 'Downloads' | 'Settings'): Promise<Page> {
     if (!this.panelPage || this.panelPage.isClosed()) {
       const opened = this.context.waitForEvent('page');
       const helper = await this.context.newPage();
@@ -116,6 +123,15 @@ export class Alloy {
     );
   }
 
+  /** The finished files in the download folder, by name, with a hash of what is in them. */
+  files(): Record<string, string> {
+    return Object.fromEntries(
+      readdirSync(this.folder)
+        .filter((name) => !name.endsWith('.crdownload') && !name.startsWith('.'))
+        .map((name) => [name, hash(join(this.folder, name))]),
+    );
+  }
+
   /** null means silent. */
   async hear(expected: Record<number, number | null>): Promise<void> {
     const tones = Object.keys(expected).map(Number);
@@ -142,6 +158,8 @@ export class Alloy {
   }
 }
 
+export const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+
 export const play = (page: Page) =>
   page
     .evaluate(() => 0)
@@ -156,23 +174,39 @@ export const play = (page: Page) =>
 interface Options {
   /** Loads a copy of the build that already holds site access, because Chrome's own prompt cannot be automated. */
   allSites: boolean;
+  /** The same for Chrome's download manager. permission.spec.ts answers the real prompt instead. */
+  mayDownload: boolean;
 }
 
 export const test = base.extend<Options & { alloy: Alloy }>({
   allSites: [false, { option: true }],
-  alloy: async ({ allSites }, provide) => {
+  mayDownload: [false, { option: true }],
+  alloy: async ({ allSites, mayDownload }, provide) => {
     const dir = mkdtempSync(join(tmpdir(), 'alloy-'));
-    let extension = DIST;
-    if (allSites) {
-      extension = join(dir, 'extension');
-      cpSync(DIST, extension, { recursive: true });
+    const extension = join(dir, 'extension');
+    cpSync(DIST, extension, { recursive: true });
+    if (allSites || mayDownload) {
       const file = join(extension, 'manifest.json');
       const manifest = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-      manifest.host_permissions = manifest.optional_host_permissions;
-      delete manifest.optional_host_permissions;
+      if (allSites) {
+        manifest.host_permissions = manifest.optional_host_permissions;
+        delete manifest.optional_host_permissions;
+      }
+      if (mayDownload) {
+        manifest.permissions = [...(manifest.permissions as string[]), 'downloads'];
+        delete manifest.optional_permissions;
+      }
       writeFileSync(file, JSON.stringify(manifest));
     }
-    const context = await chromium.launchPersistentContext(join(dir, 'profile'), {
+    const profile = join(dir, 'profile');
+    const folder = join(dir, 'Downloads');
+    mkdirSync(folder);
+    mkdirSync(join(profile, 'Default'), { recursive: true });
+    writeFileSync(
+      join(profile, 'Default', 'Preferences'),
+      JSON.stringify({ download: { default_directory: folder, prompt_for_download: false } }),
+    );
+    const context = await chromium.launchPersistentContext(profile, {
       channel: 'chromium',
       headless: false,
       viewport: null,
@@ -207,8 +241,13 @@ export const test = base.extend<Options & { alloy: Alloy }>({
       }
     }, id);
     await settings.close();
+    // Playwright takes downloads over by default. This hands them back to Chrome, with its own names and folder.
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+    await page.close();
     const speaker = new Speaker();
-    const alloy = new Alloy(context, id, speaker);
+    const alloy = new Alloy(context, id, speaker, folder, extension);
     await provide(alloy);
     speaker.close();
     await context.close();

@@ -1,0 +1,149 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, hash, NORMAL, test, type Alloy } from './support/alloy.ts';
+import { run } from './support/desktop.ts';
+
+const MP4 = hash(join(import.meta.dirname, '../fixtures/media/clip.mp4'));
+const SHOTS = 'test-results/screens';
+
+/** Presses keys in whatever window Chrome has in front, which is where its own prompts are. */
+async function answer(page: Page, ...keys: string[]): Promise<void> {
+  await page.waitForTimeout(1200);
+  for (const key of keys) {
+    run('xdotool', ['key', '--clearmodifiers', key]);
+    await page.waitForTimeout(250);
+  }
+}
+const allowed = (panel: Page) =>
+  panel.evaluate(() => chrome.permissions.contains({ permissions: ['downloads'] }));
+
+test.describe('with access to all sites', () => {
+  test.use({ allSites: true });
+
+  test('Chrome’s own prompt decides: dismissed, denied, allowed, taken back', async ({ alloy }) => {
+    await alloy.open('files.html?src=/slow/clip.mp4');
+    const panel = await alloy.panel('Downloads');
+    const save = panel.getByRole('button', { name: /^Save / });
+    const allow = panel.getByRole('button', { name: 'Allow downloads' });
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
+    await panel.screenshot({ path: `${SHOTS}/downloads-permission.png`, fullPage: true });
+
+    // Escape closes the prompt. Return presses Deny, which Chrome focuses first.
+    for (const keys of [['Escape'], ['Return']]) {
+      await allow.click();
+      await answer(panel, ...keys);
+      await expect(panel.getByText('Downloads are still off, and nothing was saved.')).toBeVisible();
+      expect(await allowed(panel)).toBe(false);
+      expect((await alloy.state()).canDownload).toBe(false);
+    }
+    await panel.screenshot({ path: `${SHOTS}/downloads-denied.png`, fullPage: true });
+
+    await allow.click();
+    await answer(panel, 'Tab', 'Return');
+    await expect(allow).toHaveCount(0);
+    // Access to sites is unchanged, and nothing else was added.
+    const held = await panel.evaluate(() => chrome.permissions.getAll());
+    expect(held.permissions).toHaveLength(7);
+
+    // It works at once, and in a worker that starts later.
+    await save.click();
+    await expect.poll(() => alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
+    await alloy.stopWorker();
+    await save.click();
+    await expect(panel.getByText(/ KB of 64 KB/)).toBeVisible();
+
+    // Taken back in the middle of a download: Chrome finishes it, and Alloy stops claiming to know.
+    await alloy.panel('Settings');
+    await panel.getByRole('button', { name: 'Remove access' }).last().click();
+    await alloy.panel('Downloads');
+    await expect(panel.getByText('Chrome has no record of how this ended')).toBeVisible();
+    expect(await allowed(panel)).toBe(false);
+    await expect.poll(() => alloy.files()).toMatchObject({ 'Harbour film (1).mp4': MP4 });
+    // Chrome does not ask twice for something the user already agreed to.
+    await allow.click();
+    await expect.poll(() => allowed(panel)).toBe(true);
+    await expect(panel.getByText('Chrome has no record of how this ended')).toHaveCount(0);
+  });
+
+  test('an update keeps preferences, frees captured sound and takes over open pages', async ({ alloy }) => {
+    const tone = await alloy.tone(440);
+    const video = await alloy.open('video.html');
+    await alloy.capture(tone);
+    const panel = await alloy.panel('Mixer');
+    await panel.getByRole('slider', { name: 'Volume of 440 Hz tone' }).fill('25');
+    await alloy.hear({ 440: NORMAL - 12 });
+    // Settings as version 0.1 stored them.
+    await panel.evaluate(() =>
+      chrome.storage.local.set({
+        settings: { version: 1, theme: 'light', skipSeconds: 30, loadArtwork: false, retired: 'x' },
+      }),
+    );
+    await updateExtension(alloy, panel);
+
+    const after = await alloy.panel('Settings');
+    expect(await after.evaluate(() => chrome.runtime.getManifest().version)).toBe('9.9.9');
+    await expect(after.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(after.getByRole('radio', { name: '30 s' })).toBeChecked();
+    await expect(after.getByRole('switch', { name: 'Show artwork' })).not.toBeChecked();
+    // Capture ended with the old version, is not restarted, and the tab is back to normal.
+    expect(await alloy.sessions()).toEqual([]);
+    await alloy.hear({ 440: NORMAL });
+    // Pages that were already open answer to the new version without a reload.
+    await alloy.panel('Overview');
+    await after.getByRole('button', { name: /^Play Harbour lights/ }).click();
+    await expect.poll(() => video.locator('#v').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+    await after.getByRole('button', { name: /^Pause Harbour lights/ }).click();
+    await expect.poll(() => video.locator('#v').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  });
+});
+
+/** Puts a newer version in place and lets Chrome load it, as an update does. */
+async function updateExtension(alloy: Alloy, panel: Page): Promise<void> {
+  const file = join(alloy.extension, 'manifest.json');
+  const manifest = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  writeFileSync(file, JSON.stringify({ ...manifest, version: '9.9.9' }));
+  // Chrome reloads an unpacked extension only in Developer mode, which is how a person would have it.
+  const settings = await alloy.context.newPage();
+  await settings.goto('chrome://extensions');
+  await settings.evaluate(() =>
+    (
+      chrome as unknown as {
+        developerPrivate: { updateProfileConfiguration: (c: object) => Promise<void> };
+      }
+    ).developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }),
+  );
+  await settings.close();
+  await panel.evaluate(() => chrome.runtime.reload()).catch(() => undefined);
+  await panel.close();
+  await expect
+    .poll(async () => {
+      const page = await alloy.context.newPage();
+      const version = await page
+        .goto(alloy.url('sidepanel'))
+        .then(() => page.evaluate(() => chrome.runtime.getManifest().version))
+        .catch(() => null);
+      await page.close();
+      return version;
+    })
+    .toBe('9.9.9');
+}
+
+test.describe('with a folder prompt', () => {
+  test.use({ allSites: true, mayDownload: true });
+
+  test('the user can choose where each file goes, or change their mind', async ({ alloy }) => {
+    await alloy.open('files.html');
+    const panel = await alloy.panel('Downloads');
+    await panel.getByRole('switch', { name: 'Ask where to save each file' }).click();
+    const save = panel.getByRole('button', { name: /^Save / });
+    await save.click();
+    await answer(panel, 'Escape');
+    await expect(panel.getByText('Cancelled')).toBeVisible();
+    expect(alloy.files()).toEqual({});
+    await save.click();
+    await answer(panel, 'Return');
+    await expect(panel.locator('.state', { hasText: 'Saved' })).toBeVisible();
+    expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
+  });
+});
