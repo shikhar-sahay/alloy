@@ -182,19 +182,19 @@ Only accessible, authorized resources. Keep direct files, segmented streams, rem
 
 | ID | Feature | Description | User value | Priority | Phase | Dependencies | Feasibility | Preliminary acceptance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DLD-001 | Resource detection | Identify eligible downloadable candidates | Find resources that can be saved | Core | M6 | F-DLD | Discovery | Resource discovery distinguishes eligible direct fixtures from unsupported representations. |
-| DLD-002 | Direct MP4 and WebM | Recognize accessible direct video files | Save common media formats | Core | M6 | DLD-001, F-DLD | Discovery | Authorized MP4 and WebM fixtures are identified and saved intact. |
-| DLD-003 | Formats and resolutions | Show discoverable source variants | Choose a suitable file | Planned | M6 | DLD-001 | Discovery | Only independently known formats and resolutions appear. |
-| DLD-004 | Chrome download handoff | Start an explicit authorized browser download | Use standard download handling | Core | M6 | F-DLD, INT-006 | Discovery | Browser state confirms an authorized download and denial produces a clear result. |
-| DLD-005 | Progress and status | Observe browser download state | Track completion and failure | Core | M6 | DLD-004 | Discovery | Progress, completion, pause, and interruption use confirmed browser state. |
+| DLD-001 | Resource detection | Identify eligible downloadable candidates | Find resources that can be saved | Core | M3 | F-DLD | Discovery | Resource discovery distinguishes eligible direct fixtures from unsupported representations. |
+| DLD-002 | Direct MP4 and WebM | Recognize accessible direct video files | Save common media formats | Core | M3 | DLD-001, F-DLD | Discovery | Authorized MP4 and WebM fixtures are identified and saved intact. |
+| DLD-003 | Formats and resolutions | Show discoverable source variants | Choose a suitable file | Planned | M3 | DLD-001 | Discovery | Only independently known formats and resolutions appear. |
+| DLD-004 | Chrome download handoff | Start an explicit authorized browser download | Use standard download handling | Core | M3 | F-DLD, INT-006 | Discovery | Browser state confirms an authorized download and denial produces a clear result. |
+| DLD-005 | Progress and status | Observe browser download state | Track completion and failure | Core | M3 | DLD-004 | Discovery | Progress, completion, pause, and interruption use confirmed browser state. |
 | DLD-006 | Download queue | Coordinate eligible queued jobs | Organize multiple downloads | Planned | M6 | DLD-005 | Discovery | Queued jobs start according to documented ordering, including interruption behavior. |
-| DLD-007 | Download history | Show Alloy-managed download records | Find prior Alloy activity | Planned | M6 | DLD-005, Privacy specification | Candidate | Users can view and clear Alloy records with browser history scope explained. |
-| DLD-008 | File naming | Apply validated naming preferences | Keep files recognizable and organized | Planned | M6 | DLD-004 | Candidate | Valid names apply and conflicting or unsafe names are handled predictably. |
+| DLD-007 | Download history | Show Alloy-managed download records | Find prior Alloy activity | Planned | M3 | DLD-005, Privacy specification | Candidate | Users can view and clear Alloy records with browser history scope explained. |
+| DLD-008 | File naming | Apply validated naming preferences | Keep files recognizable and organized | Planned | M3 | DLD-004 | Candidate | Valid names apply and conflicting or unsafe names are handled predictably. |
 | DLD-009 | Unprotected HLS | Evaluate eligible authorized HLS stream processing | Save a supported segmented source | Exploratory | M6 follow-up | F-SEG | Review | A policy-reviewed owned fixture is reconstructed with verified segment order and bounds. |
 | DLD-010 | Unprotected DASH | Evaluate eligible authorized DASH stream processing | Save another supported segmented format | Exploratory | M6 follow-up | F-SEG | Review | A policy-reviewed owned fixture reconstructs supported representations and rejects excluded inputs. |
 | DLD-011 | Audio-only export | Export audio from authorized media | Keep a useful audio version | Exploratory | M6 follow-up | F-SEG | Review | Supported authorized input yields playable audio of expected duration and no video. |
 | DLD-012 | Format conversion | Evaluate re-encoding of authorized media | Produce a usable target format | Exploratory | M6 follow-up | F-SEG | Review | Approved conversion documents input and output formats, resource bounds, and verified playable outputs. |
-| DLD-013 | Unsupported explanations | Explain protected, inaccessible and unknown cases | Set accurate expectations | Core | M6 | F-DLD, INT-009 | Candidate | An excluded fixture offers an explanation without an export action. |
+| DLD-013 | Unsupported explanations | Explain protected, inaccessible and unknown cases | Set accurate expectations | Core | M3 | F-DLD, INT-009 | Candidate | An excluded fixture offers an explanation without an export action. |
 | DLD-014 | Remuxing | Evaluate repackaging eligible tracks into a compatible container | Save an authorized resource in a usable container | Exploratory | M6 follow-up | F-SEG | Review | An approved fixture produces playable synchronized output with the expected streams and measured resource bounds. |
 
 ## Subtitle Management

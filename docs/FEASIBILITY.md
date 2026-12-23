@@ -84,6 +84,8 @@ Use owned or explicitly authorized fixtures. Use normal browser permission and a
 
 ## F-DLD — Direct resource downloads
 
+The initial authorized direct-file slice is scheduled for [M3](ROADMAP.md#m3-direct-media-contract). Review browser permission, redirect and cancellation behavior with owned direct fixtures before committing to wider eligibility. F-SEG remains a separate gate.
+
 - **Question and value** Which authorized direct resources can Alloy identify and hand off to Chrome within platform and policy constraints?
 - **Assumptions** An accessible media element does not establish download authorization or a direct resource. Treat ambiguous, inaccessible, and protected inputs as ineligible.
 - **Experiment** Review Chrome Web Store policy for the proposed workflows. Use owned direct MP4 and WebM fixtures, known variant metadata, explicit user initiation and Chrome download status. Include missing resources, unknown formats and fixtures designated as excluded. Exercise denial, failure, interruption, and naming.

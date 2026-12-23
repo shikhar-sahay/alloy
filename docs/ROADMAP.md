@@ -51,16 +51,27 @@ M0–M9 define the proposed delivery sequence. Advance by reviewed evidence and 
 
 **Complete, with human checks pending.** The assignment widened M2 beyond the scope above. Besides the foundation, it delivered a working slice of M3 (discovery, playback, tab mute), M4 (per-tab and master volume, capture lifecycle) and M5 (speed, skipping, native Picture-in-Picture). Those milestones keep everything else in their scope. See [status](STATUS.md) and the [implementation record](FEATURES.md#implementation-record).
 
+### ALLOY-M2-02 — Independent audit and production hardening
+
+Playback targeting, seeking, speed, artwork, interface refinement, and regression coverage. Maintain the production volume ceiling while documenting requirements for M4. Prepare authorized direct downloads for M3.
+
 ## M3 — Core Media Centre
 
-- **Objective** Make supported browsing media discoverable and controllable.
-- **Scope** Discovery and metadata, capability-aware cross-tab state, unified overview, basic controls and native tab muting.
-- **Dependencies** M2 contracts and validated discovery, permission and playback cases.
-- **Deliverables** Media registry, supported actions, and scoped controls in core surfaces.
-- **Acceptance** Multiple fixture tabs and elements report accurate identity, state and actions across navigation. Unsupported and unavailable behavior is visible.
-- **Exit** Evidence covers relevant frame, lifecycle, permission and error cases.
-- **Exclusions** Capture-based volume, EQ, advanced playback and media extraction.
-- **Outstanding risks** Restricted frames, inaccessible player types, and stale state.
+- **Objective** Complete the core Media Centre and deliver the initial authorized direct-media download workflow.
+- **Scope** Group playback and mute, eligible track navigation, active-source indicators, update handling, and authorized direct MP4 and WebM download management.
+- **Dependencies** M2 messaging, targeting, capabilities and settings. Confirm F-DLD eligibility and review Chrome Web Store policy before enabling download initiation.
+- **Deliverables** Complete the supported Media Centre workflows and add direct-file initiation, progress, cancellation, history, safe filename handling, and eligibility explanations.
+- **Acceptance** Multiple fixture tabs and elements report accurate identity, state and outcomes across navigation. Owned or explicitly authorized direct files download intact after user action, with confirmed progress, cancellation, error and retention behavior. Denied permission and ineligible resources receive actionable feedback.
+- **Exit** Evidence covers frame, update, lifecycle, permission and error cases, authorization scope, and build and browser regressions.
+- **Exclusions** Advanced audio, segmented streams, remuxing, transcoding, audio export, queueing and any protection circumvention.
+- **Outstanding risks** Restricted frames, inaccessible player types, stale state, download permission UX, redirect handling, and policy review.
+
+#### M3 direct-media contract
+
+- Start with user-selected, accessible, unprotected direct MP4 and WebM files and clear authorization. Keep ambiguous links, player blobs, manifests, protected streams, and media that depends on credentials or access controls out of the initial eligibility set.
+- In M3, add narrow contracts in `src/core/messaging.ts` and capability checks in `src/core/capabilities.ts`. Keep validated download intents and their Chrome IDs in a dedicated worker module. Request optional `downloads` permission after an explanation and a user action. Keep Chrome’s record authoritative for progress, termination and cancellation. [Chrome Downloads API](https://developer.chrome.com/docs/extensions/reference/api/downloads)
+- Sanitize suggested basenames, keep paths user-controlled, and distinguish Alloy’s local activity records from Chrome history and saved files. Define retention and deletion before enabling history. Validate immediate failures, invalid formats, unavailable resources, redirects leaving the approved scope, denied access, cancellation and interrupted sessions with controlled fixtures.
+- Design state transitions and the representation model so M6 can add queues and separately gated processing without changing the direct-file authorization boundary.
 
 ## M4 — Audio Infrastructure
 
@@ -87,9 +98,9 @@ M0–M9 define the proposed delivery sequence. Advance by reviewed evidence and 
 ## M6 — Downloads, Subtitles and Transcripts
 
 - **Objective** Support authorized resource and text-track workflows.
-- **Scope** Direct-file downloads and status, subtitle discovery/export/conversion, searchable accessible transcripts, and separate evaluation of floating captions and advanced processing.
-- **Dependencies** M3 capability model, M5 seeking for transcript links, and reviewed policy and resource boundaries.
-- **Deliverables** Download manager, subtitle tools, transcript workspace and follow-up findings.
+- **Scope** Extend the M3 manager with queues and separately validated advanced processing. Add subtitle discovery/export/conversion, searchable accessible transcripts, and evaluation of floating captions.
+- **Dependencies** M3 direct-download and capability contracts, M5 seeking for transcript links, and review of policy and resource boundaries for each advanced workflow.
+- **Deliverables** Queue, subtitle tools, transcript workspace, and separate decisions and findings for unprotected segmented streams, remuxing, conversion and authorized audio export.
 - **Acceptance** Authorized fixtures complete supported workflows. Excluded inputs and inaccessible tracks are clearly handled.
 - **Exit** Review permissions, authorization messaging, local data handling and separate advanced-path evidence.
 - **Exclusions** Circumvention, universal downloads, or mandatory transcription and external AI.

@@ -53,7 +53,7 @@ test('volume, mute and stop do what they say', async ({ alloy }) => {
   await expect.poll(() => alloy.contexts('OFFSCREEN_DOCUMENT')).toBe(0);
 });
 
-test('three tabs are independent, and master scales all of them', async ({ alloy }) => {
+test('three tabs are independent, and master scales all of them', async ({ alloy }, info) => {
   const a = await alloy.tone(A);
   const b = await alloy.tone(B);
   const c = await alloy.tone(C, OTHER_SITE);
@@ -66,6 +66,7 @@ test('three tabs are independent, and master scales all of them', async ({ alloy
   await alloy.hear({ [A]: at(0.25), [B]: at(0.5), [C]: null });
   await panel.getByRole('slider', { name: 'Master volume' }).fill('50');
   await alloy.hear({ [A]: at(0.125), [B]: at(0.25), [C]: null });
+  await panel.locator('#root').screenshot({ path: info.outputPath('mixer-managed.png') });
 
   // With several sessions the audio page stays open, so a leaked stream would keep its tab silent.
   await panel.getByRole('button', { name: 'Stop volume control for 440 Hz tone' }).click();

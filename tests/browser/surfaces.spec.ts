@@ -223,16 +223,18 @@ test('settings take effect, persist, and stay in step between two views', async 
   const second = await alloy.context.newPage();
   await second.goto(alloy.url('sidepanel'));
   await second.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(first.getByRole('switch', { name: 'Show artwork' })).toBeChecked();
   await first.getByText('30 s').click();
   await first.getByRole('switch', { name: 'Show artwork' }).click();
   await expect(second.getByRole('radio', { name: '30 s' })).toBeChecked();
-  await expect(second.getByRole('switch', { name: 'Show artwork' })).toBeChecked();
+  await expect(second.getByRole('switch', { name: 'Show artwork' })).not.toBeChecked();
   await second.reload();
   await expect(second.getByRole('radio', { name: '30 s' })).toBeChecked();
+  await expect(second.getByRole('switch', { name: 'Show artwork' })).not.toBeChecked();
   await second.getByRole('button', { name: 'Reset', exact: true }).click();
   await second.getByRole('button', { name: 'Confirm reset' }).click();
   await expect(first.getByRole('radio', { name: '10 s' })).toBeChecked();
-  await expect(first.getByRole('switch', { name: 'Show artwork' })).not.toBeChecked();
+  await expect(first.getByRole('switch', { name: 'Show artwork' })).toBeChecked();
 });
 
 test('a popup and a side panel show the same volume', async ({ alloy }) => {

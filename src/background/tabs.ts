@@ -92,7 +92,7 @@ export class TabRegistry {
   /** Takes a report from a page agent. Which page it came from is Chrome's word, not the report's. */
   async report(report: FrameReport, sender: chrome.runtime.MessageSender): Promise<void> {
     const { tab, frameId, documentId, documentLifecycle } = sender;
-    if (tab?.id === undefined || frameId === undefined || !documentId) return;
+    if (tab?.id === undefined || frameId === undefined || !documentId || !webOrigin(tab.url)) return;
     if (documentLifecycle && documentLifecycle !== 'active') return;
     const tabId = tab.id;
     if (report.elements.length > 0) await this.add(tab, tabId);

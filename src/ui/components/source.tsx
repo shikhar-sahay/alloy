@@ -291,7 +291,7 @@ export function PlayerCard({ source }: { source: Source }) {
           onClick={() => void send('tab.focus', { tabId: source.tabId })}
         />
       </div>
-      <Progress key={playerKey(player)} player={player} title={source.title} />
+      <Progress key={`progress:${playerKey(player)}`} player={player} title={source.title} />
       <div className="transport">
         <div />
         <div>
@@ -319,7 +319,7 @@ export function PlayerCard({ source }: { source: Source }) {
           />
         </div>
       </div>
-      <SpeedControl key={playerKey(player)} player={player} />
+      <SpeedControl key={`speed:${playerKey(player)}`} player={player} />
     </section>
   );
 }

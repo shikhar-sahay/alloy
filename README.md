@@ -2,7 +2,7 @@
 
 **One extension. Complete media control.** Alloy is an all-in-one media toolkit in development for Google Chrome. Its goal is to give you one place to find what’s playing, control eligible sources, and carry your audio and playback preferences across tabs.
 
-**Status** · Early development, not in the Chrome Web Store · Chrome 116 or newer · Manifest V3 · [What works today](#what-works-today)
+**Status** · Early development · Chrome Manifest V3 · [Compatibility and verification](docs/STATUS.md#limits-of-the-evidence)
 
 [What works today](#what-works-today) · [Product experience](#product-experience) · [Planned capabilities](#planned-capabilities) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Getting started](#getting-started) · [Documentation](#documentation)
 
@@ -10,16 +10,17 @@
 
 | | |
 | --- | --- |
-| ![Alloy popup with a video and two tabs under volume control](docs/assets/screenshots/popup.png) | ![Alloy mixer in the side panel](docs/assets/screenshots/mixer.png) |
+| ![Alloy popup with a playing video, artwork, and expanded speed controls](docs/assets/screenshots/m2-02-popup.png) | ![Alloy side-panel Overview with the same playing source](docs/assets/screenshots/m2-02-overview.png) |
 
-*The real interface, showing sample data.*
+*Browser captures of the built extension controlling an owned media fixture.*
 
 - **Find what is playing** in the current tab, or in every tab once you allow site access.
-- **Control it from one place.** Play, pause, seek, skip, change speed, open Picture-in-Picture, or jump to the tab.
+- **Control it from one place.** Play, pause, seek within the source's available timeline, request a speed from 0.1× to 16×, open Picture-in-Picture, or jump to the tab.
+- **Identify media at a glance.** Eligible cover artwork is enabled for new preferences and can be turned off in Settings.
 - **Balance tabs.** Give each tab its own volume and mute, with a master level for the tabs you manage.
 - **Get your sound back.** Stopping, closing, a failure, or a move to another site returns the tab to normal.
 
-Limits worth knowing: volume control has to be turned on in each tab, because Chrome requires it. It delays that tab's sound by roughly 70 ms. Volume does not go above 100% yet. Sites that build their sound without a normal player can be mixed but not paused. [Full status](docs/STATUS.md)
+Volume control requires activation in each tab and stays within 0–100%. The recorded virtual-speaker tests observed roughly 75 ms of added delay. Timeline and speed availability depend on the browser and player. [Full status](docs/STATUS.md)
 
 ## Product experience
 
@@ -95,8 +96,8 @@ flowchart TD
 | --- | --- | --- |
 | **M0** | Repository initialization, specification, and presentation | Complete |
 | **M1** | Technical discovery and feasibility | Complete, see [findings](docs/findings/ALLOY-M1-01.md) |
-| **M2** | Engineering foundation and first working version | Complete, human checks pending |
-| **M3** | Core Media Centre | Planned |
+| **M2** | Engineering foundation, playback fixes and interface refinement | Engineering changes delivered |
+| **M3** | Core Media Centre and initial authorized direct-media downloads | Next assignment |
 | **M4** | Audio infrastructure | Planned |
 | **M5** | Advanced playback | Planned |
 | **M6** | Downloads, subtitles, and transcripts | Planned |
@@ -112,7 +113,7 @@ Alloy’s design keeps media processing and preferences local by default, with m
 
 ## Getting started
 
-You need Node 22.18 or newer and Chrome 116 or newer.
+Use Node 22.18 or newer and an up-to-date Chrome build. The manifest minimum is Chrome 116, with a bounded playback smoke test at that version. [Compatibility details](docs/STATUS.md#limits-of-the-evidence)
 
 ```sh
 git clone https://github.com/shikhar-sahay/alloy.git

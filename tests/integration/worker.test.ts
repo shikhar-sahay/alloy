@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { AlloyState } from '../../src/core/model.ts';
 import { SETTINGS_VERSION } from '../../src/core/settings.ts';
 import { element } from '../support.ts';
-import { createChrome } from './fake-chrome.ts';
+import { createChrome, ID } from './fake-chrome.ts';
 
 let fake: ReturnType<typeof createChrome>;
 
@@ -218,6 +218,25 @@ test('granting and revoking access updates where the page agent runs', async () 
   await settled(() => expect(state().siteAccess).toEqual([]));
   expect(fake.chrome.scripting.unregisterContentScripts).toHaveBeenCalled();
   expect(fake.chrome.scripting.registerContentScripts).not.toHaveBeenCalled();
+});
+
+test('a delayed agent report cannot repopulate a tab after Chrome hides its address', async () => {
+  fake.addTab(1);
+  await fake.send('state.refresh');
+  await new Promise((resolve) =>
+    fake.events.onMessage.emit(
+      { to: 'worker', type: 'agent.report', params: report() },
+      {
+        id: ID,
+        url: 'https://site1.test/',
+        tab: { id: 1, audible: true, windowId: 1 },
+        frameId: 0,
+        documentId: 'old',
+      },
+      resolve,
+    ),
+  );
+  expect(state().tabs[0]).toMatchObject({ origin: null, frames: [] });
 });
 
 test('settings persist, merge and reach the running audio', async () => {

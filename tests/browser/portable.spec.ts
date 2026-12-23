@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile, cp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import type { AlloyState } from '../../src/core/model.ts';
 import { SITE } from '../fixtures/server.ts';
 import { DIST } from './support/desktop.ts';
 
@@ -61,7 +62,7 @@ const rate = (page: Page) =>
 
 test('the lead player survives a pause and both surfaces follow site changes and a feed replacement', async ({
   surfaces: { media, panel, popup, context },
-}) => {
+}, info) => {
   const card = player(panel);
   const quick = player(popup);
   for (let i = 0; i < 2; i++) {
@@ -77,6 +78,8 @@ test('the lead player survives a pause and both surfaces follow site changes and
   await media.bringToFront();
   await media.locator('#current').evaluate((video: HTMLVideoElement) => video.play());
   await expect(card.getByRole('button', { name: /^Pause / })).toBeVisible();
+  await expect(popup.getByRole('region', { name: 'Other media sources' })).toBeVisible();
+  await popup.locator('#root').screenshot({ path: info.outputPath('popup-multiple.png') });
   await media.evaluate(() => {
     const old = document.querySelector<HTMLVideoElement>('#current');
     if (!old) throw new Error('Missing current fixture');
@@ -170,7 +173,7 @@ test('responsive surfaces show actual controls and pass automated accessibility 
     expect(await popup.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await player(popup).locator('.speed-controls summary').click();
-  await popup.screenshot({ path: info.outputPath('popup-speed.png') });
+  await popup.locator('#root').screenshot({ path: info.outputPath('popup-speed.png') });
   for (const page of [popup, panel]) {
     const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
     expect(audit.violations.map((item) => item.id)).toEqual([]);
@@ -183,6 +186,7 @@ test('responsive surfaces show actual controls and pass automated accessibility 
   await panel.screenshot({ path: info.outputPath('settings-light.png') });
   await panel.getByRole('button', { name: 'Mixer', exact: true }).click();
   await panel.screenshot({ path: info.outputPath('mixer-light.png') });
+  await expect(panel.getByRole('heading', { name: 'Tab audio' })).toBeVisible();
 });
 
 test('eligible artwork loads by default and saved opt-out suppresses images', async ({
@@ -197,10 +201,8 @@ test('eligible artwork loads by default and saved opt-out suppresses images', as
     const path = new URL(route.request().url()).pathname;
     if (path === '/cover.png') return route.fulfill({ path: join(DIST, 'icons', '128.png') });
     if (path === '/video.webm') {
-      return route.fulfill({
-        path: join(import.meta.dirname, '../fixtures/media/clip.webm'),
-        contentType: 'video/webm',
-      });
+      const response = await route.fetch({ url: `${SITE}/media/clip.webm` });
+      return route.fulfill({ response });
     }
     if (path !== '/') return route.fulfill({ status: 404, body: '' });
     await route.fulfill({
@@ -214,8 +216,14 @@ test('eligible artwork loads by default and saved opt-out suppresses images', as
   await expect(picture).toHaveAttribute('data-loaded', 'true');
   await expect(picture).toHaveAttribute('referrerpolicy', 'no-referrer');
   await expect(player(popup).locator('.artwork img')).toHaveAttribute('data-loaded', 'true');
-  await popup.screenshot({ path: info.outputPath('popup-artwork.png') });
-  await panel.screenshot({ path: info.outputPath('overview-artwork.png') });
+  await expect(player(popup).getByRole('slider', { name: 'Position in Harbour recording' })).toBeEnabled();
+  await player(popup)
+    .getByRole('button', { name: /^Play / })
+    .click();
+  await expect(player(panel).getByRole('button', { name: /^Pause / })).toBeVisible();
+  await player(popup).locator('.speed-controls summary').press('Enter');
+  await popup.locator('#root').screenshot({ path: info.outputPath('popup-artwork.png') });
+  await panel.locator('#root').screenshot({ path: info.outputPath('overview-artwork.png') });
   await media
     .locator('meta[property="og:image"]')
     .evaluate((el) => el.setAttribute('content', '/missing.png'));
@@ -233,6 +241,46 @@ test('eligible artwork loads by default and saved opt-out suppresses images', as
   await panel.getByRole('button', { name: 'Overview', exact: true }).click();
   await expect(player(panel).locator('.artwork img')).toHaveCount(0);
   await expect(player(popup).locator('.artwork img')).toHaveCount(0);
+});
+
+test('replaced player targets are refused and a live player exposes no seek controls', async ({
+  surfaces: { media, panel },
+}, info) => {
+  const card = player(panel);
+  await expect(card.getByRole('slider')).toBeEnabled();
+  const oldTarget = await panel.evaluate(async () => {
+    const snapshot = (await chrome.storage.session.get('state')).state as AlloyState | undefined;
+    const source = snapshot?.tabs.find((tab) => tab.frames.length > 0);
+    const frame = source?.frames[0];
+    const player = frame?.elements.find((element) => element.visible && element.hasSource);
+    if (!source || !frame || !player) throw new Error('Missing fixture target');
+    return { tabId: source.tabId, documentId: frame.documentId, mediaId: player.mediaId };
+  });
+  await media.locator('#current').evaluate((video: HTMLVideoElement) => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Missing fixture canvas');
+    context.fillRect(0, 0, 20, 20);
+    video.srcObject = canvas.captureStream(1);
+    context.fillRect(2, 2, 10, 10);
+  });
+  await expect(card.getByRole('slider')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /Forward/ })).toHaveAttribute('aria-disabled', 'true');
+  const rejected: unknown = await panel.evaluate(
+    (target) =>
+      chrome.runtime.sendMessage({
+        to: 'worker',
+        type: 'media.command',
+        params: { target, action: 'play', value: null },
+      }),
+    oldTarget,
+  );
+  expect(rejected).toMatchObject({ ok: false, code: 'stale-target' });
+  await expect.poll(() => paused(media)).toBe(true);
+  await panel.screenshot({ path: info.outputPath('live-source.png') });
+  await media.goto('about:blank');
+  await expect(panel.getByRole('heading', { name: 'No media found' })).toBeVisible();
+  await panel.screenshot({ path: info.outputPath('empty.png') });
 });
 
 test('synthetic audio exposes peak overload even when each channel is within unity gain', async ({
