@@ -22,14 +22,22 @@ async function answerPrompt(page: Page, ...keys: string[]): Promise<void> {
   await press(page, keys);
 }
 
-/** The Save As dialog is a window of its own. */
-async function answerDialog(page: Page, open: () => Promise<void>, key: string): Promise<void> {
+/**
+ * The Save As dialog is a window of its own, drawn by the desktop. Whether Return presses its button depends on
+ * the toolkit version, so the caller can name the button's own shortcut as well.
+ */
+async function answerDialog(page: Page, open: () => Promise<void>, ...keys: string[]): Promise<void> {
   await page.bringToFront();
   const before = focused();
   await open();
   await expect.poll(focused, { message: 'the dialog opens', timeout: 15_000 }).not.toBe(before);
+  const dialog = focused();
   await page.waitForTimeout(1000);
-  await press(page, [key]);
+  for (const key of keys) {
+    if (focused() !== dialog) break;
+    await press(page, [key]);
+    await page.waitForTimeout(700);
+  }
   await expect.poll(focused, { message: 'the dialog closes' }).toBe(before);
 }
 const allowed = (panel: Page) =>
@@ -187,7 +195,7 @@ test.describe('with a folder prompt', () => {
     await answerDialog(panel, () => save.click(), 'Escape');
     await expect(panel.getByText('Cancelled')).toBeVisible();
     expect(alloy.files()).toEqual({});
-    await answerDialog(panel, () => save.click(), 'Return');
+    await answerDialog(panel, () => save.click(), 'Return', 'alt+s');
     await expect(panel.locator('.state', { hasText: 'Saved' })).toBeVisible();
     expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
   });

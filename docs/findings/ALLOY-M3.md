@@ -54,7 +54,7 @@ A newer version was put in place and loaded by Chrome while a tab was captured. 
 
 ## Hosted run
 
-The [first hosted run](https://github.com/shikhar-sahay/alloy/actions/runs/51433538802) of `129329e` passed 64 of 67 browser tests. One failure was a product flaw: with the runner's wider system font, four navigation tabs overflowed a 290 px panel. The row now wraps, and a test widens the text on purpose. The other two were tests that did not wait: one clicked Save before the worker had reported the permission, and one assumed that the Save As dialog opens within 1.2 s. Both now wait for the condition, and passed with four busy processes beside them.
+The [first hosted run](https://github.com/shikhar-sahay/alloy/actions/runs/51433538802) of `129329e` passed 64 of 67 browser tests. One failure was a product flaw: with the runner's wider system font, four navigation tabs overflowed a 290 px panel. The row now wraps, and a test widens the text on purpose. The other two were test faults. One clicked Save before the worker had reported the permission. The other drove the Save As dialog by a fixed wait and the Return key, which left the dialog open on the runner although Escape closed it. It now waits for the window and also uses the button's own shortcut.
 
 ## Open
 
