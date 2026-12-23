@@ -42,7 +42,7 @@ The build makes two passes. Extension pages and the worker share ES modules. The
 
 - **One writer.** Only `StateStore` writes media state and only `Preferences` writes settings. Changes are functions applied to the latest value, so parallel events cannot overwrite each other.
 - **Views subscribe to storage.** Both surfaces render from the same snapshot and hear about changes through `storage.onChanged`. They cannot disagree, and an open panel does not keep the worker awake. See [ADR-013](DECISIONS.md#adr-013--shared-state-through-session-storage).
-- **Position is extrapolated.** A report carries the position and when it was read. Views move the clock themselves, so nothing is sent while media simply plays.
+- **Position is extrapolated.** A report carries the position, the time it was read and whether playback is advancing. The timeline holds an input preview during a drag and submits the final value. Views return to the confirmed position after the worker records a command result.
 - **Tabs with nothing to show are dropped**, so state never becomes a list of what the user has open.
 
 ## Messaging
@@ -64,9 +64,9 @@ To add a request, add it to the contract. The compiler then requires a handler.
 
 - The agent runs where Chrome allows it: in a tab where the user opened Alloy (`activeTab`), and on sites the user granted. It covers the document, open and closed shadow roots, and permitted frames.
 - It listens for media events and added elements. It reports on real changes only.
-- A target is a tab, a `documentId` and an element id. Commands to a replaced page or removed element fail with `stale-target`.
+- A target is a tab, a `documentId` and an element id. The agent rotates the id when the media resource changes and discards detached references. Discovery ranks playing, usable and visible players, using recent playback to break ties.
 - Commands go through `chrome.scripting.executeScript`. Chrome checks the grant again each time, and a click in Alloy counts as a user action in the page, which playback and Picture-in-Picture need.
-- The agent reads back the result of a seek or rate change, because some media ignores them silently.
+- The agent clamps seeks to the nearest reachable range and waits for browser completion. It reads back playback and rate outcomes. The worker applies the result snapshot before it acknowledges the command and prefers newer frame observations over older scan data.
 
 ## Capabilities
 

@@ -1,6 +1,17 @@
 // The shapes shared by every context. The worker owns AlloyState; everything else reads it.
 import type { ErrorCode } from './errors.ts';
-import { bool, finite, int, list, nullable, object, oneOf, text, type Checked } from './validate.ts';
+import {
+  bool,
+  finite,
+  int,
+  list,
+  nullable,
+  object,
+  oneOf,
+  parseUrl,
+  text,
+  type Checked,
+} from './validate.ts';
 
 export const LIMITS = { text: 300, url: 2048, elements: 50 } as const;
 export const PLAYBACK_RATE = { min: 0.1, max: 16 } as const;
@@ -89,9 +100,18 @@ export type MediaAction = (typeof MEDIA_ACTIONS)[number];
 
 /** Alloy works on ordinary web pages only. */
 export function webOrigin(url: string | undefined): string | null {
-  if (!url || !URL.canParse(url)) return null;
-  const { protocol, origin } = new URL(url);
+  const parsed = url ? parseUrl(url) : null;
+  if (!parsed) return null;
+  const { protocol, origin } = parsed;
   return protocol === 'https:' || protocol === 'http:' ? origin : null;
+}
+
+/** The default image request is limited to HTTPS art advertised by the media's own site. */
+export function artworkUrl(value: string | null | undefined, origin: string | null): string | null {
+  if (!origin || !value || value.length > LIMITS.url) return null;
+  const url = parseUrl(value, origin);
+  if (!url || url.protocol !== 'https:' || url.origin !== origin || url.username || url.password) return null;
+  return url.href.length <= LIMITS.url ? url.href : null;
 }
 
 export const ALL_SITES = ['http://*/*', 'https://*/*'];

@@ -92,7 +92,7 @@ export function SiteAccessNotice() {
     <Notice tone="info">
       <p>
         Alloy can see players only in tabs where you open it. Allow site access to find and control media in
-        your other tabs. Nothing leaves your computer.
+        your other tabs. Media state stays in Alloy on this device.
       </p>
       <Button onClick={request}>Allow on all sites</Button>
     </Notice>

@@ -27,13 +27,16 @@ export function Mixer() {
       {managed.length > 0 && (
         <section className="section">
           <div className="section-head">
-            <h2>Under volume control</h2>
+            <h2>Managed audio</h2>
+            <span className="small number">
+              {managed.length} {managed.length === 1 ? 'tab' : 'tabs'}
+            </span>
           </div>
           <ul className="rows">
             <li className="row">
               <div>
                 <h3>Master</h3>
-                <p className="small quiet">Scales the tabs below. Other tabs and apps are not affected.</p>
+                <p className="small quiet">Adjusts the tabs under volume control.</p>
               </div>
               <div className="level">
                 <Fader label="Master volume" value={settings.masterVolume} onChange={setMaster} />
@@ -48,7 +51,7 @@ export function Mixer() {
       {available.length > 0 && (
         <section className="section">
           <div className="section-head">
-            <h2>{managed.length > 0 ? 'Other tabs' : 'Tabs with sound'}</h2>
+            <h2>{managed.length > 0 ? 'Available sources' : 'Tab audio'}</h2>
           </div>
           <ul className="rows">
             {available.map((s) => (

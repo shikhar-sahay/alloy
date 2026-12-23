@@ -52,6 +52,12 @@ test('patches reject unknown keys and unsafe levels', () => {
   expect(isSettingsPatch({ telemetry: true })).toBe(false);
 });
 
-test('private by default', () => {
-  expect(DEFAULT_SETTINGS.loadArtwork).toBe(false);
+test('artwork defaults on and saved artwork choices survive the v1 migration', () => {
+  expect(DEFAULT_SETTINGS.loadArtwork).toBe(true);
+  expect(parseSettings({ version: 1, theme: 'light' }).loadArtwork).toBe(true);
+  for (const loadArtwork of [false, true]) {
+    const stored = { version: 1, loadArtwork, theme: 'light' };
+    expect(migrate(stored)).toEqual({ ...stored, version: 2 });
+    expect(parseSettings(stored).loadArtwork).toBe(loadArtwork);
+  }
 });

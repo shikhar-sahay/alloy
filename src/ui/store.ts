@@ -21,19 +21,25 @@ function set(change: Partial<Snapshot>): void {
 
 /** Loads the first snapshot before anything renders, so the theme never flashes. */
 export async function connect(): Promise<void> {
+  const changed = { session: false, local: false };
   chrome.storage.session.onChanged.addListener((changes) => {
-    if (changes.state) set({ state: (changes.state.newValue as AlloyState | undefined) ?? null });
+    if (!changes.state) return;
+    changed.session = true;
+    set({ state: (changes.state.newValue as AlloyState | undefined) ?? null });
   });
   chrome.storage.local.onChanged.addListener((changes) => {
-    if (changes[SETTINGS_KEY]) set({ settings: parseSettings(changes[SETTINGS_KEY].newValue) });
+    const change = changes[SETTINGS_KEY];
+    if (!change) return;
+    changed.local = true;
+    set({ settings: parseSettings(change.newValue) });
   });
   const [session, local] = await Promise.all([
     chrome.storage.session.get('state'),
     chrome.storage.local.get(SETTINGS_KEY),
   ]);
   set({
-    state: (session.state as AlloyState | undefined) ?? null,
-    settings: parseSettings(local[SETTINGS_KEY]),
+    ...(!changed.session && { state: (session.state as AlloyState | undefined) ?? null }),
+    ...(!changed.local && { settings: parseSettings(local[SETTINGS_KEY]) }),
   });
 }
 

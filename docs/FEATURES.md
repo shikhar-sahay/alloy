@@ -34,7 +34,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | --- | --- | --- | --- | --- |
 | MED-001 · Source discovery | Tested | `content/agent.ts`, `background/tabs.ts` | media | Other tabs need site access |
 | MED-002 · Play and pause state | Tested | `content/agent.ts`, `core/sources.ts` | media, portable | Actual state and external changes verified on local fixtures |
-| MED-003 · Media metadata | Implemented | `content/agent.ts`, `ui/components/source.tsx` | media | Title, artist and site tested. Artwork is off by default and its display is untested |
+| MED-003 · Media metadata | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Local fixture verifies artwork, image failure and opt-out. HTTPS artwork initially on the media site only |
 | MED-004 · Playback progress | Tested | `core/sources.ts`, `ui/components/source.tsx` | sources, media, portable | Reports finite seekable windows when the player exposes them |
 | MED-005 · Cross-tab play and pause | Tested | `background/tabs.ts` | media, portable | Needs access to the tab and playback permission from the browser |
 | MED-009 · Per-tab mute and unmute | Tested | `background/capture.ts` | capture, worker | None known |

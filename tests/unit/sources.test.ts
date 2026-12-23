@@ -1,8 +1,33 @@
 import { describe, expect, test } from 'vitest';
 import { elementCapabilities, tabCapabilities } from '../../src/core/capabilities.ts';
-import { ALL_SITES, webOrigin } from '../../src/core/model.ts';
-import { listSources, nowPlaying, positionAt } from '../../src/core/sources.ts';
+import { ALL_SITES, artworkUrl, webOrigin } from '../../src/core/model.ts';
+import { listSources, nowPlaying, positionAt, seekPosition } from '../../src/core/sources.ts';
 import { element, frame, state, tab } from '../support.ts';
+
+test('seek targets use real ranges, including a moving window and a gap', () => {
+  const ranges = [
+    { start: 100, end: 120 },
+    { start: 130, end: 180 },
+  ];
+  expect(seekPosition(ranges, 50)).toBe(100);
+  expect(seekPosition(ranges, 100.1)).toBe(100.1);
+  expect(seekPosition(ranges, 127)).toBe(130);
+  expect(seekPosition(ranges, 200)).toBe(180);
+  expect(seekPosition([], 5)).toBeNull();
+});
+
+test('artwork restricts the initial URL to HTTPS without credentials on the media origin', () => {
+  expect(artworkUrl('/cover.png', 'https://a.test')).toBe('https://a.test/cover.png');
+  for (const url of [
+    'https://b.test/cover.png',
+    'https://name:secret@a.test/cover.png',
+    'http://a.test/cover.png',
+    'data:image/png,cover',
+  ]) {
+    expect(artworkUrl(url, 'https://a.test')).toBeNull();
+  }
+  expect(artworkUrl('/cover.png', null)).toBeNull();
+});
 
 describe('element capabilities', () => {
   const status = (e: Parameters<typeof element>[0]) => {

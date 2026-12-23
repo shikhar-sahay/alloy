@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { AlloyState } from '../../src/core/model.ts';
+import { SETTINGS_VERSION } from '../../src/core/settings.ts';
 import { element } from '../support.ts';
 import { createChrome } from './fake-chrome.ts';
 
@@ -227,7 +228,7 @@ test('settings persist, merge and reach the running audio', async () => {
     fake.send('settings.update', { startVolume: 0.3 }),
   ]);
   expect(fake.local.data.settings).toMatchObject({
-    version: 1,
+    version: SETTINGS_VERSION,
     theme: 'light',
     masterVolume: 0.5,
     startVolume: 0.3,

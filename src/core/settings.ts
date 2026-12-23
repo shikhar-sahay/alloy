@@ -1,7 +1,7 @@
 // User preferences. Stored locally, versioned, and never trusted when read back.
 import { bool, isRecord, oneOf, partial, range, type Check, type Checked } from './validate.ts';
 
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
 export const SETTINGS_KEY = 'settings';
 
 const shape = {
@@ -11,7 +11,7 @@ const shape = {
   /** Applies to every tab under volume control, on top of its own level. */
   masterVolume: range(0, 1),
   skipSeconds: oneOf([5, 10, 15, 30]),
-  /** Off by default: artwork is loaded from the site that supplied it. */
+  /** Show eligible artwork from the media's site. */
   loadArtwork: bool,
 };
 
@@ -24,13 +24,16 @@ export const DEFAULT_SETTINGS: Settings = {
   startVolume: 1,
   masterVolume: 1,
   skipSeconds: 10,
-  loadArtwork: false,
+  loadArtwork: true,
 };
 
 type Stored = Record<string, unknown>;
 /** migrations[n] turns a version n record into version n + 1. */
 export type Migrations = Record<number, (stored: Stored) => Stored>;
-const migrations: Migrations = {};
+const migrations: Migrations = {
+  // V1 stored the old default alongside actual preferences. Preserve false when intent is ambiguous.
+  1: (stored) => ({ ...stored, loadArtwork: bool(stored.loadArtwork) ? stored.loadArtwork : true }),
+};
 
 export function migrate(stored: Stored, steps: Migrations = migrations, to = SETTINGS_VERSION): Stored {
   let version = typeof stored.version === 'number' && Number.isInteger(stored.version) ? stored.version : to;

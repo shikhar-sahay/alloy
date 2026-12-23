@@ -2,7 +2,19 @@
 import { AlloyError, ERROR_CODES, toAlloyError, type ErrorCode } from './errors.ts';
 import { isFrameReport, isMediaTarget, MEDIA_ACTIONS } from './model.ts';
 import { isSettingsPatch } from './settings.ts';
-import { bool, finite, int, isRecord, nullable, object, oneOf, range, text, type Check } from './validate.ts';
+import {
+  bool,
+  finite,
+  int,
+  isRecord,
+  nullable,
+  object,
+  oneOf,
+  parseUrl,
+  range,
+  text,
+  type Check,
+} from './validate.ts';
 
 export type Context = 'ui' | 'worker' | 'offscreen' | 'content';
 
@@ -102,8 +114,9 @@ const PAGES: Record<string, Context> = {
  * sender URL, and only the extension's own pages can have one of the paths above.
  */
 export function identify(sender: chrome.runtime.MessageSender, extensionId: string): Context | null {
-  if (sender.id !== extensionId || !sender.url || !URL.canParse(sender.url)) return null;
-  const url = new URL(sender.url);
+  if (sender.id !== extensionId || !sender.url) return null;
+  const url = parseUrl(sender.url);
+  if (!url) return null;
   if (url.protocol === 'chrome-extension:')
     return url.host === extensionId ? (PAGES[url.pathname] ?? null) : null;
   return sender.tab ? 'content' : null;

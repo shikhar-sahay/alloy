@@ -50,7 +50,7 @@ Reviewed on 2026-12-22 against this specification and [SECURITY.md](../SECURITY.
 | What is stored for good? | Five settings. `tests/integration/worker.test.ts` checks that nothing about pages reaches local storage. |
 | What is stored for the session? | Titles, artists, sites and artwork addresses of tabs with media, in memory-backed session storage. Tabs without media are dropped. Content scripts cannot read it. |
 | Is audio recorded? | No. Samples pass from the stream to the output. No recorder or analyser exists in the code. |
-| Can data leave the browser? | Extension pages have `connect-src 'none'`, so they cannot make requests. The one exception is artwork images, off by default ([ADR-015](DECISIONS.md#adr-015--artwork-is-off-until-the-user-turns-it-on)). There is no telemetry. |
+| Can data leave the browser? | Extension pages use `connect-src 'none'`. Artwork is on by default for new or unset preferences. The extension only assigns HTTPS image URLs initially on the media site and omits the referrer. Image requests disclose normal connection data to the site and Chrome handles redirects. Turn artwork off in Settings to suppress these requests. There is no telemetry. |
 | Is capture visible and explicit? | It needs a user action in the tab. It is shown in both surfaces, by a badge on the toolbar icon, and by Chrome's own tab indicator. |
 | Does capture follow the user to another site? | No. It stops, restores the tab and says why. The new site can pass through for the moment Chrome takes to report the move. |
 | Can a web page command Alloy? | No page is given a channel. Page agents may send only `agent.report`, which is validated, size-limited and attributed by Chrome. No extension file is exposed to pages. |
@@ -59,6 +59,8 @@ Reviewed on 2026-12-22 against this specification and [SECURITY.md](../SECURITY.
 | Remote code? | None. All code is in the package, and `script-src` is `'self'`. |
 
 **Remaining risks** A compromised page process on a granted site could send false reports about its own frame, such as a wrong title. It could not reach other tabs or start capture. If a user allows Alloy in Incognito, those titles are also held in session storage until Chrome closes. A published privacy policy is still an M9 deliverable.
+
+The [artwork decision](DECISIONS.md#adr-016--eligible-artwork-is-on-by-default) preserves every saved v1 artwork preference, including the ambiguous old default of false. The artwork change adds no production permission, image service, persistent media records, or capture behavior.
 
 ## Release review
 

@@ -34,6 +34,7 @@ function useCommand(player: Player | undefined) {
 function Artwork({ source, big = false }: { source: Source; big?: boolean }) {
   const { settings } = useAlloy();
   const [failed, setFailed] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<string | null>(null);
   const Icon =
     source.players.length === 0
       ? AudioLines
@@ -43,15 +44,19 @@ function Artwork({ source, big = false }: { source: Source; big?: boolean }) {
   const show = settings.loadArtwork && source.artwork !== null && source.artwork !== failed;
   return (
     <div className={big ? 'artwork big' : 'artwork'}>
-      {show ? (
+      <Icon size={big ? 22 : 16} strokeWidth={1.75} aria-hidden />
+      {show && (
         <img
-          src={source.artwork ?? ''}
+          key={source.artwork}
+          src={source.artwork ?? undefined}
           alt=""
+          decoding="async"
+          loading={big ? 'eager' : 'lazy'}
           referrerPolicy="no-referrer"
-          onError={() => setFailed(source.artwork)}
+          data-loaded={loaded === source.artwork}
+          onLoad={(event) => setLoaded(event.currentTarget.src)}
+          onError={(event) => setFailed(event.currentTarget.src)}
         />
-      ) : (
-        <Icon size={big ? 20 : 16} strokeWidth={1.75} aria-hidden />
       )}
     </div>
   );
@@ -200,7 +205,7 @@ function SpeedControl({ player }: { player: Player }) {
   };
   return (
     <details className="speed-controls">
-      <summary className="number">
+      <summary className="number" aria-label={`Playback speed, ${element.rate}×`}>
         Speed <strong>{element.rate}×</strong>
       </summary>
       <form
@@ -251,7 +256,10 @@ function SpeedControl({ player }: { player: Player }) {
           ? `Applying ${requested}×`
           : requested !== null && requested !== element.rate
             ? `Requested ${requested}×. Player reports ${element.rate}×.`
-            : (can.rate.reason ?? 'Available speeds and audio depend on the player.')}
+            : (can.rate.reason ??
+              (element.rate < 0.25 || element.rate > 4
+                ? 'The browser or site may mute audio at this speed.'
+                : 'Available speeds depend on the player.'))}
       </p>
     </details>
   );
@@ -270,6 +278,9 @@ export function PlayerCard({ source }: { source: Source }) {
       <div className="identity">
         <Artwork source={source} big />
         <div className="identity-text">
+          <span className={isPlaying(element) ? 'state on small' : 'state quiet small'}>
+            {isPlaying(element) ? 'Playing' : element.ended ? 'Ended' : 'Paused'}
+          </span>
           <h2 title={source.title}>{source.title}</h2>
           <p className="quiet clip">{subtitle(source)}</p>
         </div>
@@ -354,6 +365,7 @@ export function VolumeRow({ source, reachable }: VolumeRowProps) {
     <li className="row">
       <div className="identity">
         <MuteButton source={source} />
+        <Artwork source={source} />
         <div className="identity-text">
           <h3 className="clip" title={title}>
             {title}
@@ -415,7 +427,11 @@ export function SourceRow({ source, onSelect }: SourceRowProps) {
             {title}
           </h3>
           <p className="small quiet clip">
-            {source.session ? <CaptureState source={source} /> : subtitle(source)}
+            {source.session ? (
+              <CaptureState source={source} />
+            ) : (
+              `${source.players.some((p) => isPlaying(p.element)) ? 'Playing' : source.players.length ? 'Paused' : 'Tab audio'} · ${subtitle(source)}`
+            )}
           </p>
         </div>
         <div className="row-actions">

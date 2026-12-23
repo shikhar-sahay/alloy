@@ -6,6 +6,7 @@ import {
   MAX_SEEK_RANGES,
   PLAYBACK_RATE,
   SEEK_TOLERANCE,
+  artworkUrl,
   type ElementState,
   type FrameReport,
   type MediaAction,
@@ -40,6 +41,11 @@ const EVENTS = [
   'leavepictureinpicture',
 ];
 const REPORT_DELAY = 100;
+const OBSERVE = {
+  childList: true,
+  subtree: true,
+  attributeFilter: ['poster', 'hidden', 'content'],
+};
 /** Players often set their title just after playback starts, and nothing announces it. */
 const METADATA_DELAY = 1500;
 
@@ -90,12 +96,22 @@ class Agent implements AgentApi {
       if (!ref.deref()?.isConnected) this.elements.delete(id);
     }
     const media = navigator.mediaSession.metadata;
-    const artwork = media?.artwork.at(-1)?.src;
+    const artwork =
+      media?.artwork.map(({ src }) => artworkUrl(src, location.origin)).find((url) => url !== null) ??
+      found
+        .map((el) =>
+          el instanceof HTMLVideoElement && !el.hidden ? artworkUrl(el.poster, location.origin) : null,
+        )
+        .find((url) => url !== null) ??
+      artworkUrl(
+        document.querySelector('meta[property="og:image"]')?.getAttribute('content'),
+        location.origin,
+      );
     return {
       observedAt,
       title: clean(media?.title) ?? (window === top ? clean(document.title) : null),
       artist: clean(media?.artist),
-      artwork: artwork?.startsWith('https:') && artwork.length <= LIMITS.url ? artwork : null,
+      artwork,
       elements: found.slice(0, LIMITS.elements).map((el) => this.describe(el, observedAt)),
     };
   }
@@ -187,7 +203,7 @@ class Agent implements AgentApi {
   private watch(root: Document | ShadowRoot): void {
     if (this.roots.has(root)) return;
     this.roots.add(root);
-    this.observer.observe(root, { childList: true, subtree: true });
+    this.observer.observe(root, OBSERVE);
     // Media events do not bubble, but they can be captured on the way down.
     for (const type of EVENTS) root.addEventListener(type, this.onEvent, true);
     this.watchShadowRoots(root);
@@ -259,7 +275,7 @@ class Agent implements AgentApi {
       }
       if (detached) {
         this.observer.disconnect();
-        for (const root of this.roots) this.observer.observe(root, { childList: true, subtree: true });
+        for (const root of this.roots) this.observer.observe(root, OBSERVE);
       }
       const report = this.report();
       // Playback moves the position all the time, and a busy page changes all the time. Neither is news.

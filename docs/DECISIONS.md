@@ -178,7 +178,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 
 ### ADR-015 — Artwork is off until the user turns it on
 
-- **Status** Proposed. Implemented as the default in M2, needs maintainer approval
+- **Status** Superseded by [ADR-016](#adr-016--eligible-artwork-is-on-by-default).
 - **Date** 2026-12-22
 - **Context** Artwork is a web address supplied by the page. Showing it makes a request from the user's browser.
 - **Options considered** Always show it, never show it, or let the user choose.
@@ -187,3 +187,13 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Consequences** The first impression is plainer.
 - **Evidence** `tests/browser/media.spec.ts` checks that no image is created by default.
 - **Reconsider when** The maintainers prefer the richer look, or artwork can be read without a new request.
+
+### ADR-016 — Eligible artwork is on by default
+
+- **Status** Accepted by the maintainer for M2-02.
+- **Date** 2026-12-23
+- **Context** Artwork helps users distinguish sources. Version 1 saved the default alongside preferences, so a stored false may be an explicit opt-out.
+- **Decision** Enable artwork for a new or unset preference. Preserve either saved boolean. Restrict automatic requests to HTTPS artwork initially on the media site, omit the referrer, and provide a Settings switch and source-icon fallback.
+- **Consequences** Missing, off-site, rejected and failed artwork fall back to the source icon. The image request is visible to the media site, and Chrome handles redirects. An existing saved false stays off until the user turns it on.
+- **Evidence** Versioned settings tests and the artwork test in `tests/browser/portable.spec.ts`. [Engineering privacy specification](PRIVACY.md)
+- **Reconsider when** A more complete image workflow, including site CDNs, can be supported with an explicit privacy model.

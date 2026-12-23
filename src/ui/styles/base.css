@@ -15,6 +15,7 @@ body {
 /* Chrome allows a popup 600px of height. Scrolling inside main keeps the scrollbar from squeezing the page. */
 [data-surface='popup'] body {
   width: 380px;
+  max-width: 100%;
 }
 
 [data-surface='popup'] #root {

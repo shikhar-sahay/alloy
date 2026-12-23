@@ -54,7 +54,7 @@ export function Settings() {
       <Group title="Privacy">
         <Setting
           title="Show artwork"
-          detail="Loads cover images from the site that is playing, which lets that site see the request."
+          detail="Loads eligible HTTPS artwork from the media’s site without a referrer. That site can see the request."
         >
           <Switch
             label="Show artwork"

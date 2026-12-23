@@ -100,10 +100,11 @@ One main button style per row. No dialogs yet: resetting asks for a second press
 
 ### Layout
 
-- **Popup** 380 px wide and up to 600 px high, with a fixed header and scrolling content. Now playing comes first, then a volume row for each tab. Site access is offered only when it would help.
-- **Side panel** Works from 290 to 600 px and beyond. Overview is for playback, Mixer for levels, Settings for preferences.
-- **Two sliders, two shapes** Position is a thin line. Volume is a full-height bar. They cannot be mistaken for each other.
-- **Navigation** Text tabs that show only finished views. The full set planned is Overview, Mixer, Playback, Downloads, Subtitles and transcripts, Library, Automation and Settings. Past five, group them or move to a menu.
+- **Popup** Up to 380 px wide and 600 px high, with scrolling content. The active tab is preferred when it has a player. Other sources offer playback, mute and selection. Volume control stays in its own section.
+- **Side panel** Overview is for playback and source selection, Mixer separates managed audio from available sources, and Settings owns preferences.
+- **Two sliders, two shapes** Position has a round thumb and 28 px hit area with a held preview. Volume keeps the faceted fill in a compact bar.
+- **Speed** A keyboard-operable disclosure shows the confirmed rate while closed. Open it for presets, precise input, reset and capability feedback.
+- **Navigation** Ship only implemented destinations. Group future Playback, Downloads, Subtitles and Transcripts, Library, Automation, and audio profiles by task when the current text navigation reaches capacity.
 - **Room in the mixer** Each channel is a row that can grow downward. Equalizer, balance and profile controls belong in an expandable area under the fader, and meters inside its track.
 
 ### Interaction states
@@ -116,9 +117,9 @@ axe finds no violations against WCAG 2.2 A and AA in the tested popup and side-p
 
 ### Known design limits
 
-- Segoe UI and San Francisco have not been checked. The screenshots use the Linux fallback font.
+- The Windows suite covers responsive rendering in a system-font environment. Native macOS typography still needs a review.
 - Several players in one tab are numbered, because pages rarely name them.
-- Artwork is off by default, so most sources show an icon.
+- Missing and ineligible artwork shows a type icon. The fallback remains visible while an eligible image loads.
 
 ## Repository branding
 

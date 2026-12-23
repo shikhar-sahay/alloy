@@ -7,13 +7,13 @@
 | `npm run check` | Types, lint, format, documentation links, feature IDs, unit and integration tests, build | Any real browser behavior |
 | `npm run test:unit` | Message contracts and sender checks, settings and migration, capabilities, source ordering | |
 | `npm run test:integration` | The real worker code against a stand-in for Chrome: sessions, cleanup, races, restart, permissions, persistence | That Chrome behaves like the stand-in |
-| `npm run test:browser` | The built extension in Chrome, with real key presses and recorded audio output | Physical speakers, Windows, macOS, real sites |
+| `npm run test:browser` | Production extension pages and local fixtures. On Linux it also runs the native desktop and recorded-output cases | Physical speakers, permission prompts, real-site compatibility |
 
 The M1 experiment keeps its own suite: see its [README](../experiments/mv3-media-spike/README.md).
 
 ### Browser tests
 
-They need Linux and a few tools. Everything runs on a virtual screen and speaker with a temporary Chrome profile, so nothing on your desktop is touched.
+The full suite needs Linux with a virtual screen and speaker. Tests use temporary profiles.
 
 ```sh
 sudo apt-get install pulseaudio pulseaudio-utils xvfb openbox xdotool
@@ -22,7 +22,7 @@ npm run build && npm run test:browser
 npx playwright test capture     # one file
 ```
 
-On Windows and macOS, run `npm run check` and leave the browser tests to CI, or use WSL or a Linux container.
+On Windows and macOS, run `npx playwright install chromium`, `npm run check`, then `npm run test:browser` for the portable suite. The portable suite loads the real worker, injected page agent and extension pages headlessly. It opens the popup and side-panel HTML as extension tabs. Native toolbar, docking, shortcuts and captured output use the Linux job.
 
 | File | What it proves |
 | --- | --- |
@@ -30,6 +30,7 @@ On Windows and macOS, run `npm run check` and leave the browser tests to CI, or 
 | `media.spec.ts` | Permissions held, privacy without access, discovery, playback, Picture-in-Picture, popup and docked side panel |
 | `surfaces.spec.ts` | Every state at several sizes, overflow, accessibility audit, keyboard, settings, agreement between views |
 | `timing.spec.ts` | Records the start gap and added delay. Its limits only catch a serious regression. |
+| `portable.spec.ts` | Held-input seek reconciliation at a 0.35-second tolerance, real play/pause/resume and feed replacement, actual speed and reset, artwork with opt-out, responsive layouts, axe accessibility checks, and synthetic graph peaks |
 
 Two things are arranged for the tests and differ from normal use. Shortcuts are assigned through Chrome's settings page, because Chrome does not assign them to extensions loaded from the command line. Tests that need site access load a copy of the build that already has it, because Chrome's prompt cannot be automated.
 

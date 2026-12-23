@@ -6,7 +6,15 @@ import {
   type ElementFeature,
   type TabCapabilities,
 } from './capabilities.ts';
-import type { AlloyState, CaptureSession, ElementState, MediaTarget, SeekRange, TabState } from './model.ts';
+import {
+  artworkUrl,
+  type AlloyState,
+  type CaptureSession,
+  type ElementState,
+  type MediaTarget,
+  type SeekRange,
+  type TabState,
+} from './model.ts';
 import type { ErrorCode } from './errors.ts';
 
 export interface Player {
@@ -71,7 +79,7 @@ function toSource(tab: TabState, session: CaptureSession | undefined, siteAccess
     title: lead?.title ?? tab.title ?? site ?? 'Another tab',
     artist: lead?.artist ?? null,
     site,
-    artwork: lead?.artwork ?? null,
+    artwork: artworkUrl(lead?.artwork, tab.origin),
     audible: tab.audible,
     playing: tab.audible || found.some((f) => isPlaying(f.element)),
     muted: session ? session.muted : tab.muted,

@@ -196,11 +196,15 @@ test('everything works from the keyboard, with a visible focus', async ({ alloy 
       'Open side panel',
       'Settings',
       'Go to tab',
-      'Playback speed',
+      'Playback speed, 1×',
       'Volume of Tidepool ecology field notes',
     ]),
   );
   expect(visited.length).toBeGreaterThan(12);
+  const speed = page.getByLabel('Playback speed, 1×');
+  await speed.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('spinbutton', { name: 'Speed multiplier' })).toBeFocused();
 });
 
 test('reduced motion removes transitions', async ({ alloy }) => {

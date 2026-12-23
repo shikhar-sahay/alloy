@@ -22,9 +22,9 @@ const test = base.extend<{ surfaces: Surfaces }>({
     const manifestPath = join(extension, 'manifest.json');
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as chrome.runtime.ManifestV3;
     // A test profile starts with one fixture grant. Production permission prompts are tested separately.
-    manifest.host_permissions = ['http://localhost/*'];
+    manifest.host_permissions = ['http://localhost/*', 'https://owned.alloy.test/*'];
     await writeFile(manifestPath, JSON.stringify(manifest));
-    const context = await chromium.launchPersistentContext(join(dir, 'profile'), {
+    const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
       headless: true,
       args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
@@ -165,7 +165,10 @@ test('responsive surfaces show actual controls and pass automated accessibility 
     expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await panel.screenshot({ path: info.outputPath(`overview-${width}.png`) });
   }
-  await popup.setViewportSize({ width: 360, height: 570 });
+  for (const width of [320, 360, 380]) {
+    await popup.setViewportSize({ width, height: 570 });
+    expect(await popup.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
   await player(popup).locator('.speed-controls summary').click();
   await popup.screenshot({ path: info.outputPath('popup-speed.png') });
   for (const page of [popup, panel]) {
@@ -180,4 +183,89 @@ test('responsive surfaces show actual controls and pass automated accessibility 
   await panel.screenshot({ path: info.outputPath('settings-light.png') });
   await panel.getByRole('button', { name: 'Mixer', exact: true }).click();
   await panel.screenshot({ path: info.outputPath('mixer-light.png') });
+});
+
+test('eligible artwork loads by default and saved opt-out suppresses images', async ({
+  surfaces: { media, panel, popup, context },
+}, info) => {
+  const cover = 'https://owned.alloy.test/cover.png';
+  const requested: string[] = [];
+  context.on('request', (request) => {
+    if (request.resourceType() === 'image') requested.push(request.url());
+  });
+  await context.route('https://owned.alloy.test/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/cover.png') return route.fulfill({ path: join(DIST, 'icons', '128.png') });
+    if (path === '/video.webm') {
+      return route.fulfill({
+        path: join(import.meta.dirname, '../fixtures/media/clip.webm'),
+        contentType: 'video/webm',
+      });
+    }
+    if (path !== '/') return route.fulfill({ status: 404, body: '' });
+    await route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><title>Harbour recording</title><video src="/video.webm" muted controls width="240"></video><meta property="og:image" content="/cover.png">',
+    });
+  });
+  await media.goto('https://owned.alloy.test/');
+  const picture = player(panel).locator('.artwork img');
+  await expect(picture).toHaveAttribute('src', cover);
+  await expect(picture).toHaveAttribute('data-loaded', 'true');
+  await expect(picture).toHaveAttribute('referrerpolicy', 'no-referrer');
+  await expect(player(popup).locator('.artwork img')).toHaveAttribute('data-loaded', 'true');
+  await popup.screenshot({ path: info.outputPath('popup-artwork.png') });
+  await panel.screenshot({ path: info.outputPath('overview-artwork.png') });
+  await media
+    .locator('meta[property="og:image"]')
+    .evaluate((el) => el.setAttribute('content', '/missing.png'));
+  await expect(picture).toHaveCount(0);
+  expect(requested).toContain('https://owned.alloy.test/missing.png');
+  await expect(player(panel).locator('.artwork svg')).toBeVisible();
+  await media
+    .locator('meta[property="og:image"]')
+    .evaluate((el) => el.setAttribute('content', 'https://unrelated.invalid/no.png'));
+  await expect(picture).toHaveCount(0);
+  expect(requested).not.toContain('https://unrelated.invalid/no.png');
+  await panel.getByRole('button', { name: 'Settings', exact: true }).click();
+  await panel.getByRole('switch', { name: 'Show artwork' }).click();
+  await media.locator('meta[property="og:image"]').evaluate((el) => el.setAttribute('content', '/cover.png'));
+  await panel.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(player(panel).locator('.artwork img')).toHaveCount(0);
+  await expect(player(popup).locator('.artwork img')).toHaveCount(0);
+});
+
+test('synthetic audio exposes peak overload even when each channel is within unity gain', async ({
+  surfaces: { panel },
+}) => {
+  const result = await panel.evaluate(async () => {
+    const render = async (master: number) => {
+      const context = new OfflineAudioContext(1, 480, 48000);
+      const sum = context.createGain();
+      sum.gain.value = master;
+      sum.connect(context.destination);
+      const buffer = context.createBuffer(1, 480, 48000);
+      buffer.copyToChannel(
+        Float32Array.from({ length: 480 }, (_, i) => 0.75 * Math.sin((2 * Math.PI * i) / 48)),
+        0,
+      );
+      for (let i = 0; i < 2; i++) {
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        const channel = context.createGain();
+        source.connect(channel).connect(sum);
+        source.start();
+      }
+      const samples = (await context.startRendering()).getChannelData(0);
+      return {
+        peak: Math.max(...samples.map(Math.abs)),
+        over: samples.filter((sample) => Math.abs(sample) > 1).length,
+      };
+    };
+    return { unity: await render(1), half: await render(0.5) };
+  });
+  expect(result.unity.peak).toBeCloseTo(1.5, 4);
+  expect(result.unity.over).toBeGreaterThan(0);
+  expect(result.half.peak).toBeCloseTo(0.75, 4);
+  expect(result.half.over).toBe(0);
 });

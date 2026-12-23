@@ -7,6 +7,15 @@ export const bool: Check<boolean> = (v): v is boolean => typeof v === 'boolean';
 export const finite: Check<number> = (v): v is number => typeof v === 'number' && Number.isFinite(v);
 export const int: Check<number> = (v): v is number => Number.isInteger(v);
 
+/** URL.canParse arrived in Chrome 120. The constructor also works on the minimum Chrome 116. */
+export function parseUrl(value: string, base?: string): URL | null {
+  try {
+    return new URL(value, base);
+  } catch {
+    return null;
+  }
+}
+
 export function range(min: number, max: number): Check<number> {
   return (v): v is number => finite(v) && v >= min && v <= max;
 }
