@@ -197,3 +197,50 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Consequences** Missing, off-site, rejected and failed artwork fall back to the source icon. The image request is visible to the media site, and Chrome handles redirects. An existing saved false stays off until the user turns it on.
 - **Evidence** Versioned settings tests and the artwork test in `tests/browser/portable.spec.ts`. [Engineering privacy specification](PRIVACY.md)
 - **Reconsider when** A more complete image workflow, including site CDNs, can be supported with an explicit privacy model.
+
+### ADR-017 — Group actions name their targets and report each outcome
+
+- **Status** Accepted for M3. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-24
+- **Context** MED-006, MED-007 and MED-008 act on several tabs at once. Any of them can fail, change or close meanwhile, and a tab may already be muted for its own reason.
+- **Options considered** Let the worker choose what a group is, or let the view send the exact players and tabs it showed. For mute, undo by unmuting everything, by restoring a snapshot, or by remembering only what the group changed.
+- **Decision** The view sends the targets it counted on the button. Pause means every playing player. Play means one main player in each silent tab, or, after a group pause, exactly the players it stopped. Each target gets its own outcome, and success requires the player to be in the wanted state 300 ms later. A group mute uses the same path as the tab's own button and records only tabs it changed. Unmuting reaches those alone. A tab leaves the record when someone unmutes it, by any route, or it closes.
+- **Rationale** The user sees the scope before acting, a replaced player cannot be hit, and earlier mutes survive.
+- **Consequences** Media that starts between the count and the click is not included. The record is cleared with the browser session or an extension update, and tabs muted by then are unmuted one by one. A tab whose player Alloy cannot see is named in the result instead of being counted.
+- **M4 dependency** MED-008 depends on MED-009, which M2 delivered. Audio focus, ducking, saved mixes and group levels stay in M4.
+- **Evidence** `tests/unit/groups.test.ts`, `tests/integration/groups.test.ts`, `tests/browser/groups.spec.ts`, which checks real players and recorded sound.
+- **Reconsider when** M4 adds audio focus, which will also want to silence tabs for a reason of its own.
+
+### ADR-018 — Track buttons use the site's own commands, and are opt-in
+
+- **Status** Accepted for M3. Chosen by the implementing agent after a security review, open to maintainer review
+- **Date** 2026-12-24
+- **Context** MED-011 needs a site's own idea of previous and next. Sites register that with `navigator.mediaSession`. The interface can set handlers and cannot list them, and an extension has no API to press a media key.
+- **Options considered** Click buttons in the page, write an adapter per site, note the handlers in the page's own world as they are registered, or leave the feature out.
+- **Decision** Add one small script to the page's own world at document start, on sites the user allowed, and only while the setting is on. It is off by default. The script calls Chrome's function first and then keeps a reference to the two track handlers. The page agent talks to it through three DOM events with a fixed vocabulary.
+- **Security review** The script holds no extension privileges and has no channel to the worker. Everything it says is validated by the agent as two booleans, with the same trust as a page title. A page can forge the events. The result is that the page runs its own handler, or shows a button that does nothing useful. It cannot reach another tab, start capture or a download, or send a command. A site can notice the script, which is why the setting says so and starts off.
+- **Consequences** Works after a reload, on allowed sites that register track handlers. Tabs seen only through the toolbar click have no track buttons, because their handlers were registered earlier. A command that changes nothing within 3 s is reported as such. Previous may restart the current item, as the site decides.
+- **Evidence** `tests/browser/tracks.spec.ts` covers a queue, a site that navigates, one that ignores the command, one without handlers, and a hostile page. No real site was tested. [MediaSession.setActionHandler](https://developer.mozilla.org/en-US/docs/Web/API/MediaSession/setActionHandler)
+- **Reconsider when** Chrome lets extensions read or trigger media session actions, or the maintainers want the default changed.
+
+### ADR-019 — Save direct files through Chrome, and check what arrives
+
+- **Status** Accepted for M3. Scope given by the maintainers, checks chosen by the implementing agent
+- **Date** 2026-12-24
+- **Context** The first download slice covers direct MP4 and WebM that the user may keep. Page data is untrusted, a file name proves nothing, and a request made by an extension carries the user's cookies, `SameSite=Strict` ones included.
+- **Options considered** Trust the extension of the address, probe the address first, listen to network traffic, or judge what the player already loaded and verify Chrome's answer. For the permission, required or optional.
+- **Decision** Offer a file only when a video player has read its header and its address or declared type says MP4 or WebM. Refuse streams, manifests, protected players, live media, players whose site turned saving off, and addresses that carry a password or a signature. Offer other files only if the page lists them for the same player on the same sites. Ask the page for the address again when saving starts, by document and player, and never store it. Hand it to `chrome.downloads`, an optional permission that Chrome allows to be requested at run time. Then compare Chrome's own report: the type must match, and a redirect must stay on the site of the file or of the page. Otherwise cancel, and remove the file if it had already finished.
+- **Consequences** Extension pages still cannot make requests themselves. A redirect is refused after Chrome has followed it. Some honest files are refused, for example behind signed links or with a generic type. Incognito tabs are refused, because Chrome would record the file in the ordinary profile. Alloy cannot know whether the user has the right to keep a file, so the view says so.
+- **Evidence** `tests/unit/downloads.test.ts`, `tests/integration/downloads.test.ts`, `tests/browser/downloads.spec.ts`, which compares hashes of real files, and `tests/browser/lifecycle.spec.ts`, which answers Chrome's real prompt. [Permissions that cannot be optional](https://developer.chrome.com/docs/extensions/reference/api/permissions) · [Prohibited products](https://developer.chrome.com/docs/webstore/program-policies/malicious-and-prohibited)
+- **Reconsider when** M6 widens eligibility. That needs its own authorization review.
+
+### ADR-020 — The list of saved files is kept only on request
+
+- **Status** Accepted for M3. Follows the opt-in rule in [PRIVACY.md](PRIVACY.md)
+- **Date** 2026-12-24
+- **Context** DLD-007 asks for a history of Alloy's downloads. Durable history needs an opt-in, disclosed retention and deletion.
+- **Options considered** Keep it by default, never keep it, or let the user choose.
+- **Decision** The list lives in session storage and goes when Chrome closes. A switch in Downloads keeps it in local storage: name, format, size, dates, result and Chrome's number for it. Never the address or the site. At most 100 entries for 30 days. Turning the switch off or resetting settings deletes the stored copy at once.
+- **Consequences** Removing an entry never touches the file or Chrome's list, and the view says so. After a restart, Chrome's record decides how an unfinished download ended. If there is none, the entry says that it is not known.
+- **Evidence** `tests/integration/downloads.test.ts` and `tests/browser/downloads.spec.ts`.
+- **Reconsider when** M6 adds a queue, or users ask for a longer list.
