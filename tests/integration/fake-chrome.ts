@@ -8,7 +8,7 @@ interface FakeTab {
   url: string;
   title: string;
   audible: boolean;
-  mutedInfo: { muted: boolean };
+  mutedInfo: chrome.tabs.MutedInfo;
   /** The user invoked Alloy here, which reveals the address and allows capture until the tab leaves the site. */
   invoked: boolean;
   incognito: boolean;
@@ -18,6 +18,7 @@ class Event<A extends unknown[]> {
   private readonly listeners: ((...args: A) => unknown)[] = [];
   addListener = (l: (...args: A) => unknown) => void this.listeners.push(l);
   emit = (...args: A) => this.listeners.map((l) => l(...args));
+  clear = () => void this.listeners.splice(0);
 }
 
 function area(initial: Record<string, unknown> = {}) {
@@ -237,8 +238,8 @@ export function createChrome() {
         Promise.resolve().then(() => {
           const t = need(id);
           if (change.muted !== undefined && change.muted !== t.mutedInfo.muted) {
-            t.mutedInfo = { muted: change.muted };
-            events.onUpdated.emit(id, { mutedInfo: { muted: change.muted, reason: 'extension' } }, view(t));
+            t.mutedInfo = { muted: change.muted, reason: 'extension', extensionId: ID };
+            events.onUpdated.emit(id, { mutedInfo: t.mutedInfo }, view(t));
           }
           return view(t);
         }),
@@ -292,6 +293,11 @@ export function createChrome() {
     session,
     local,
     events,
+    resetWorkerListeners() {
+      for (const event of Object.values(events)) event.clear();
+      chrome.runtime.onInstalled.clear();
+      chrome.runtime.onStartup.clear();
+    },
     audio: () => audio,
     loseAudioPage: () => (audio = null),
     setReport: (tabId: number, frames: unknown[]) => (reports = new Map(reports).set(tabId, frames)),

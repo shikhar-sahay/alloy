@@ -35,7 +35,7 @@ export function Settings() {
         </Setting>
         <Setting
           title="Previous and next"
-          detail="Shows track buttons where a site offers them. Adds a small script to the sites you allowed, which those sites could notice. Reload open tabs after changing this."
+          detail="Adds track buttons on allowed sites that register previous or next controls. Sites can detect the script. Reload tabs after enabling it. Turning it off disables Alloy’s commands immediately. Reload to clear the script from open pages."
         >
           <Switch
             label="Previous and next"

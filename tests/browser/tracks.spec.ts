@@ -85,7 +85,11 @@ test('a command the site ignores is reported, and a site without commands has no
   await next(panel).click();
   await expect(panel.getByText('The site did not change track.')).toBeVisible();
   expect(await commands(page)).toBe(1);
-  await page.goto(page.url().replace('stuck', 'plain'));
+  await page.goto(page.url().replace('stuck', 'cosmetic'));
+  await next(panel).click();
+  await expect.poll(() => commands(page)).toBe(1);
+  await expect(panel.getByText('The site did not change track.')).toBeVisible();
+  await page.goto(page.url().replace('cosmetic', 'plain'));
   await expect(panel.getByRole('button', { name: /^Play Item 1/ })).toBeVisible();
   await expect(next(panel)).toHaveCount(0);
 });

@@ -18,15 +18,19 @@ function describe(
   outcomes: readonly Outcome[],
   sources: readonly Source[],
 ): Report {
-  const ok = outcomes.filter((o) => o.ok).length;
+  const changed = outcomes.filter((o) => o.ok && o.changed).length;
+  const already = outcomes.filter((o) => o.ok && !o.changed).length;
   const failed = outcomes.filter((o) => !o.ok);
   const title = (o: Outcome) => sources.find((s) => s.tabId === o.tabId)?.title ?? 'A closed tab';
   return {
     text:
       failed.length === 0
-        ? `${done} ${count(ok, what)}.`
-        : `${done} ${ok} of ${count(outcomes.length, what)}.`,
-    problems: failed.map((o) => `${title(o)}: ${ERROR_COPY[o.code ?? 'internal']}`),
+        ? `${done} ${count(changed, what)}.`
+        : `${done} ${changed} of ${count(outcomes.length, what)}.`,
+    problems: [
+      ...(already ? [`${count(already, what)} already in the requested state.`] : []),
+      ...new Set(failed.map((o) => `${title(o)}: ${ERROR_COPY[o.code ?? 'internal']}`)),
+    ],
   };
 }
 

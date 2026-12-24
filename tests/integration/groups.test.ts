@@ -5,9 +5,11 @@ import { createChrome } from './fake-chrome.ts';
 
 let fake: ReturnType<typeof createChrome>;
 /** What each tab's page does when it is told to play or pause. */
-let pages: Map<number, { playing: boolean; refuses?: string; undoes?: boolean }>;
+type Page = { playing: boolean; refuses?: string; undoes?: boolean; closes?: boolean };
+let pages: Map<number, Page>;
 
 async function startWorker() {
+  fake.resetWorkerListeners();
   vi.resetModules();
   await import('../../src/background/index.ts');
 }
@@ -31,9 +33,12 @@ beforeEach(async () => {
   fake.answer((tabId, [, action]) => {
     const page = pages.get(tabId);
     if (!page) return null;
+    if (!action) return report(tabId);
     if (page.refuses) return { ok: false, code: page.refuses, report: report(tabId) };
+    const changed = page.playing !== (action === 'play');
     page.playing = action === 'play';
-    const reply = { ok: true, report: report(tabId) };
+    const reply = { ok: true, changed, report: report(tabId) };
+    if (page.closes) setTimeout(() => fake.closeTab(tabId), 20);
     if (page.undoes) {
       page.playing = !page.playing;
       const late = { ...report(tabId), observedAt: performance.timeOrigin + performance.now() + 1000 };
@@ -58,7 +63,7 @@ beforeEach(async () => {
   await startWorker();
 });
 
-async function open(tabId: number, page: { playing: boolean; refuses?: string; undoes?: boolean }) {
+async function open(tabId: number, page: Page) {
   pages.set(tabId, page);
   fake.addTab(tabId, { audible: page.playing });
   fake.setReport(tabId, [report(tabId)]);
@@ -93,6 +98,32 @@ test('only named players are touched, and resuming forgets them', async () => {
   await group('group.playback', { action: 'play', targets: [target(1)] });
   expect(pages.get(1)?.playing).toBe(true);
   expect(state().pausedTogether).toEqual([]);
+});
+
+test('Pause claims only a player it stopped that survives settling', async () => {
+  await open(1, { playing: false });
+  await open(2, { playing: true, closes: true });
+  await open(3, { playing: true });
+  const outcomes = await group('group.playback', {
+    action: 'pause',
+    targets: [target(1), target(2), target(3)],
+  });
+  expect(outcomes.map((o) => [o.ok, o.changed, o.code])).toEqual([
+    [true, false, null],
+    [false, false, 'stale-target'],
+    [true, true, null],
+  ]);
+  expect(state().pausedTogether).toEqual([target(3)]);
+});
+
+test('track commands issued by a stale view respect the current opt-in', async () => {
+  await open(1, { playing: true });
+  const command = { target: target(1), action: 'next', value: null };
+  expect(await fake.send('media.command', command)).toMatchObject({ ok: false, code: 'unsupported' });
+  expect(await fake.send('settings.update', { trackButtons: true })).toMatchObject({ ok: true });
+  expect(await fake.send('media.command', command)).toMatchObject({ ok: true });
+  await fake.send('settings.update', { trackButtons: false });
+  expect(await fake.send('media.command', command)).toMatchObject({ ok: false, code: 'unsupported' });
 });
 
 test('a paused group survives a worker restart and loses tabs that close', async () => {
@@ -143,6 +174,17 @@ test('a mute change made while the worker slept is noticed', async () => {
   fake.tab(1).mutedInfo = { muted: false };
   await startWorker();
   await fake.send('state.refresh');
+  expect(state().mutedTogether).toEqual([]);
+});
+
+test('a manual mute observed during refresh is never undone by the group', async () => {
+  await open(1, { playing: true });
+  await group('group.mute', { tabIds: [1], muted: true });
+  fake.tab(1).mutedInfo = { muted: true, reason: 'user' };
+  await startWorker();
+  const outcomes = await group('group.mute', { tabIds: [1], muted: false });
+  expect(outcomes).toEqual([{ tabId: 1, ok: true, changed: false, code: null }]);
+  expect(fake.tab(1).mutedInfo).toEqual({ muted: true, reason: 'user' });
   expect(state().mutedTogether).toEqual([]);
 });
 

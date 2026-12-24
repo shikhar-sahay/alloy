@@ -42,7 +42,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | MED-008 · Global mute and unmute | Tested | `background/groups.ts`, `background/capture.ts` | groups | Delivered in M3. The record of what the group muted ends with the browser session or an update. Focus and ducking stay in M4 |
 | MED-009 · Per-tab mute and unmute | Tested | `background/capture.ts` | capture, worker | None known |
 | MED-010 · Source seeking | Tested | `content/agent.ts` | media, portable | Positions are bounded to reported seekable ranges |
-| MED-011 · Previous and next track | Implemented | `content/tracks.ts`, `content/agent.ts` | tracks | Opt-in. Allowed sites that register Media Session track handlers, after a reload. Fixtures only, no real site checked |
+| MED-011 · Previous and next track | Implemented | `content/tracks.ts`, `content/agent.ts`, `background/index.ts` | tracks, groups | Opt-in. Reload allowed sites that register Media Session handlers. Turning it off blocks Alloy commands immediately. Positive real-site track evidence is pending |
 | MED-012 · Jump to source | Tested | `background/tabs.ts` | media | None known |
 | MED-015 · Multi-element handling | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Numbered players. Feed fixture covers replacement and same-document navigation |
 | MED-016 · Unavailable sources | Tested | `background/tabs.ts`, `content/agent.ts`, `core/capabilities.ts` | sources, portable | A real replacement invalidates the old target and stays paused after the rejected command |

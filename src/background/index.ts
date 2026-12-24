@@ -1,5 +1,6 @@
 // Entry point of the service worker. It wires Chrome events to the coordinators and keeps no state itself.
 // Listeners must be registered synchronously, or Chrome will not wake the worker for them.
+import { AlloyError } from '../core/errors.ts';
 import { serve } from '../core/messaging.ts';
 import { nowPlaying, listSources } from '../core/sources.ts';
 import { showCaptureBadge } from './badge.ts';
@@ -40,12 +41,13 @@ serve('worker', {
     await showCaptureBadge(tabId, false);
   },
   'tab.volume': ({ tabId, volume }) => capture.setVolume(tabId, volume),
-  'tab.mute': async ({ tabId, muted }) => {
-    await capture.setMuted(tabId, muted);
-    await groups.release(tabId);
-  },
+  'tab.mute': ({ tabId, muted }) => groups.muteOne(tabId, muted),
   'tab.focus': ({ tabId }) => tabs.focus(tabId),
-  'media.command': ({ target, action, value }) => tabs.command(target, action, value),
+  'media.command': async ({ target, action, value }) => {
+    if ((action === 'previous' || action === 'next') && !(await preferences.read()).trackButtons)
+      throw new AlloyError('unsupported');
+    await tabs.command(target, action, value);
+  },
   'group.playback': ({ action, targets }) => groups.playback(action, targets),
   'group.mute': ({ tabIds, muted }) => groups.mute(tabIds, muted),
   'download.start': ({ target, fileId, name }) => downloads.start(target, fileId, name),
@@ -102,7 +104,8 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
       }
       if (change.mutedInfo && change.mutedInfo.reason !== 'capture') {
         await capture.mutedInBrowser(tabId, change.mutedInfo.muted);
-        if (!change.mutedInfo.muted) await groups.release(tabId);
+        if (!change.mutedInfo.muted || change.mutedInfo.extensionId !== chrome.runtime.id)
+          await groups.release(tabId);
       }
       await tabs.changed(tabId, change, tab);
       if (change.status === 'loading') await tabs.prune(tabId);

@@ -1,9 +1,8 @@
 import { AlloyError, toAlloyError } from '../core/errors.ts';
 import { sameTarget, type MediaTarget, type Outcome } from '../core/model.ts';
-import { isPlaying } from '../core/sources.ts';
 import type { CaptureCoordinator } from './capture.ts';
 import type { StateStore } from './store.ts';
-import type { TabRegistry } from './tabs.ts';
+import { ownsBrowserMute, type TabRegistry } from './tabs.ts';
 
 /** Sites sometimes undo a command a moment later. The answer waits for that. */
 const SETTLE = 300;
@@ -37,26 +36,39 @@ export class GroupCoordinator {
         attempts.map(async (o, i) => {
           const target = unique[i];
           if (!o.ok || !target) return o;
-          const seen = (await this.store.tab(target.tabId))?.frames
-            .find((f) => f.documentId === target.documentId)
-            ?.elements.find((e) => e.mediaId === target.mediaId);
-          return seen && isPlaying(seen) !== (action === 'play') && !seen.ended
-            ? { ...o, ok: false, changed: false, code: 'not-kept' as const }
-            : o;
+          return outcome(target.tabId, async () => {
+            await this.tabs.verifyPlayback(target, action);
+            return o.changed;
+          });
         }),
       );
       if (action === 'pause') {
-        const paused = unique.filter((_, i) => outcomes[i]?.ok);
+        const paused = unique.filter((_, i) => outcomes[i]?.changed);
         await this.store.update((s) => ({
           ...s,
           pausedTogether: [
             ...s.pausedTogether.filter((t) => !paused.some((p) => sameTarget(p, t))),
-            // Leaves out a tab that closed while the others were being paused.
-            ...paused.filter((p) => s.tabs.some((t) => t.tabId === p.tabId)),
+            ...paused.filter((p) =>
+              s.tabs
+                .find((t) => t.tabId === p.tabId)
+                ?.frames.find((f) => f.documentId === p.documentId)
+                ?.elements.some(
+                  (e) =>
+                    e.mediaId === p.mediaId && e.paused && !e.ended && e.hasSource && e.errorCode === null,
+                ),
+            ),
           ],
         }));
       }
       return outcomes;
+    });
+  }
+
+  /** Orders a tab's own mute action with group actions so it cannot lose ownership to a late claim. */
+  muteOne(tabId: number, muted: boolean): Promise<void> {
+    return this.enqueue(async () => {
+      await this.capture.setMuted(tabId, muted);
+      await this.release(tabId);
     });
   }
 
@@ -74,9 +86,14 @@ export class GroupCoordinator {
             const already = tab.mutedInfo?.muted ?? false;
             const ours = (await this.store.read()).mutedTogether.includes(tabId);
             if (muted ? already : !ours) return false;
+            if (!muted && !ownsBrowserMute(tab.mutedInfo)) {
+              await this.release(tabId);
+              return false;
+            }
             await this.capture.setMuted(tabId, muted);
             const after = await chrome.tabs.get(tabId).catch(() => null);
             if (after?.mutedInfo?.muted !== muted) throw new AlloyError('not-kept');
+            if (muted && !ownsBrowserMute(after.mutedInfo)) return false;
             await this.store.update((s) => ({
               ...s,
               mutedTogether: [...s.mutedTogether.filter((id) => id !== tabId), ...(muted ? [tabId] : [])],

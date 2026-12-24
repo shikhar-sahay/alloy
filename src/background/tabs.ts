@@ -25,6 +25,8 @@ const TRACKS_SCRIPT_ID = 'alloy-tracks';
 type PageGlobal = typeof globalThis & { alloyAgentApi?: AgentApi };
 
 const hasPlaying = (frames: readonly FrameState[]) => frames.some((f) => f.elements.some(isPlaying));
+export const ownsBrowserMute = (info: chrome.tabs.MutedInfo | undefined) =>
+  info?.muted === true && info.extensionId === chrome.runtime.id;
 
 /** Knows which tabs hold media. Chrome says which tabs are audible; page agents say what is inside. */
 export class TabRegistry {
@@ -45,7 +47,9 @@ export class TabRegistry {
         siteAccess: granted.origins ?? [],
         tabs: open.map((t) => merge(known.get(t.id), t, t.id)),
         // Chrome is the authority on mute, so a tab someone unmuted has left the group.
-        mutedTogether: s.mutedTogether.filter((id) => open.some((t) => t.id === id && t.mutedInfo?.muted)),
+        mutedTogether: s.mutedTogether.filter((id) =>
+          open.some((t) => t.id === id && ownsBrowserMute(t.mutedInfo)),
+        ),
       };
     });
     await Promise.allSettled(
@@ -133,7 +137,11 @@ export class TabRegistry {
    * and the click that caused it still counts as a user action. documentId makes sure a command never
    * reaches a page that replaced its target.
    */
-  async command(target: MediaTarget, action: MediaAction, value: number | null): Promise<void> {
+  async command(target: MediaTarget, action: MediaAction, value: number | null): Promise<boolean> {
+    const track = action === 'next' || action === 'previous';
+    const frameId = track
+      ? (await this.store.tab(target.tabId))?.frames.find((f) => f.documentId === target.documentId)?.frameId
+      : undefined;
     let injection: chrome.scripting.InjectionResult | undefined;
     try {
       [injection] = await chrome.scripting.executeScript({
@@ -153,12 +161,33 @@ export class TabRegistry {
         documentId: injection.documentId,
       });
     }
-    if (isRecord(result) && result.ok === true) return;
+    if (isRecord(result) && result.ok === true) return result.changed !== false;
     if (isRecord(result) && oneOf(ERROR_CODES)(result.code)) throw new AlloyError(result.code);
     // A site may answer a track command by opening another page, which takes the agent's reply with it.
-    if ((action === 'next' || action === 'previous') && (await this.pageChanged(target))) return;
+    if (frameId !== undefined && (await this.pageChanged(target, frameId))) return true;
     void this.scan(target.tabId);
     throw new AlloyError('stale-target');
+  }
+
+  /** Rechecks both permission and the actual player after a group command has settled. */
+  async verifyPlayback(target: MediaTarget, action: 'play' | 'pause'): Promise<void> {
+    const [sample] = await chrome.scripting
+      .executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: () => (globalThis as PageGlobal).alloyAgentApi?.report() ?? null,
+      })
+      .catch(() => []);
+    if (!sample || sample.documentId !== target.documentId || !isFrameReport(sample.result))
+      throw new AlloyError('stale-target');
+    const report = sample.result;
+    await this.recordFrame(target.tabId, {
+      ...report,
+      frameId: sample.frameId,
+      documentId: sample.documentId,
+    });
+    const seen = report.elements.find((e) => e.mediaId === target.mediaId);
+    if (!seen?.hasSource) throw new AlloyError('stale-target');
+    if (seen.errorCode !== null || isPlaying(seen) !== (action === 'play')) throw new AlloyError('not-kept');
   }
 
   /** Asks the page for the address of a file, by document, so another page can never answer. */
@@ -177,13 +206,13 @@ export class TabRegistry {
   }
 
   /** True once the tab shows another page. False if it closed, or still shows the same one. */
-  private async pageChanged({ tabId, documentId }: MediaTarget): Promise<boolean> {
+  private async pageChanged({ tabId, documentId }: MediaTarget, frameId: number): Promise<boolean> {
     // The old page is gone before the new one can be asked, so give it a moment to arrive.
     for (let i = 0; i < 20; i++) {
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (!tab) return false;
       const [page] = await chrome.scripting
-        .executeScript({ target: { tabId }, func: () => null })
+        .executeScript({ target: { tabId, frameIds: [frameId] }, func: () => null })
         .catch(() => []);
       if (page) return page.documentId !== documentId;
       await new Promise((resolve) => setTimeout(resolve, 150));

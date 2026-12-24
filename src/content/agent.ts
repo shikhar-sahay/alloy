@@ -17,7 +17,7 @@ import { TRACK_EVENTS } from '../core/tracks.ts';
 import { FileFinder } from './files.ts';
 
 type ActionResult = { ok: true } | { ok: false; code: ErrorCode };
-export type CommandResult = ActionResult & { report: FrameReport };
+export type CommandResult = ActionResult & { report: FrameReport; changed: boolean };
 
 export interface AgentApi {
   isAlive(): boolean;
@@ -142,11 +142,17 @@ class Agent implements AgentApi {
 
   async command(mediaId: string, action: MediaAction, value: number | null): Promise<CommandResult> {
     const el = this.elements.get(mediaId)?.deref();
-    const finish = (result: ActionResult): CommandResult => ({ ...result, report: this.report() });
+    const finish = (result: ActionResult, changed = result.ok): CommandResult => ({
+      ...result,
+      report: this.report(),
+      changed,
+    });
     // A track command is about this page's queue. The player it names may be swapped at any moment by the
     // command before it, so the document, which Chrome has already checked, is what has to match.
     if (action === 'previous' || action === 'next') return finish(await this.changeTrack(action));
     if (!el || !this.matches(el, mediaId)) return finish({ ok: false, code: 'stale-target' });
+    const already = action === 'pause' ? el.paused || el.ended : action === 'play' && !el.paused && !el.ended;
+    if (already) return finish({ ok: true }, false);
     try {
       const done = await act(el, action, value);
       if (!this.matches(el, mediaId)) return finish({ ok: false, code: 'stale-target' });
@@ -183,14 +189,14 @@ class Agent implements AgentApi {
 
   private readonly onTracks = (event: Event): void => {
     const detail: unknown = event instanceof CustomEvent ? event.detail : null;
-    this.tracks = typeof detail === 'string' ? detail.slice(0, 2) : '';
+    if (detail !== '' && detail !== 'p' && detail !== 'n' && detail !== 'pn') return;
+    this.tracks = detail;
     if (!this.asking) this.schedule();
   };
 
   /** Runs the site's own command, then waits until something about what is playing really changes. */
   private async changeTrack(action: 'previous' | 'next'): Promise<ActionResult> {
     if (!this.readTracks()[action]) return { ok: false, code: 'unsupported' };
-    const { metadata } = navigator.mediaSession;
     const players = this.players();
     const el = players.find((p) => !p.paused) ?? players[0];
     if (!el) return { ok: false, code: 'stale-target' };
@@ -207,7 +213,7 @@ class Agent implements AgentApi {
     while (performance.now() < deadline) {
       // Many players answer "previous" by starting the current item again.
       const restarted = action === 'previous' && time > 1 && el.currentTime < time - 0.5;
-      if (look() !== before || navigator.mediaSession.metadata !== metadata || restarted) return { ok: true };
+      if (look() !== before || restarted) return { ok: true };
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     return { ok: false, code: 'track-unchanged' };

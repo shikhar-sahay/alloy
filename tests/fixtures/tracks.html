@@ -6,7 +6,7 @@
   <video id="player" width="240" muted loop controls></video>
   <script type="module">
     // A three-item queue that uses the Media Session API as a site would. ?stuck ignores every command,
-    // ?pages opens a new page for each item, and ?plain registers nothing.
+    // ?cosmetic refreshes the same metadata, ?pages navigates, and ?plain registers nothing.
     const wanted = new URLSearchParams(location.search);
     const video = document.querySelector('#player');
     let item = Number(wanted.get('item') ?? 1);
@@ -21,6 +21,10 @@
     const go = (step) => {
       window.commands = (window.commands ?? 0) + 1;
       if (wanted.has('stuck')) return;
+      if (wanted.has('cosmetic')) {
+        session.metadata = new MediaMetadata({ title: `Item ${item}`, artist: 'Fixture queue' });
+        return;
+      }
       item += step;
       if (wanted.has('pages')) location.search = `?pages&item=${item}`;
       else show();
