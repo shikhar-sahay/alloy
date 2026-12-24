@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import type { DownloadRecord } from '../../src/core/downloads.ts';
 import type { AlloyState, CaptureSession, TabState } from '../../src/core/model.ts';
+import { FLAT, NEUTRAL, PRESETS, serializeLibrary } from '../../src/core/sound.ts';
 import { element, frame, session as managed, state, tab } from '../support.ts';
 import { expect, test, type Alloy } from './support/alloy.ts';
 
@@ -81,7 +82,34 @@ const saveable = (id: number, title: string) => {
   return t;
 };
 
+/** Everything the Mixer can show at once: curves, dynamics, focus, a mute from the user, an outside tab. */
+const mixing: AlloyState = state({
+  tabs: [
+    video(4, 'Tidepool ecology field notes', { audible: true }),
+    tab(3, { origin: 'https://radio.example', title: LONG, audible: true, activeAt: 3 }),
+    tab(2, { origin: 'https://meet.example', title: 'Weekly planning call', audible: true, activeAt: 2 }),
+    tab(1, { origin: 'https://news.example', title: 'Evening headlines', audible: true, activeAt: 1 }),
+  ],
+  sessions: [
+    session(4, 0.65, {
+      processing: {
+        ...NEUTRAL,
+        tone: { bass: 5, treble: -3, bands: [3, 4, 3, 1, 0, -2, -3, -4] },
+        profile: 'warm',
+        compressor: { on: true, threshold: -28, ratio: 4 },
+        normalize: true,
+        balance: -0.35,
+      },
+    }),
+    session(3, 1, { duck: 0.2, processing: { ...NEUTRAL, mono: true, bypass: true } }),
+    session(2, 0.3, { duck: 0.2, muted: true }),
+  ],
+  focus: 4,
+  siteAccess: ['http://*/*', 'https://*/*'],
+});
+
 const STATES: Record<string, AlloyState> = {
+  mixing,
   downloads: state({
     tabs: [saveable(2, 'Tidepool ecology field notes'), saveable(1, LONG), video(3, 'Night radio')],
     siteAccess: ['http://*/*', 'https://*/*'],
@@ -171,7 +199,8 @@ async function expectNoOverflow(page: Page): Promise<void> {
     return [...document.querySelectorAll('body *')]
       .filter(
         (e) =>
-          !e.closest('.tip, .visually-hidden, .fader, svg') && e.getBoundingClientRect().right > width + 0.5,
+          !e.closest('.tip, .visually-hidden, .fader, .center-fader, .band-track, .meter, svg') &&
+          e.getBoundingClientRect().right > width + 0.5,
       )
       .map((e) => `${e.tagName}.${e.className}`);
   });
@@ -297,6 +326,86 @@ test('everything works from the keyboard, with a visible focus', async ({ alloy 
   await speed.press('Enter');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('spinbutton', { name: 'Speed multiplier' })).toBeFocused();
+});
+
+/** Opens every editor in the Mixer. */
+async function unfold(page: Page): Promise<void> {
+  for (const name of [/^Sound of the mix/, /^Sound /]) {
+    const closed = page.getByRole('button', { name, expanded: false });
+    while ((await closed.count()) > 0) await closed.first().click();
+  }
+}
+
+test('the whole Mixer fits, reads well and passes the audit at every width, in both themes', async ({
+  alloy,
+}) => {
+  const page = await show(alloy, 'sidepanel', 'mixing', { width: 400, height: 900 });
+  await page.evaluate(
+    (library) => chrome.storage.local.set({ sound: library }),
+    serializeLibrary({
+      profiles: [{ id: 'p1', name: 'Lectures on the old laptop, evenings', tone: PRESETS[1]?.tone ?? FLAT }],
+      sites: [{ origin: 'https://radio.example', volume: 0.4, processing: { ...NEUTRAL, normalize: true } }],
+    }),
+  );
+  await page.getByRole('button', { name: 'Mixer', exact: true }).click();
+  await place(page, 'mixing');
+  await unfold(page);
+  await page.getByText(/^Profiles and sites/).click();
+  for (const theme of ['dark', 'light'] as const) {
+    for (const width of [290, 320, 360, 480, 600]) {
+      await page.setViewportSize({ width, height: 900 });
+      // The worker's own state, which has no such tabs, may have closed the editors meanwhile.
+      await place(page, 'mixing');
+      await unfold(page);
+      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      await expect(page.getByRole('group', { name: 'Equalizer' })).toHaveCount(4);
+      await expectNoOverflow(page);
+      await page.screenshot({ path: `${SHOTS}/mixer-open-${theme}-${width}.png`, fullPage: true });
+      if (width === 320 || width === 600) await audit(page);
+    }
+  }
+  // Large text is a person's own setting, and every size here follows it.
+  await page.setViewportSize({ width: 360, height: 900 });
+  await place(page, 'mixing');
+  await unfold(page);
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('* { letter-spacing: 0.06em !important; }');
+    document.adoptedStyleSheets = [sheet];
+  });
+  await expectNoOverflow(page);
+  await page.screenshot({ path: `${SHOTS}/mixer-open-wide-font.png`, fullPage: true });
+});
+
+test('an equalizer can be set from the keyboard alone', async ({ alloy }) => {
+  await alloy.capture(await alloy.tone(1000));
+  const panel = await alloy.panel('Mixer');
+  await panel.getByRole('button', { name: /^Sound Unchanged/ }).press('Enter');
+  const band = panel.getByRole('slider', { name: '1 kilohertz' });
+  await panel.getByRole('slider', { name: '500 hertz' }).focus();
+  await panel.keyboard.press('Tab');
+  await expect(band).toBeFocused();
+  expect(await band.evaluate((e) => getComputedStyle(e.closest('.band-track') ?? e).outlineStyle)).not.toBe(
+    'none',
+  );
+  await panel.keyboard.press('ArrowUp');
+  await panel.keyboard.press('ArrowUp');
+  await panel.keyboard.press('ArrowRight');
+  await expect(band).toHaveValue('3');
+  await expect(band).toHaveAttribute('aria-valuetext', '+3 dB');
+  await panel.keyboard.press('ArrowDown');
+  await expect
+    .poll(async () => (await alloy.sessions())[0]?.processing.tone.bands)
+    .toEqual([0, 0, 0, 0, 2, 0, 0, 0]);
+  await panel.keyboard.press('Home');
+  await expect(band).toHaveValue('-12');
+  // Pressing on the drawn slider sets the value under the pointer, although the control itself is turned.
+  const box = await panel.locator('.band-track').nth(4).boundingBox();
+  if (!box) throw new Error('no slider');
+  await panel.mouse.click(box.x + box.width / 2, box.y + 8);
+  expect(Number(await band.inputValue())).toBeGreaterThanOrEqual(9);
+  await panel.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(Math.abs(Number(await band.inputValue()))).toBeLessThanOrEqual(1);
 });
 
 test('reduced motion removes transitions', async ({ alloy }) => {

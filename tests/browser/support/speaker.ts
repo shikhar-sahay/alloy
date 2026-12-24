@@ -62,3 +62,22 @@ function steadyLevel(pcm: Int16Array, hz: number): number {
   for (let i = 0; i + size <= pcm.length; i += size) frames.push(level(pcm.subarray(i, i + size), hz));
   return frames.sort((a, b) => a - b)[frames.length >> 1] ?? -120;
 }
+
+/** Level of one tone on the left and on the right speaker, in dBFS. */
+export async function sides(hz: number): Promise<[number, number]> {
+  await sleep(350);
+  const recorder = spawn(
+    'parec',
+    ['-d', `${SPEAKER}.monitor`, '--format=s16le', `--rate=${RATE}`, '--channels=2', '--latency-msec=20'],
+    { stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  const chunks: Buffer[] = [];
+  recorder.stdout.on('data', (data: Buffer) => chunks.push(data));
+  await sleep(1000);
+  recorder.kill();
+  const b = Buffer.concat(chunks);
+  const both = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3)));
+  // The first tenth of a second is the recorder starting up.
+  const side = (offset: number) => both.filter((_, i) => i % 2 === offset).subarray(RATE / 10);
+  return [steadyLevel(side(0), hz), steadyLevel(side(1), hz)];
+}

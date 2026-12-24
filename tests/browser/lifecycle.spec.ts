@@ -91,13 +91,24 @@ test.describe('with access to all sites', () => {
     await expect(save).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  test('an update keeps preferences, frees captured sound and takes over open pages', async ({ alloy }) => {
+  test('an update keeps preferences and profiles, frees captured sound and takes over open pages', async ({
+    alloy,
+  }) => {
     const tone = await alloy.tone(440);
     const video = await alloy.open('video.html');
     await alloy.capture(tone);
     const panel = await alloy.panel('Mixer');
     await panel.getByRole('slider', { name: 'Volume of 440 Hz tone' }).fill('25');
     await alloy.hear({ 440: NORMAL - 12 });
+    // With sound changes and focus active at that moment, and one profile of the user's own.
+    await panel.getByRole('button', { name: /^Sound Unchanged/ }).click();
+    await panel.getByRole('slider', { name: 'Bass' }).fill('-6');
+    await panel.getByRole('button', { name: 'Save as new' }).click();
+    await panel.getByRole('textbox', { name: 'Profile name' }).fill('Less bass');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(async () => (await alloy.sessions())[0]?.processing.profile).not.toBe('flat');
+    await panel.getByRole('button', { name: 'Focus on 440 Hz tone' }).click();
+    await expect(panel.getByRole('button', { name: 'End focus' })).toBeVisible();
     // Settings as version 0.1 stored them.
     await panel.evaluate(() =>
       chrome.storage.local.set({
@@ -113,7 +124,10 @@ test.describe('with access to all sites', () => {
     await expect(after.getByRole('switch', { name: 'Show artwork' })).not.toBeChecked();
     // Capture ended with the old version, is not restarted, and the tab is back to normal.
     expect(await alloy.sessions()).toEqual([]);
+    expect((await alloy.state()).focus).toBeNull();
     await alloy.hear({ 440: NORMAL });
+    const kept = await after.evaluate(() => chrome.storage.local.get('sound'));
+    expect(kept.sound).toMatchObject({ profiles: [{ name: 'Less bass', tone: { bass: -6 } }], sites: [] });
     // Pages that were already open answer to the new version without a reload.
     await alloy.panel('Overview');
     await after.getByRole('button', { name: /^Play Harbour lights/ }).click();
