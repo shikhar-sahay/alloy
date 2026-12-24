@@ -1,5 +1,6 @@
 // A small stand-in for the Chrome APIs the worker uses, faithful to what M1 observed in the real browser.
 // It checks Alloy's own logic. It proves nothing about Chrome: tests/browser does that.
+import { isChannelInfo, type ChannelInfo } from '../../src/core/messaging.ts';
 import { vi } from 'vitest';
 
 interface FakeTab {
@@ -37,12 +38,8 @@ function area(initial: Record<string, unknown> = {}) {
   };
 }
 
-interface OffscreenParams {
-  tabId: number;
-  origin: string;
-  volume: number;
-  muted: boolean;
-}
+/** Chrome's stand-in below plays the audio page too. */
+type OffscreenParams = ChannelInfo & { streamId?: string; level?: number };
 
 export const ID = 'alloytest';
 
@@ -71,7 +68,9 @@ export function createChrome() {
   const session = area();
   const local = area();
   /** Streams held by the audio page, or null when there is no such page. */
-  let audio: Map<number, { origin: string; volume: number; muted: boolean }> | null = null;
+  let audio: Map<number, ChannelInfo> | null = null;
+  /** The last master level, tone and fade the worker asked for. */
+  let mix: unknown = null;
   const faults = { attach: null as string | null, hang: false };
   const log: string[] = [];
   let origins: string[] = [];
@@ -122,22 +121,35 @@ export function createChrome() {
     log.push(type);
     const channel = () => audio?.get(p.tabId) ?? null;
     switch (type) {
-      case 'audio.attach':
+      case 'audio.attach': {
         if (faults.attach) return { ok: false, code: 'capture-failed', detail: faults.attach };
-        audio.set(p.tabId, { origin: p.origin, volume: p.volume, muted: p.muted });
+        // The real page keeps exactly this, and refuses anything else.
+        const { streamId, ...info } = p;
+        if (!streamId || !isChannelInfo(info)) return { ok: false, code: 'invalid-message', detail: type };
+        audio.set(p.tabId, info);
+        break;
+      }
+      case 'audio.prepare':
+      case 'audio.master':
+        mix = p;
         break;
       case 'audio.detach':
         audio.delete(p.tabId);
         break;
       case 'audio.volume':
+      case 'audio.sound':
+      case 'audio.duck':
       case 'audio.mute': {
         const c = channel();
         if (!c) return { ok: false, code: 'not-captured', detail: '' };
-        Object.assign(c, type === 'audio.volume' ? { volume: p.volume } : { muted: p.muted });
+        if (type === 'audio.volume') c.volume = p.volume;
+        if (type === 'audio.mute') c.muted = p.muted;
+        if (type === 'audio.sound') c.processing = p.processing;
+        if (type === 'audio.duck') c.duck = p.level ?? c.duck;
         break;
       }
       case 'audio.list':
-        return { ok: true, value: [...audio].map(([tabId, c]) => ({ tabId, ...c })) };
+        return { ok: true, value: [...audio.values()] };
     }
     return { ok: true, value: null };
   }
@@ -299,6 +311,9 @@ export function createChrome() {
       chrome.runtime.onStartup.clear();
     },
     audio: () => audio,
+    /** Chrome ended the worker. Whatever it was listening to, it hears no more. */
+    endWorker: () => Object.values(events).forEach((e) => e.clear()),
+    mix: () => mix,
     loseAudioPage: () => (audio = null),
     setReport: (tabId: number, frames: unknown[]) => (reports = new Map(reports).set(tabId, frames)),
     grant: (next: string[]) => (origins = next),

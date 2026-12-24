@@ -8,6 +8,7 @@ let fake: ReturnType<typeof createChrome>;
 
 /** Loads a fresh copy of the worker, as Chrome does after suspending it. */
 async function startWorker() {
+  fake.endWorker();
   vi.resetModules();
   await import('../../src/background/index.ts');
 }

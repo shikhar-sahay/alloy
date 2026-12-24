@@ -1,12 +1,16 @@
 import { AlloyError, toAlloyError, type ErrorCode } from '../core/errors.ts';
-import { call } from '../core/messaging.ts';
+import { call, isChannelInfo, type Mix } from '../core/messaging.ts';
 import { webOrigin, type CaptureSession } from '../core/model.ts';
-import { bool, int, list, object, range, text } from '../core/validate.ts';
+import type { Settings } from '../core/settings.ts';
+import { NEUTRAL, type Processing } from '../core/sound.ts';
+import { list } from '../core/validate.ts';
+import { duckFor } from './focus.ts';
 import type { Preferences } from './preferences.ts';
 import type { StateStore } from './store.ts';
 
 const OFFSCREEN_PAGE = 'offscreen.html';
-const isLiveList = list(object({ tabId: int, origin: text(300), volume: range(0, 1), muted: bool }), 500);
+const isLiveList = list(isChannelInfo, 500);
+const mixOf = (s: Settings): Mix => ({ level: s.masterVolume, sound: s.masterSound, fade: s.fadeSeconds });
 
 /**
  * Decides when a tab's audio is under Alloy's control. The audio page owns the streams; this class owns
@@ -14,6 +18,8 @@ const isLiveList = list(object({ tabId: int, origin: text(300), volume: range(0,
  */
 export class CaptureCoordinator {
   private queue: Promise<unknown> = Promise.resolve();
+  /** Sound changes are merged into the latest settings one at a time, so two sliders cannot undo each other. */
+  private sounds: Promise<unknown> = Promise.resolve();
   private readonly store: StateStore;
   private readonly preferences: Preferences;
   constructor(store: StateStore, preferences: Preferences) {
@@ -27,7 +33,7 @@ export class CaptureCoordinator {
       if (await this.store.session(tabId)) throw new AlloyError('already-captured');
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (!tab) throw new AlloyError('stale-target', 'The tab is closed');
-      const { startVolume, masterVolume } = await this.preferences.read();
+      const settings = await this.preferences.read();
       // A hidden address means the user has not invoked Alloy here, or Chrome forbids extensions here.
       const origin = webOrigin(tab.url);
       if (origin === null)
@@ -35,15 +41,25 @@ export class CaptureCoordinator {
 
       // Starting a muted tab silently matters: capture bypasses Chrome's mute, so it would suddenly play.
       const muted = tab.mutedInfo?.muted ?? false;
-      const session: CaptureSession = { tabId, origin, status: 'starting', volume: startVolume, muted };
+      // What the user kept for this site applies now that they turned control on. It never turns it on.
+      const kept = (await this.preferences.library()).sites.find((s) => s.origin === origin);
+      const channel = {
+        tabId,
+        origin,
+        volume: kept?.volume ?? settings.startVolume,
+        muted,
+        duck: duckFor(await this.store.read(), tabId, settings.duckLevel),
+        processing: kept?.processing ?? NEUTRAL,
+      };
+      const session: CaptureSession = { ...channel, status: 'starting' };
       await this.store.update((s) => ({ ...s, sessions: [...s.sessions, session] }));
       await this.store.patchTab(tabId, { notice: null });
       try {
         // Everything slow happens before the tab's audio is taken, which keeps the gap short.
         await this.openAudioPage();
-        await call('offscreen', 'audio.prepare', { master: masterVolume });
+        await call('offscreen', 'audio.prepare', mixOf(settings));
         const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
-        await call('offscreen', 'audio.attach', { tabId, origin, streamId, volume: startVolume, muted });
+        await call('offscreen', 'audio.attach', { ...channel, streamId });
         await this.store.patchSession(tabId, { status: 'active' });
       } catch (error) {
         await this.release(tabId);
@@ -63,6 +79,23 @@ export class CaptureCoordinator {
   async setVolume(tabId: number, volume: number): Promise<void> {
     await call('offscreen', 'audio.volume', { tabId, volume });
     await this.store.patchSession(tabId, { volume });
+  }
+
+  setSound(tabId: number, change: Partial<Processing>): Promise<void> {
+    const run = this.sounds.then(async () => {
+      const session = await this.store.session(tabId);
+      if (session?.status !== 'active') throw new AlloyError('not-captured');
+      const processing = { ...session.processing, ...change };
+      await call('offscreen', 'audio.sound', { tabId, processing });
+      await this.store.patchSession(tabId, { processing });
+    });
+    this.sounds = run.catch(() => undefined);
+    return run;
+  }
+
+  async setDuck(tabId: number, level: number): Promise<void> {
+    await call('offscreen', 'audio.duck', { tabId, level });
+    await this.store.patchSession(tabId, { duck: level });
   }
 
   /**
@@ -85,8 +118,8 @@ export class CaptureCoordinator {
     if (session && session.muted !== muted) await this.muteGraph(tabId, muted);
   }
 
-  async setMaster(master: number): Promise<void> {
-    if (await this.hasAudioPage()) await call('offscreen', 'audio.master', { master });
+  async setMix(settings: Settings): Promise<void> {
+    if (await this.hasAudioPage()) await call('offscreen', 'audio.master', mixOf(settings));
   }
 
   /** Ends control when the tab has moved to another site (ADR-012). A hidden address counts as moved. */

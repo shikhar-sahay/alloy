@@ -6,6 +6,7 @@ import { nowPlaying, listSources } from '../core/sources.ts';
 import { showCaptureBadge } from './badge.ts';
 import { CaptureCoordinator } from './capture.ts';
 import { DownloadCoordinator } from './downloads.ts';
+import { FocusCoordinator } from './focus.ts';
 import { GroupCoordinator } from './groups.ts';
 import { Preferences } from './preferences.ts';
 import { StateStore } from './store.ts';
@@ -15,6 +16,7 @@ const store = new StateStore();
 const preferences = new Preferences();
 const tabs = new TabRegistry(store);
 const capture = new CaptureCoordinator(store, preferences);
+const focus = new FocusCoordinator(store, preferences, capture);
 const groups = new GroupCoordinator(store, tabs, capture);
 const downloads = new DownloadCoordinator(store, tabs, preferences);
 downloads.listen();
@@ -28,7 +30,17 @@ async function refresh(): Promise<void> {
   await downloads.refresh();
 }
 
+async function saveSite(tabId: number): Promise<void> {
+  const session = await store.session(tabId);
+  if (!session) throw new AlloyError('not-captured');
+  if ((await store.tab(tabId))?.incognito) throw new AlloyError('incognito-site');
+  const { origin, volume, processing } = session;
+  await preferences.saveSite({ origin, volume, processing });
+}
+
 const syncScripts = () => tabs.syncScripts(async () => (await preferences.read()).trackButtons);
+
+store.onChange = (state) => inBackground(focus.changed(state));
 
 serve('worker', {
   'state.refresh': refresh,
@@ -41,6 +53,13 @@ serve('worker', {
     await showCaptureBadge(tabId, false);
   },
   'tab.volume': ({ tabId, volume }) => capture.setVolume(tabId, volume),
+  'tab.sound': ({ tabId, change }) => capture.setSound(tabId, change),
+  'focus.set': ({ tabId }) => focus.set(tabId),
+  'profile.save': ({ id, name, tone }) => preferences.saveProfile(id, name, tone),
+  'profile.delete': ({ id }) => preferences.deleteProfile(id),
+  'profile.import': ({ profiles }) => preferences.importProfiles(profiles),
+  'site.save': ({ tabId }) => saveSite(tabId),
+  'site.forget': ({ origin }) => preferences.forgetSite(origin),
   'tab.mute': ({ tabId, muted }) => groups.muteOne(tabId, muted),
   'tab.focus': ({ tabId }) => tabs.focus(tabId),
   'media.command': async ({ target, action, value }) => {
@@ -57,13 +76,16 @@ serve('worker', {
   'download.clear': ({ key }) => downloads.clear(key),
   'settings.update': async (patch) => {
     const settings = await preferences.update(patch);
-    if (patch.masterVolume !== undefined) await capture.setMaster(settings.masterVolume);
+    if (patch.masterVolume !== undefined || patch.masterSound || patch.fadeSeconds !== undefined)
+      await capture.setMix(settings);
+    if (patch.duckLevel !== undefined) await focus.follow();
     if (patch.trackButtons !== undefined) await syncScripts();
     if (patch.keepDownloads !== undefined) await downloads.retentionChanged();
   },
   'settings.reset': async () => {
     const settings = await preferences.reset();
-    await capture.setMaster(settings.masterVolume);
+    await capture.setMix(settings);
+    await focus.follow();
     await syncScripts();
     await downloads.retentionChanged();
   },

@@ -250,3 +250,67 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Consequences** Removing an entry never touches the file or Chrome's list, and the view says so. After a restart, Chrome's record decides how an unfinished download ended. If there is none, the entry says that it is not known.
 - **Evidence** `tests/integration/downloads.test.ts` and `tests/browser/downloads.spec.ts`.
 - **Reconsider when** M6 adds a queue, or users ask for a longer list.
+
+### ADR-021 — Volume, mute, focus and capture have separate owners
+
+- **Status** Accepted for M4. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-24
+- **Context** Focus silences or lowers tabs, as do the user, a group action and Chrome. ADR-010 and ADR-017 cover mute. Nothing yet covered a reason that ends by itself.
+- **Options considered** Focus as another mute, a list of mute reasons for each tab, or focus as its own level.
+- **Decision** A managed tab has three levels that multiply: volume, mute, and duck. Chrome's tab mute stays the one mute, owned by the user unless a group action set it. Focus owns only the duck level. Duck levels follow from the state as a whole: which tab is in focus, whether it makes sound and is not muted, and the chosen strength. A single function works them out, after every relevant change and after a restart. They are never stored as a mute or a volume.
+- **Consequences** Ending focus cannot unmute a tab, and unmuting one cannot end focus. When the tab in focus falls silent, or is muted, the others return until it plays again. Focus ends when its tab closes, leaves the site or stops volume control. It never captures a tab, and tabs outside volume control are not affected.
+- **Evidence** `tests/integration/sound.test.ts` runs the overlaps in both orders. `tests/browser/sound.spec.ts` records them.
+- **Reconsider when** M7 adds rules that start focus.
+
+### ADR-022 — A limiter ends the graph, and boosts bring their own headroom
+
+- **Status** Accepted for M4. Chosen by the implementing agent. The 100% ceiling stays until the maintainers decide otherwise
+- **Date** 2026-12-24
+- **Context** Two full-scale tabs already sum to twice full scale. Equalizer boosts add to that. The M2-02 protection plan asks for a proven ceiling before any gain.
+- **Options considered** Chrome's `DynamicsCompressorNode` as a limiter, a clipping curve, or a look-ahead limiter in an AudioWorklet.
+- **Decision** A stereo-linked limiter with 1.5 ms of look-ahead and 80 ms of recovery sits after the master level, in the only path to the speakers. Its ceiling is −0.3 dBFS. No setting, bypass or failure leaves it out: if the worklet cannot load, volume control does not start and the tab is not touched. Each tone curve is turned down by its own highest boost, so no frequency leaves louder than it came in. The compressor has no make-up gain, and loudness correction only turns down. So M4 has no path that amplifies.
+- **Rationale** Chrome's compressor adds make-up gain and promises no ceiling. A clipping curve does, and distorts everything above it.
+- **Consequences** 1.5 ms more delay. Boosting the bass makes the rest quieter instead of the bass louder, which has to be said in the interface. AUD-017 stays Planned.
+- **Limits** The ceiling holds for samples. The wave a converter draws between samples can exceed it. It says nothing about how loud a speaker or headphone is.
+- **Evidence** `tests/unit/dsp.test.ts` checks every output sample for coherent sums, impulses, square waves, sweeps, noise and joins up to 24 dB over. `tests/browser/dsp.spec.ts` repeats the worst cases through Chrome's filters.
+- **Reconsider when** The maintainers want gain above 100%. The limiter was tested with input up to 24 dB over full scale, and a bounded gain stage would go before it.
+
+### ADR-023 — Chrome filters for tone, one worklet per tab for the rest
+
+- **Status** Accepted for M4. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-24
+- **Context** EQ, compression, loudness, balance, mono, fades and meters are needed for each tab, with little delay and testable arithmetic.
+- **Options considered** Built-in nodes for everything, one large worklet, or a split.
+- **Decision** Tone uses `BiquadFilterNode`: eight bands an octave apart from 63 Hz to 8 kHz, and shelves for bass at 120 Hz and treble at 6 kHz. The shelves are in series with the bands and add to them. The views draw the curve from the same formulas. Everything after tone is one worklet for each tab, whose arithmetic is plain TypeScript in `src/offscreen/dsp.ts`. The order is tone, compressor, loudness, mono, balance, volume, mute, focus, and then the shared tone, master level and limiter.
+- **Consequences** The nodes of a tab never change while it is managed, so turning an effect on or off never rebuilds anything. Bypass sets every effect to neutral and keeps the levels and the limiter. Twelve nodes for each tab exist even when tone is flat.
+- **Loudness** Measured as in ITU-R BS.1770 over the last ten seconds, after compression and before volume, with a target of −23 LUFS from EBU R 128. It starts after about 1.3 s of sound, moves at most 8 dB/s down and 2 dB/s up, and cuts at most 18 dB. Sources quieter than the target are left alone.
+- **Evidence** `tests/unit/dsp.test.ts`, `tests/browser/dsp.spec.ts`. [Web Audio filter formulas](https://webaudio.github.io/web-audio-api/#filters-characteristics) · [BS.1770](https://www.itu.int/rec/R-REC-BS.1770) · [EBU R 128](https://tech.ebu.ch/publications/r128)
+- **Reconsider when** M8 profiles low-end hardware.
+
+### ADR-024 — Meters go straight from the audio page to an open view
+
+- **Status** Accepted for M4. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-24
+- **Context** Levels change twenty times a second. Extension messages reach every context, which would keep the service worker awake, and storage is no place for them.
+- **Options considered** Extension messages, shared state, or a `BroadcastChannel`.
+- **Decision** An open, visible Mixer says once a second that it is watching. The audio page then posts peaks, reductions and, on request, 40 frequency levels over a `BroadcastChannel`. It stops 2.5 s after the last request.
+- **Rationale** Only pages of the extension's own origin can join the channel. Web pages and page agents cannot. Nothing is stored, and no samples are sent.
+- **Evidence** `tests/browser/sound.spec.ts`.
+
+### ADR-025 — Profiles are tone curves, and sites are remembered on request
+
+- **Status** Accepted for M4. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-24
+- **Context** EQ-005, EQ-013, EQ-015 and AUD-005 store what the user chose, some of it by site.
+- **Decision** A profile is a name and a tone curve. A tab keeps its own copy of the curve and the name it came from, so editing or deleting a profile never changes what is playing. A site is remembered only through a button: its origin, volume and sound. It applies when the user turns volume control on there, and never turns it on. Both live in local storage under their own version, written by `Preferences`, and are checked entry by entry when read. At most 50 profiles and 100 sites. Files are JSON of up to 64 KB with unknown fields and out-of-range values refused.
+- **Consequences** A list of remembered sites is a record of places the user went. It is made one site at a time, shown in the Mixer, and deleted there or by resetting settings. Incognito tabs are refused.
+- **Evidence** `tests/unit/sound.test.ts`, `tests/integration/sound.test.ts`.
+
+### ADR-026 — No output device selector for now
+
+- **Status** Accepted for M4. AUD-015 stays Planned
+- **Date** 2026-12-24
+- **Context** `AudioContext.setSinkId` exists in Chrome 110 and later and needs a device id.
+- **Observation** With a second output device present, `enumerateDevices` in Alloy's pages returned one entry without id or label, before and during capture. The microphone permission was at `prompt`, and `selectAudioOutput` does not exist in Chrome.
+- **Decision** Do not ask for microphone access to list speakers. Sound follows the system's default output.
+- **Reconsider when** Chrome ships `selectAudioOutput`, or a way to list outputs without the microphone.

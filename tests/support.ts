@@ -1,10 +1,12 @@
 import {
   EMPTY_STATE,
   type AlloyState,
+  type CaptureSession,
   type ElementState,
   type FrameState,
   type TabState,
 } from '../src/core/model.ts';
+import { NEUTRAL } from '../src/core/sound.ts';
 
 export const element = (change: Partial<ElementState> = {}): ElementState => ({
   mediaId: 'm1',
@@ -52,6 +54,17 @@ export const tab = (tabId: number, change: Partial<TabState> = {}): TabState => 
   activeAt: 0,
   frames: [],
   notice: null,
+  ...change,
+});
+
+export const session = (tabId: number, change: Partial<CaptureSession> = {}): CaptureSession => ({
+  tabId,
+  origin: 'https://a.test',
+  status: 'active',
+  volume: 1,
+  muted: false,
+  duck: 1,
+  processing: NEUTRAL,
   ...change,
 });
 

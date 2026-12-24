@@ -1,53 +1,65 @@
 import { AlloyError } from '../core/errors.ts';
-
-export interface ChannelInfo {
-  tabId: number;
-  origin: string;
-  volume: number;
-  muted: boolean;
-}
+import type { ChannelInfo, Mix } from '../core/messaging.ts';
+import type { Processing } from '../core/sound.ts';
+import type { OutputReading } from './dsp.ts';
+import { ChannelGraph, OutputGraph, WORKLET } from './graph.ts';
+import { MeterFeed, MIX, Spectrum } from './meters.ts';
 
 interface Channel {
   info: ChannelInfo;
   stream: MediaStream;
-  nodes: AudioNode[];
-  level: GainNode;
+  graph: ChannelGraph;
 }
-
-/** Time constant for level changes. Long enough to avoid clicks, short enough to feel immediate. */
-const RAMP_SECONDS = 0.015;
 
 /**
  * Owns every captured stream. One context serves all tabs:
  *
- *   tab stream -> [inserts] -> level --+
- *   tab stream -> [inserts] -> level --+-> master -> output
+ *   tab stream -> tone -> strip --+
+ *   tab stream -> tone -> strip --+-> shared tone -> master level -> limiter -> output
  *
- * Inserts is where equalization, compression, metering and the like go. A limiter belongs between master
- * and output, and has to exist before any level is allowed above 1.
+ * Tone is Chrome's own filters. A strip is compressor, loudness, mono, balance, then volume, mute and focus.
+ * The limiter is part of the only way out, so no setting and no number of tabs can get around it.
  *
  * Capture silences the tab until its audio is routed here, and stopping the tracks hands it back. So every
  * failure path stops the tracks first.
  */
 export class AudioEngine {
   private context: AudioContext | null = null;
-  private master: GainNode | null = null;
+  private output: OutputGraph | null = null;
+  private starting: Promise<void> | null = null;
+  private mix: Mix | null = null;
   private readonly channels = new Map<number, Channel>();
   private readonly onEnded: (tabId: number) => void;
+  private readonly feed = new MeterFeed((spectrum, watching) => this.watch(spectrum, watching));
+  private metering = false;
+  private spectrum: Spectrum | null = null;
 
   constructor(onEnded: (tabId: number) => void) {
     this.onEnded = onEnded;
   }
 
-  /** Brings the output up before any tab is touched. */
-  async prepare(master: number): Promise<void> {
-    if (!this.context || !this.master) {
-      this.context = new AudioContext({ latencyHint: 'interactive' });
-      this.master = this.context.createGain();
-      this.master.connect(this.context.destination);
+  /** Brings the whole output up, protection included, before any tab is touched. If it cannot, none is. */
+  async prepare(mix: Mix): Promise<void> {
+    this.mix = mix;
+    this.starting ??= this.open(mix).catch((error: unknown) => {
+      this.starting = null;
+      throw error;
+    });
+    await this.starting;
+    this.setMix(mix);
+    if (this.context?.state !== 'running') await this.context?.resume();
+  }
+
+  private async open(mix: Mix): Promise<void> {
+    const context = new AudioContext({ latencyHint: 'interactive' });
+    try {
+      await context.audioWorklet.addModule(WORKLET);
+      this.output = new OutputGraph(context, mix.level, mix.sound, (reading) => this.report(reading));
+      this.context = context;
+    } catch (error) {
+      await context.close().catch(() => undefined);
+      throw error;
     }
-    this.master.gain.value = master;
-    if (this.context.state !== 'running') await this.context.resume();
   }
 
   async attach(info: ChannelInfo, streamId: string): Promise<void> {
@@ -55,14 +67,13 @@ export class AudioEngine {
     if (this.channels.has(tabId)) throw new AlloyError('already-captured');
     const stream = await openTabStream(streamId);
     try {
-      const { context, master } = this;
-      if (!context || !master) throw new AlloyError('capture-failed', 'The audio output is not ready');
-      const level = context.createGain();
-      level.gain.value = info.muted ? 0 : info.volume;
-      const inserts: AudioNode[] = [];
-      const nodes = [context.createMediaStreamSource(stream), ...inserts, level];
-      nodes.forEach((node, i) => node.connect(nodes[i + 1] ?? master));
-      this.channels.set(tabId, { info: { ...info }, stream, nodes, level });
+      const { context, output, mix } = this;
+      if (!context || !output || !mix)
+        throw new AlloyError('capture-failed', 'The audio output is not ready');
+      const graph = new ChannelGraph(context, context.createMediaStreamSource(stream), info, mix.fade);
+      graph.output.connect(output.input);
+      graph.meter(this.metering);
+      this.channels.set(tabId, { info: { ...info }, stream, graph });
       for (const track of stream.getTracks()) {
         track.onended = () => {
           this.detach(tabId);
@@ -80,7 +91,8 @@ export class AudioEngine {
     if (!channel) return;
     this.channels.delete(tabId);
     stopTracks(channel.stream);
-    for (const node of channel.nodes) node.disconnect();
+    if (this.spectrum?.of === tabId) this.analyse(null);
+    channel.graph.dispose();
   }
 
   setVolume(tabId: number, volume: number): void {
@@ -91,23 +103,58 @@ export class AudioEngine {
     this.apply(tabId, { muted });
   }
 
-  setMaster(master: number): void {
-    this.ramp(this.master, master);
+  setDuck(tabId: number, duck: number): void {
+    this.apply(tabId, { duck });
+  }
+
+  setSound(tabId: number, processing: Processing): void {
+    this.apply(tabId, { processing });
+  }
+
+  setMix(mix: Mix): void {
+    this.mix = mix;
+    this.output?.set(mix.level, mix.sound);
   }
 
   list(): ChannelInfo[] {
     return [...this.channels.values()].map((c) => c.info);
   }
 
-  private apply(tabId: number, change: Partial<Pick<ChannelInfo, 'volume' | 'muted'>>): void {
+  private apply(tabId: number, change: Partial<ChannelInfo>): void {
     const channel = this.channels.get(tabId);
-    if (!channel) throw new AlloyError('not-captured');
+    if (!channel || !this.mix) throw new AlloyError('not-captured');
     Object.assign(channel.info, change);
-    this.ramp(channel.level, channel.info.muted ? 0 : channel.info.volume);
+    channel.graph.set(channel.info, this.mix.fade, change.processing !== undefined);
   }
 
-  private ramp(node: GainNode | null, value: number): void {
-    if (node && this.context) node.gain.setTargetAtTime(value, this.context.currentTime, RAMP_SECONDS);
+  private watch(spectrum: number | null, watching: boolean): void {
+    if (watching !== this.metering) {
+      this.metering = watching;
+      this.output?.meter(watching);
+      for (const { graph } of this.channels.values()) graph.meter(watching);
+    }
+    this.analyse(spectrum);
+  }
+
+  private analyse(of: number | null): void {
+    if (this.spectrum?.of === (of ?? undefined)) return;
+    this.spectrum?.dispose();
+    this.spectrum = null;
+    const from =
+      of === MIX ? this.output?.output : of === null ? undefined : this.channels.get(of)?.graph.output;
+    if (this.context && from && of !== null) this.spectrum = new Spectrum(this.context, from, of);
+  }
+
+  private report(output: OutputReading): void {
+    if (!this.metering) return;
+    this.feed.send({
+      type: 'levels',
+      output,
+      channels: [...this.channels].flatMap(([tabId, { graph }]) =>
+        graph.reading ? [{ tabId, ...graph.reading }] : [],
+      ),
+      spectrum: this.spectrum?.read() ?? null,
+    });
   }
 }
 

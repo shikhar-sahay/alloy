@@ -3,6 +3,15 @@ import { AlloyError, ERROR_CODES, toAlloyError, type ErrorCode } from './errors.
 import { isFrameReport, isMediaTarget, LIMITS, MEDIA_ACTIONS } from './model.ts';
 import { isSettingsPatch } from './settings.ts';
 import {
+  FADES,
+  isMasterSound,
+  isProcessing,
+  isProcessingPatch,
+  isSharedProfile,
+  isTone,
+  MAX_PROFILES,
+} from './sound.ts';
+import {
   bool,
   finite,
   int,
@@ -15,6 +24,7 @@ import {
   range,
   text,
   type Check,
+  type Checked,
 } from './validate.ts';
 
 export type Context = 'ui' | 'worker' | 'offscreen' | 'content';
@@ -34,6 +44,17 @@ export const workerContract = {
   'capture.start': request(UI, tab),
   'capture.stop': request(UI, tab),
   'tab.volume': request(UI, object({ tabId: int, volume })),
+  /** Changes only what it names. */
+  'tab.sound': request(UI, object({ tabId: int, change: isProcessingPatch })),
+  /** Puts one managed tab in front of the others, or null for none. */
+  'focus.set': request(UI, object({ tabId: nullable(int) })),
+  /** A new profile without an id, or a change to an existing one. Answers with its id. */
+  'profile.save': request(UI, object({ id: nullable(text(40)), name: text(200), tone: isTone })),
+  'profile.delete': request(UI, object({ id: text(40) })),
+  'profile.import': request(UI, object({ profiles: list(isSharedProfile, MAX_PROFILES) })),
+  /** Keeps a managed tab's volume and sound for its site. */
+  'site.save': request(UI, tab),
+  'site.forget': request(UI, object({ origin: text(300) })),
   'tab.mute': request(UI, object({ tabId: int, muted: bool })),
   'tab.focus': request(UI, tab),
   'media.command': request(
@@ -61,16 +82,29 @@ export const workerContract = {
   'audio.ended': request(['offscreen'], tab),
 };
 
+/** What the audio page knows about one managed tab. It reports the same back after a worker restart. */
+const channel = {
+  tabId: int,
+  origin: text(300),
+  volume,
+  muted: bool,
+  duck: volume,
+  processing: isProcessing,
+};
+export const isChannelInfo = object(channel);
+export type ChannelInfo = Checked<typeof isChannelInfo>;
+const isMix = object({ level: volume, sound: isMasterSound, fade: oneOf(FADES) });
+export type Mix = Checked<typeof isMix>;
+
 export const offscreenContract = {
-  'audio.prepare': request(['worker'], object({ master: volume })),
-  'audio.attach': request(
-    ['worker'],
-    object({ tabId: int, origin: text(300), streamId: text(500), volume, muted: bool }),
-  ),
+  'audio.prepare': request(['worker'], isMix),
+  'audio.attach': request(['worker'], object({ ...channel, streamId: text(500) })),
   'audio.detach': request(['worker'], tab),
   'audio.volume': request(['worker'], object({ tabId: int, volume })),
   'audio.mute': request(['worker'], object({ tabId: int, muted: bool })),
-  'audio.master': request(['worker'], object({ master: volume })),
+  'audio.sound': request(['worker'], object({ tabId: int, processing: isProcessing })),
+  'audio.duck': request(['worker'], object({ tabId: int, level: volume })),
+  'audio.master': request(['worker'], isMix),
   'audio.list': request(['worker'], object({})),
 };
 

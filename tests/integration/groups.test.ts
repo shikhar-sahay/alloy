@@ -10,6 +10,7 @@ let pages: Map<number, Page>;
 
 async function startWorker() {
   fake.resetWorkerListeners();
+  fake.endWorker();
   vi.resetModules();
   await import('../../src/background/index.ts');
 }

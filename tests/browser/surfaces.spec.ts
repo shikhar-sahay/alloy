@@ -1,8 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import type { DownloadRecord } from '../../src/core/downloads.ts';
-import type { AlloyState, TabState } from '../../src/core/model.ts';
-import { element, frame, state, tab } from '../support.ts';
+import type { AlloyState, CaptureSession, TabState } from '../../src/core/model.ts';
+import { element, frame, session as managed, state, tab } from '../support.ts';
 import { expect, test, type Alloy } from './support/alloy.ts';
 
 const SHOTS = 'test-results/screens';
@@ -37,8 +37,8 @@ const video = (id: number, title: string, change: Partial<TabState> = {}, playin
     ],
     ...change,
   });
-const session = (tabId: number, volume: number, muted = false) =>
-  ({ tabId, origin: 'https://a.example', status: 'active', volume, muted }) as const;
+const session = (tabId: number, volume: number, change: Partial<CaptureSession> = {}) =>
+  managed(tabId, { origin: 'https://a.example', volume, ...change });
 
 const busy: AlloyState = state({
   tabs: [
@@ -46,7 +46,7 @@ const busy: AlloyState = state({
     video(3, 'Night radio, live from the harbour'),
     tab(2, { origin: 'https://meet.example', title: 'Weekly planning call', audible: true, activeAt: 2 }),
   ],
-  sessions: [session(4, 0.65), session(2, 0.3, true)],
+  sessions: [session(4, 0.65), session(2, 0.3, { muted: true })],
   siteAccess: ['http://*/*', 'https://*/*'],
 });
 

@@ -1,6 +1,7 @@
 // The shapes shared by every context. The worker owns AlloyState; everything else reads it.
 import { isSaving, isTracks, type DownloadRecord } from './downloads.ts';
 import { ERROR_CODES, type ErrorCode } from './errors.ts';
+import type { Processing } from './sound.ts';
 import {
   bool,
   finite,
@@ -87,11 +88,16 @@ export interface CaptureSession {
   status: 'starting' | 'active';
   volume: number;
   muted: boolean;
+  /** Attenuation while another tab has focus, 1 for none. Owned by focus. Never a mute. */
+  duck: number;
+  processing: Processing;
 }
 
 export interface AlloyState {
   tabs: TabState[];
   sessions: CaptureSession[];
+  /** The managed tab the user put in front of the others. */
+  focus: number | null;
   /** Origin patterns the user has granted, such as https://example.com/* */
   siteAccess: string[];
   /** Players the last group pause stopped and that have not played since. */
@@ -107,6 +113,7 @@ export interface AlloyState {
 export const EMPTY_STATE: AlloyState = {
   tabs: [],
   sessions: [],
+  focus: null,
   siteAccess: [],
   pausedTogether: [],
   mutedTogether: [],

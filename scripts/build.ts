@@ -1,5 +1,6 @@
 // Two passes: extension pages and the worker share ES module chunks, while the page scripts have to be
-// classic scripts because chrome.scripting cannot inject modules.
+// classic scripts because chrome.scripting cannot inject modules. The audio worklet is one file for the same
+// kind of reason: the audio thread loads it by address, on its own.
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
@@ -35,7 +36,11 @@ await build({
   },
 });
 
-for (const name of ['agent', 'tracks']) {
+for (const [name, entry] of [
+  ['agent', 'content/agent.ts'],
+  ['tracks', 'content/tracks.ts'],
+  ['worklet', 'offscreen/worklet.ts'],
+] as const) {
   await build({
     ...shared,
     build: {
@@ -44,7 +49,7 @@ for (const name of ['agent', 'tracks']) {
       watch,
       emptyOutDir: false,
       lib: {
-        entry: resolve(root, `content/${name}.ts`),
+        entry: resolve(root, entry),
         formats: ['iife'],
         // An exported name would become a page global. Neither script exports anything.
         name: `alloy_${name}`,

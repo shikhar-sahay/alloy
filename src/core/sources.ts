@@ -32,6 +32,7 @@ export interface Source {
   title: string;
   artist: string | null;
   site: string | null;
+  incognito: boolean;
   artwork: string | null;
   audible: boolean;
   playing: boolean;
@@ -83,6 +84,7 @@ function toSource(tab: TabState, session: CaptureSession | undefined, siteAccess
     title: lead?.title ?? tab.title ?? site ?? 'Another tab',
     artist: lead?.artist ?? null,
     site,
+    incognito: tab.incognito,
     artwork: artworkUrl(lead?.artwork, tab.origin),
     audible: tab.audible,
     playing: tab.audible || found.some((f) => isPlaying(f.element)),

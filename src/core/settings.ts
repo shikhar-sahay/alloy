@@ -1,4 +1,5 @@
 // User preferences. Stored locally, versioned, and never trusted when read back.
+import { FADES, isMasterSound, NEUTRAL_MASTER } from './sound.ts';
 import { bool, isRecord, oneOf, partial, range, type Check, type Checked } from './validate.ts';
 
 export const SETTINGS_VERSION = 2;
@@ -19,6 +20,12 @@ const shape = {
   askWhere: bool,
   /** Keep the list of saved files after Chrome closes. */
   keepDownloads: bool,
+  /** Tone for the whole managed mix, after each tab's own. */
+  masterSound: isMasterSound,
+  /** How loud the other managed tabs stay while one has focus. */
+  duckLevel: range(0, 1),
+  /** Seconds that mute, focus and their release take. */
+  fadeSeconds: oneOf(FADES),
 };
 
 export const isSettingsPatch = partial(shape);
@@ -34,6 +41,9 @@ export const DEFAULT_SETTINGS: Settings = {
   trackButtons: false,
   askWhere: false,
   keepDownloads: false,
+  masterSound: NEUTRAL_MASTER,
+  duckLevel: 0.2,
+  fadeSeconds: 0.3,
 };
 
 type Stored = Record<string, unknown>;

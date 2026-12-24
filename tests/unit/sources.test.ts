@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { elementCapabilities, tabCapabilities } from '../../src/core/capabilities.ts';
 import { ALL_SITES, artworkUrl, webOrigin } from '../../src/core/model.ts';
 import { listSources, nowPlaying, positionAt, seekPosition } from '../../src/core/sources.ts';
-import { element, frame, state, tab } from '../support.ts';
+import { element, frame, session as managed, state, tab } from '../support.ts';
 
 test('seek targets use real ranges, including a moving window and a gap', () => {
   const ranges = [
@@ -76,7 +76,7 @@ describe('element capabilities', () => {
 });
 
 describe('tab capabilities', () => {
-  const session = { tabId: 1, origin: 'https://a.test', status: 'active', volume: 1, muted: false } as const;
+  const session = managed(1);
 
   test('capture needs the user, then unlocks processing', () => {
     expect(tabCapabilities(tab(1), undefined, []).capture.status).toBe('activation-required');
@@ -109,7 +109,7 @@ describe('source list', () => {
         tab(3, { frames: [frame([element({ paused: true })])] }),
         tab(4, { frames: [frame([element({ paused: false })])] }),
       ],
-      sessions: [{ tabId: 3, origin: 'https://a.test', status: 'active', volume: 1, muted: false }],
+      sessions: [managed(3)],
     });
     expect(listSources(s).map((x) => x.tabId)).toEqual([4, 3, 2, 1]);
   });
@@ -143,7 +143,7 @@ describe('source list', () => {
   test('a managed tab reports the mute that is really in effect', () => {
     const s = state({
       tabs: [tab(1, { audible: true, muted: false })],
-      sessions: [{ tabId: 1, origin: 'https://a.test', status: 'active', volume: 1, muted: true }],
+      sessions: [managed(1, { muted: true })],
     });
     expect(listSources(s)[0]?.muted).toBe(true);
   });

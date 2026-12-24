@@ -7,11 +7,13 @@ const engine = new AudioEngine(
 );
 
 serve('offscreen', {
-  'audio.prepare': ({ master }) => engine.prepare(master),
+  'audio.prepare': (mix) => engine.prepare(mix),
   'audio.attach': ({ streamId, ...info }) => engine.attach(info, streamId),
   'audio.detach': ({ tabId }) => engine.detach(tabId),
   'audio.volume': ({ tabId, volume }) => engine.setVolume(tabId, volume),
   'audio.mute': ({ tabId, muted }) => engine.setMuted(tabId, muted),
-  'audio.master': ({ master }) => engine.setMaster(master),
+  'audio.sound': ({ tabId, processing }) => engine.setSound(tabId, processing),
+  'audio.duck': ({ tabId, level }) => engine.setDuck(tabId, level),
+  'audio.master': (mix) => engine.setMix(mix),
   'audio.list': () => engine.list(),
 });
