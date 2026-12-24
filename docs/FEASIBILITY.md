@@ -5,7 +5,7 @@ This plan defines the 11 investigations. The [M2 build](ARCHITECTURE.md) now use
 | Investigation | Status | Evidence and what remains |
 | --- | --- | --- |
 | [F-MV3](#f-mv3--lifecycle-permissions-and-isolation) | Partially Verified | [Worker idle, wake and reconciliation](findings/ALLOY-M1-01.md#f--lifecycle-and-recovery) verified. [M3](findings/ALLOY-M3.md) verified the downloads prompt, its revocation and an extension update. The site-access prompt remains. |
-| [F-AUD](#f-aud--cross-tab-control-capture-and-routing) | Partially Verified | [Activation, routing, gain, restoration and three concurrent tabs](findings/ALLOY-M1-01.md#summary) verified. Real devices, output selection, clipping and budgets remain. |
+| [F-AUD](#f-aud--cross-tab-control-capture-and-routing) | Partially Verified | [Activation, routing, gain, restoration and three concurrent tabs](findings/ALLOY-M1-01.md#summary) verified. M4 added [output limits, processing and output selection](findings/ALLOY-M4.md): selection needs microphone permission. Real devices and agreed budgets remain. |
 | [F-DISC](#f-disc--media-discovery-and-identity) | Partially Verified | [Fixture matrix](findings/ALLOY-M1-01.md#media-discovery-and-playback) verified. Continuous observation and real sites remain. |
 | [F-PLAY](#f-play--playback-capabilities) | Partially Verified | Play, pause, seek and rate verified. Looping, A–B timing, frame stepping and visual effects remain. |
 | [F-PIP](#f-pip--native-and-document-picture-in-picture) | Partially Verified | [Native PiP](findings/ALLOY-M1-01.md#secondary-investigations) verified from shortcut and popup. Side panel, Document PiP and automatic PiP remain. |

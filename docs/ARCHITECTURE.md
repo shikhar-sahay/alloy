@@ -1,6 +1,6 @@
 # Architecture
 
-How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M3](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
+How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M4](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
 
 ## Runtime
 
@@ -18,6 +18,7 @@ flowchart TD
   Chrome -->|State of Alloy's own downloads| Worker
   Worker -->|Requests| Audio["Offscreen audio page"]
   Audio -->|Stream ended| Worker
+  Audio <-->|Live levels, while visible| UI
   Tab["Captured tab audio"] --> Audio
   Audio --> Speakers["Output device"]
 ```
@@ -27,11 +28,11 @@ flowchart TD
 | Service worker | `src/background/` | Shared state, settings, permission follow-up, every decision to start or end capture | Hold audio, or assume it stays alive |
 | Page agent | `src/content/agent.ts` | References to media elements in one frame | Change page markup, or act on an element it was not told to |
 | Track script | `src/content/tracks.ts` | References to two handlers the page gave Chrome | Hold privileges, or talk to the extension |
-| Audio page | `src/offscreen/` | Streams, the audio graph, live volume and mute | Decide anything, or touch settings |
+| Audio page | `src/offscreen/` | Streams, the audio graph, the limiter, live measurements | Decide anything, touch settings, or keep samples |
 | Popup and side panel | `src/popup/`, `src/sidepanel/`, `src/ui/` | UI-only state, such as the selected source or a slider being dragged | Keep their own copy of media state |
 | Shared contracts | `src/core/` | Types, message contracts, validation, capabilities, settings schema, source ordering | Import from any other folder |
 
-The build makes two passes. Extension pages and the worker share ES modules. The page agent and the track script are classic scripts, because `chrome.scripting` cannot inject modules. See `scripts/build.ts`.
+The build makes two passes. Extension pages, the worker and the audio worklet are ES modules. The page agent and the track script are classic scripts, because `chrome.scripting` cannot inject modules. See `scripts/build.ts`.
 
 ## State ownership
 
@@ -39,10 +40,13 @@ The build makes two passes. Extension pages and the worker share ES modules. The
 | --- | --- | --- |
 | Players and playback | Page agent reports, worker records | `storage.session`, cleared with the browser session |
 | Tab audibility and mute | Chrome, worker records | `storage.session` |
-| Capture sessions | Audio page | Its memory. The worker mirrors it in `storage.session` |
+| Capture sessions, with volume, mute and sound of each tab | Worker (`CaptureCoordinator`) decides, audio page plays | `storage.session` |
+| Which tab has focus, and how far the others are turned down | Worker (`FocusCoordinator`) | `storage.session` |
 | Group records | Worker (`GroupCoordinator`) | `storage.session` |
 | Downloads | Chrome. Worker (`DownloadCoordinator`) restates its records | `storage.session`, and `storage.local` if the user keeps the list |
-| Settings | Worker (`Preferences`) | `storage.local`, versioned |
+| Settings, with the tone of the mix | Worker (`Preferences`) | `storage.local`, versioned |
+| Sound profiles and remembered sites | Worker (`Preferences`) | `storage.local`, under its own versioned key |
+| Levels and frequencies | Audio page measures, views draw | Nowhere. Each reading replaces the one before |
 | Permissions | Chrome | Read with `chrome.permissions`, mirrored for views |
 | View-only state | React components | Memory |
 
@@ -57,12 +61,14 @@ The build makes two passes. Extension pages and the worker share ES modules. The
 
 | Receiver | Requests | Accepted from |
 | --- | --- | --- |
-| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.focus`, `media.command`, `group.playback`, `group.mute`, `download.start`, `download.refresh`, `download.cancel`, `download.show`, `download.clear`, `settings.update`, `settings.reset` | Popup and side panel |
+| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.sound`, `tab.focus`, `focus.set`, `profile.save`, `profile.delete`, `profile.import`, `site.save`, `site.forget`, `media.command`, `group.playback`, `group.mute`, `download.start`, `download.refresh`, `download.cancel`, `download.show`, `download.clear`, `settings.update`, `settings.reset` | Popup and side panel |
 | Worker | `agent.report` | Page agents |
 | Worker | `audio.ended` | Audio page |
-| Audio page | `audio.prepare`, `audio.attach`, `audio.detach`, `audio.volume`, `audio.mute`, `audio.master`, `audio.list` | Worker |
+| Audio page | `audio.prepare`, `audio.attach`, `audio.detach`, `audio.volume`, `audio.mute`, `audio.sound`, `audio.duck`, `audio.master`, `audio.list` | Worker |
 
 Page agents carry the extension's id, so senders are identified by the URL Chrome supplies. The tab, frame and document of a report also come from Chrome, never from the report.
+
+Levels are the exception to this table. They go straight from the audio page to an open view over a `BroadcastChannel`, because every extension message would wake the worker twenty times a second. The channel carries numbers only, both ends validate them, and nothing said on it can change sound. [ADR-024](DECISIONS.md#adr-024--meters-go-straight-from-the-audio-page-to-an-open-view)
 
 To add a request, add it to the contract. The compiler then requires a handler.
 
@@ -110,20 +116,38 @@ any active state, no record in Chrome or no permission -> unknown
 4. Capture ends when the user stops it, the tab closes, the tab leaves the site, the stream ends, or anything fails. Stopping the tracks gives the tab its normal sound back, so every failure path does that first.
 5. When the last session ends, the audio page closes.
 
+### Signal path
+
 ```text
-tab stream -> [inserts] -> level --+
-tab stream -> [inserts] -> level --+-> master -> output
+tab stream -> headroom -> bass, 8 bands, treble -> strip --+
+tab stream -> headroom -> bass, 8 bands, treble -> strip --+-> headroom -> bass, 8 bands, treble -> output -> speakers
+
+strip   compressor -> loudness -> mono -> balance -> volume x mute x focus
+output  master level -> limiter
 ```
+
+- **Files** `core/sound.ts` has the ranges, curves, presets and file format. `offscreen/graph.ts` builds the nodes, over any audio context, so tests render the production graph. `offscreen/dsp.ts` is the arithmetic of the strip and the output, free of browser APIs. `offscreen/worklet.ts` runs it on the audio thread.
+- **Nodes** One gain, ten of Chrome's own filters and one worklet for each tab, and the same once for the mix. All of them exist from the start and pass sound unchanged when neutral, so switching a feature never rebuilds the graph. [ADR-023](DECISIONS.md#adr-023--chrome-filters-for-tone-one-worklet-per-tab-for-the-rest)
+- **Nothing amplifies.** A boost first turns everything down by the highest point of its curve. The compressor has no make-up gain, and loudness only turns down.
+- **The limiter is part of the only way out.** It looks 1.5 ms ahead and keeps every sample at or below −0.3 dBFS. If the worklet cannot load, capture does not start. [ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)
+- **Three levels per tab, one owner each.** Volume and mute belong to the user, the focus level to `FocusCoordinator`. They multiply, and none is ever written into another. [ADR-021](DECISIONS.md#adr-021--volume-mute-focus-and-capture-have-separate-owners)
+- **Focus follows from state.** The level of each tab is computed from who has focus, whether that tab is audible and unmuted, and the chosen strength. A late event or a restart gives the same answer.
+- **Changes are ramps.** Sliders move in 20 to 30 ms. Mute and focus use the length set under Fades.
+- **Bypass** turns off tone, dynamics, balance and mono of a tab. Volume, mute, focus and protection stay.
+- **Measuring** happens only while a view asks for it, once a second. The frequency analyser is connected for the one curve that is open last.
+
+### Lifecycle rules
 
 - Start, stop and reconciliation run in one queue.
 - **Mute** sets both Chrome's tab mute and the graph ([ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph)).
 - **Leaving the site** ends capture ([ADR-012](DECISIONS.md#adr-012--capture-across-navigation)).
 - **After a restart** the worker asks the audio page what is live. A recorded session with no stream is shown as interrupted. Nothing restarts capture by itself.
-- **Volume stops at 100%** ([ADR-014](DECISIONS.md#adr-014--no-amplification-without-a-limiter)).
+- **Volume stops at 100%** ([ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)).
+- **A remembered site** gives its volume and sound to a new session at the moment the user starts it, and never starts one ([ADR-025](DECISIONS.md#adr-025--profiles-are-tone-curves-and-sites-are-remembered-on-request)).
 
 ## Settings
 
-`src/core/settings.ts` defines the schema, defaults and version. Reading keeps every valid field and replaces only damaged ones. To change the format, raise `SETTINGS_VERSION` and add the step from the old version to `migrations`. Site profiles and presets should get their own keys rather than growing this record.
+`src/core/settings.ts` defines the schema, defaults and version. Reading keeps every valid field and replaces only damaged ones. To change the format, raise `SETTINGS_VERSION` and add the step from the old version to `migrations`. Sound profiles and remembered sites have their own key and version, defined in `core/sound.ts`. A damaged entry there is dropped without its neighbours.
 
 ## Where future modules fit
 
@@ -132,13 +156,13 @@ No folders exist for these yet. Add them with their first working feature.
 | Category | Attaches to |
 | --- | --- |
 | Media Centre | Search, filters and pins work on the list from `listSources`. |
-| Audio mixer | Balance, mono and fades are inserts or gain ramps in `engine.ts`. Focus and ducking are worker decisions that set levels. Meters need an analyser insert and a direct channel to the view, not storage. |
-| Equalizer and processing | The `inserts` list of each channel, with parameters sent through new `audio.*` requests. A limiter goes between master and output. Profiles get their own storage key. |
+| Audio mixer | Further processing goes into `Strip` in `offscreen/dsp.ts`, before the three levels. An output selector would call `setSinkId` on the one audio context. |
+| Amplification | Raise the range of volume in `core/messaging.ts` once ADR-022 is revisited. The limiter is already behind it. |
 | Advanced video | New agent actions and element capabilities. Appearance changes must be reversible and removed with the agent. |
 | Picture-in-Picture | Document Picture-in-Picture needs its own page or tab as opener. Test that before designing the mini-player. |
 | Downloads | A queue decides when `DownloadCoordinator.start` runs. Segmented streams and conversion need their own review, and must not widen `judgeFile` for direct files. |
 | Subtitles and transcripts | Agent requests that return cues on demand, and pure parsers in `core`. Cues do not belong in the shared state. |
-| Automation | A worker module reacting to `StateStore` changes, using `chrome.alarms` for time. Rules may never start capture. |
+| Automation | A worker module reacting to `StateStore` changes, using `chrome.alarms` for time. Rules may never start capture. Audio rules can call `FocusCoordinator.set` and `setSound`. |
 | Library and sessions | IndexedDB behind one owner in the worker, opt-in, with deletion from the first version. |
 | Local player | An extension page that reuses the agent's element handling directly. |
 | Personalization | Separate storage keys with the same validation and migration approach. |
@@ -155,5 +179,7 @@ A new side-panel destination is one entry in `VIEWS` and one in `PAGES`. Add it 
 - A shadow root attached to an existing element after the agent has looked at it is found at the next scan, not at once.
 - Frames from other sites need site access.
 - A tab can be captured by one extension at a time.
+- Chrome keeps calling a tab audible for about two seconds after it falls silent, so focus lets go that much later.
+- One frequency view is live at a time.
 - Another site can be captured for a fraction of a second while Chrome reports the navigation.
 - If the extension process crashes, sound returns but the user has to reload Alloy.

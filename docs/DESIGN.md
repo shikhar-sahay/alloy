@@ -65,11 +65,13 @@ Implemented in M2 under `src/ui/`. The references above were reviewed for densit
 
 ![Popup with a playing video and two tabs under volume control](assets/screenshots/popup.png)
 
-![Side panel mixer](assets/screenshots/mixer.png)
+![Mixer with one tab in focus](assets/screenshots/m4-mixer.png)
 
-Both pictures are the real interface showing sample data.
+![Sound of one tab, with equalizer and compression](assets/screenshots/m4-equalizer.png)
 
-**What makes it Alloy's** One element carries the identity: the volume fader. Its fill ends in a slanted, lighter edge, the same cut that divides the Alloy symbol. Everything around it stays quiet. Do not repeat the cut elsewhere.
+The popup shows sample data. The Mixer pictures show owned fixtures being played and measured.
+
+**What makes it Alloy's** One element carries the identity: the volume fader. Its fill ends in a slanted, lighter edge, the same cut that divides the Alloy symbol. Everything around it stays quiet. Bass, treble and balance are the same kind of control and carry the same edge, filled from the middle. Do not repeat the cut elsewhere.
 
 ### Tokens
 
@@ -94,6 +96,9 @@ Both pictures are the real interface showing sample data.
 | `components/controls.tsx` | Button, IconButton, Fader, Segmented, Switch | Native elements underneath. An icon button always has a name and a tooltip. An unavailable one stays focusable and says why. |
 | `components/source.tsx` | PlayerCard, SourceRow, VolumeRow, PlayerList | Controls follow the capability model. Nothing decides support on its own. |
 | `components/feedback.tsx` | Notice, Empty, Loading, ErrorBanner, Broken, SiteAccessNotice | Say what happened, then what to do. Wording for every error is in `copy.ts`. |
+| `components/strip.tsx` | ChannelStrip, Disclosure | A managed tab. Level and meter always, everything else behind one line that already says what is set. |
+| `components/tone.tsx` | ToneEditor | The same for a tab and for the mix. The curve is computed from the filters in use. |
+| `components/meter.tsx` | Meter | Left over right, −60 to 0 dBFS. Rises at once, falls smoothly, empties when readings stop. |
 | `components/group.tsx` | GroupBar | Every button says how many players or tabs it reaches. The result names what did not follow. |
 | `components/download.tsx` | FileRow, DownloadRow | Chrome's numbers only. A bar without a known size moves and shows no amount. |
 | `components/setting.tsx` | Setting | Shared by Settings and Downloads. |
@@ -108,11 +113,12 @@ One main button style per row. No dialogs yet: resetting asks for a second press
 - **Two sliders, two shapes** Position has a round thumb and 28 px hit area with a held preview. Volume keeps the faceted fill in a compact bar.
 - **Speed** A keyboard-operable disclosure shows the confirmed rate while closed. Open it for presets, precise input, reset and capability feedback.
 - **Navigation** Ship only implemented destinations. Group future Playback, Downloads, Subtitles and Transcripts, Library, Automation, and audio profiles by task when the current text navigation reaches capacity.
-- **Room in the mixer** Each channel is a row that can grow downward. Equalizer, balance and profile controls belong in an expandable area under the fader, and meters inside its track.
+- **Mixer** Master first, then focus while there is one, then a strip for each managed tab in the order they were added, then the tabs that could join. A strip opens downward. Profiles files and remembered sites are at the end, closed.
+- **Focus** A bordered panel names the tab in front, who is turned down, who is muted for another reason and who is out of reach, with the way to end it.
 
 ### Interaction states
 
-Activity uses one word per source, from reported state, with muted and volume control added in words. There are no simulated meters.
+Activity uses one word per source, from reported state, with muted and volume control added in words. Meters and bars show measured sound or stay empty.
 
 Loading, empty, permission needed, activation needed, starting, active, muted, interrupted, left the site, failed, live, still loading, and not responding are all designed. `tests/browser/surfaces.spec.ts` renders most of them and saves screenshots to `test-results/screens`.
 

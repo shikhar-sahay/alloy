@@ -92,6 +92,14 @@ Verify group and track commands, restrict file saving to a credentialless direct
 - **Exclusions** Autonomous capture, universal mixer claims, and general automation rule UX.
 - **Outstanding risks** Simultaneous sessions, device routing and low-resource environments.
 
+### ALLOY-M4 — Advanced audio engine, equalizer and mixer
+
+**Complete within verified scope.** Delivered AUD-004 to 009, AUD-011 to 014, EQ-001 to 015 and CFG-003. AUD-007 awaits a comparison on real programmes. AUD-015 is held back by a Chrome limit and AUD-017 by a maintainer decision. The delay and start-gap objectives are still missed. [Findings](findings/ALLOY-M4.md)
+
+### ALLOY-M4-02 — Independent audit
+
+Not started. It needs its own assignment. [Handoff](findings/ALLOY-M4.md#m4-02-handoff)
+
 ## M5 — Advanced Playback
 
 - **Objective** Provide practical supported playback and floating workflows.

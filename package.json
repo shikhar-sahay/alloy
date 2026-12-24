@@ -1,6 +1,6 @@
 {
   "name": "alloy",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Alloy. Media, unified. An all-in-one media toolkit for Google Chrome.",
   "type": "module",

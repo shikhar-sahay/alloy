@@ -18,7 +18,7 @@ Every entry is **Planned** unless it appears in the [implementation record](#imp
 
 ## Implementation record
 
-The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups` and `downloads` exist in all three. The portable M2-02 tests use local fixtures and render both production extension entry points.
+The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups`, `downloads` and `sound` exist in all three, and `dsp` in unit and browser. The portable M2-02 tests use local fixtures and render both production extension entry points.
 
 | State | Meaning |
 | --- | --- |
@@ -39,19 +39,44 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | MED-005 · Cross-tab play and pause | Tested | `background/tabs.ts` | media, portable | Needs access to the tab and playback permission from the browser |
 | MED-006 · Global play and pause | Tested | `background/groups.ts`, `core/sources.ts`, `ui/components/group.tsx` | groups | Play starts one main player per silent tab, or what the last group pause stopped. The site may refuse |
 | MED-007 · Pause all | Tested | `background/groups.ts`, `ui/components/group.tsx` | groups | Names tabs whose player it cannot see. Not a control over all browser sound |
-| MED-008 · Global mute and unmute | Tested | `background/groups.ts`, `background/capture.ts` | groups | Delivered in M3. The record of what the group muted ends with the browser session or an update. Focus and ducking stay in M4 |
+| MED-008 · Global mute and unmute | Tested | `background/groups.ts`, `background/capture.ts` | groups | Delivered in M3. The record of what the group muted ends with the browser session or an update. Audio focus never touches it |
 | MED-009 · Per-tab mute and unmute | Tested | `background/capture.ts` | capture, worker | None known |
 | MED-010 · Source seeking | Tested | `content/agent.ts` | media, portable | Positions are bounded to reported seekable ranges |
 | MED-011 · Previous and next track | Implemented | `content/tracks.ts`, `content/agent.ts`, `background/index.ts` | tracks, groups | Opt-in. Reload allowed sites that register Media Session handlers. Turning it off blocks Alloy commands immediately. Positive real-site track evidence is pending |
 | MED-012 · Jump to source | Tested | `background/tabs.ts` | media | None known |
 | MED-015 · Multi-element handling | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Numbered players. Feed fixture covers replacement and same-document navigation |
 | MED-016 · Unavailable sources | Tested | `background/tabs.ts`, `content/agent.ts`, `core/capabilities.ts` | sources, portable | A real replacement invalidates the old target and stays paused after the rejected command |
-| MED-017 · Activity indicators | Tested | `core/sources.ts`, `ui/components/source.tsx` | groups | Describes the main player of each tab. No level meters |
+| MED-017 · Activity indicators | Tested | `core/sources.ts`, `ui/components/source.tsx` | groups | Describes the main player of each tab |
 | AUD-001 · Master volume | Tested | `offscreen/engine.ts`, `sidepanel/Mixer.tsx` | capture | Applies to captured tabs only, and says so |
 | AUD-002 · Independent tab volume | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | One activation per tab. 0 to 100% |
 | AUD-003 · Mixer tab mute | Tested | `background/capture.ts` | capture, worker | None known |
+| AUD-004 · Mixer global mute | Tested | `background/groups.ts`, `ui/components/group.tsx` | groups, sound | Names the tabs it reaches. Focus never uses it |
+| AUD-005 · Per-site volume | Tested | `background/preferences.ts`, `ui/components/strip.tsx` | sound | Saved by a press, applied when volume control is turned on there. Not in Incognito. 100 sites |
+| AUD-006 · Normalization | Tested | `offscreen/dsp.ts` | dsp, sound | Aims for −23 LUFS over ten seconds. Turns down only, by 18 dB at most |
+| AUD-007 · Perceived loudness | Implemented | `offscreen/dsp.ts`, `ui/components/strip.tsx` | dsp, sound | Synthetic sources end within 1 LU of each other. No comparison on real programmes, and quiet sources stay quiet |
+| AUD-008 · Audio focus | Tested | `background/focus.ts`, `sidepanel/Mixer.tsx` | sound | Reaches tabs under volume control only, and says which others it does not |
+| AUD-009 · Ducking | Tested | `background/focus.ts`, `offscreen/dsp.ts` | sound | Follows Chrome’s audible state, which lags a pause by about two seconds |
+| AUD-011 · Stereo balance | Tested | `offscreen/dsp.ts` | dsp, sound | Turns one side down. Does not move sound across |
+| AUD-012 · Mono audio | Tested | `offscreen/dsp.ts` | dsp, sound | Averages both sides, so opposite signals cancel |
+| AUD-013 · Live level meters | Tested | `offscreen/meters.ts`, `ui/components/meter.tsx` | sound | Sample peaks, twenty readings a second, only while visible |
+| AUD-014 · Audio fades | Tested | `offscreen/dsp.ts`, `sidepanel/Settings.tsx` | dsp | Mute, unmute and focus. Starting and stopping capture still has a gap |
 | AUD-016 · Capture-state indicators | Tested | `ui/components/source.tsx`, `background/badge.ts` | capture | The toolbar badge itself is not checked |
 | AUD-018 · Ordinary playback restoration | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | Physical device changes are untested |
+| EQ-001 · Multi-band equalizer | Tested | `core/sound.ts`, `offscreen/graph.ts`, `ui/components/tone.tsx` | dsp, sound | Eight bands from 63 Hz to 8 kHz, ±12 dB. Centre and width are fixed |
+| EQ-002 · Bass and treble | Tested | `core/sound.ts`, `ui/components/tone.tsx` | dsp, sound | Shelves at 120 Hz and 6 kHz, on top of the bands |
+| EQ-003 · Built-in preset selection | Tested | `core/sound.ts`, `ui/components/tone.tsx` | sound | None known |
+| EQ-004 · Flat, Vocal, Classical, Warm profiles | Tested | `core/sound.ts` | sound | Curves are starting points. No listening study was made |
+| EQ-005 · Custom profiles | Tested | `background/preferences.ts`, `ui/components/tone.tsx` | sound, lifecycle | Hold tone, not dynamics. 50 at most |
+| EQ-006 · Per-tab equalization | Tested | `background/capture.ts`, `offscreen/graph.ts` | dsp, sound | None known |
+| EQ-007 · Global equalization | Tested | `offscreen/graph.ts`, `sidepanel/Mixer.tsx` | dsp, sound | Adds to each tab’s own tone, and says so |
+| EQ-008 · Gain stage | Tested | `offscreen/graph.ts`, `offscreen/dsp.ts` | dsp, sound | Attenuation and boost headroom. Never above the level that came in |
+| EQ-009 · Dynamic range compression | Tested | `offscreen/dsp.ts` | dsp, sound | Threshold and ratio are adjustable. Knee, attack and release are fixed. No make-up gain |
+| EQ-010 · Loudness normalization engine | Tested | `offscreen/dsp.ts` | dsp, sound | Sliding estimate with the BS.1770 weighting, not an integrated programme measurement |
+| EQ-011 · Clipping protection | Tested | `offscreen/dsp.ts` | dsp, sound | A sample-peak limiter at −0.3 dBFS. Peaks between samples can be higher. Says nothing about listening level |
+| EQ-012 · Processing bypass | Tested | `offscreen/graph.ts` | dsp, sound | Volume, mute, focus and the limiter stay in effect |
+| EQ-013 · Per-site processing | Tested | `background/preferences.ts`, `ui/components/strip.tsx` | sound | Same record as AUD-005. Never starts capture |
+| EQ-014 · Audio visualization | Tested | `offscreen/meters.ts`, `ui/components/tone.tsx` | sound | Forty bands of one signal at a time, behind its curve |
+| EQ-015 · Profile import and export | Tested | `core/sound.ts`, `sidepanel/Mixer.tsx` | sound | Files up to 64 KB. Remembered sites are not exported |
 | VID-001 · Playback speed | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Requests 0.1×–16×. Applied speed and audible output depend on the player |
 | VID-004 · Skip forward and back | Tested | `content/agent.ts` | media | 5, 10, 15 or 30 seconds |
 | VID-005 · Video seeking | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Drag preview commits on release. Browser completion is checked within 0.35 s |
@@ -73,11 +98,15 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | INT-006 · Permission flows | Tested | `ui/components/feedback.tsx`, `sidepanel/Downloads.tsx`, `background/tabs.ts` | worker, lifecycle | Chrome's prompt is answered for downloads. The site-access prompt still needs a person |
 | INT-008 · Update handling | Tested | `background/index.ts`, `core/settings.ts` | lifecycle | An unpacked build is replaced and reloaded. A Web Store update is untested |
 | INT-009 · Compatibility and error messaging | Implemented | `ui/copy.ts`, `core/errors.ts` | capture, surfaces | None known |
+| CFG-003 · Custom EQ settings | Tested | `background/preferences.ts`, `ui/components/tone.tsx` | sound | See EQ-005 |
 | CFG-008 · Theme preferences | Tested | `ui/styles/tokens.css`, `sidepanel/Settings.tsx` | surfaces | None known |
 | CFG-011 · Reset all settings | Tested | `sidepanel/Settings.tsx`, `background/preferences.ts` | surfaces | Site access is removed separately |
 | CFG-013 · Permission management | Tested | `sidepanel/Settings.tsx` | worker, lifecycle | Removing site access is checked against the stand-in only |
 
-The other 127 features are Planned. Stronger amplification is covered by AUD-017, EQ-008 and EQ-011, and waits for a limiter ([ADR-014](DECISIONS.md#adr-014--no-amplification-without-a-limiter)).
+The other 101 features are Planned. Two of them belong to M4 and were looked into:
+
+- **AUD-015 · Output device selection** Chrome shows an extension one blank device unless it holds microphone permission, and has no device picker. Alloy does not ask for the microphone, so sound follows the system's output. [ADR-026](DECISIONS.md#adr-026--no-output-device-selector-for-now)
+- **AUD-017 · Bounded gain** The limiter it waited for exists and is tested with input far above full scale. Raising the 100% ceiling also needs a decision by the maintainers. [ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)
 
 ## Unified Media Centre
 

@@ -5,7 +5,7 @@
 | Command | Covers | Does not show |
 | --- | --- | --- |
 | `npm run check` | Types, lint, format, documentation links, feature IDs, unit and integration tests, build | Any real browser behavior |
-| `npm run test:unit` | File eligibility, names and history rules, group scope, message contracts and sender checks, settings and migration, capabilities, source ordering | |
+| `npm run test:unit` | The production signal processing on known signals, sample by sample, profiles and their files, file eligibility, names and history rules, group scope, message contracts and sender checks, settings and migration, capabilities, source ordering | |
 | `npm run test:integration` | The real worker code against a stand-in for Chrome: sessions, cleanup, races, restart, permissions, persistence | That Chrome behaves like the stand-in |
 | `npm run test:browser` | Production extension pages and local fixtures. On Linux it also runs the native desktop and recorded-output cases | Physical speakers, the site-access prompt, real-site compatibility |
 
@@ -28,10 +28,13 @@ On Windows and macOS, run `npx playwright install chromium`, `npm run check`, th
 | --- | --- |
 | `capture.spec.ts` | Activation, level accuracy, mute, three independent tabs, master, site changes, restart, loss of the audio page. Levels are measured, within 0.8 dB. |
 | `media.spec.ts` | Permissions held, privacy without access, discovery, playback, Picture-in-Picture, popup and docked side panel |
+| `dsp.spec.ts` | The production audio graph with Chrome's real filters and worklet, rendered offline: response against the drawn curve, the ceiling under boosts, sums and switching, clicks |
+| `sound.spec.ts` | Every sound feature through the real Mixer, on recorded output: equalizer, bass and treble, presets, the mix, compression, loudness, balance, mono, focus with overlapping mutes, limiting, meters, profiles, files, remembered sites |
+| `cost.spec.ts` | Records processor time and memory by number of tabs and by feature. Its limits only catch a serious regression |
 | `groups.spec.ts` | Pause, resume and mute across tabs and windows, on real players and recorded sound. Partial failure, stale targets, chosen tabs, activity words |
 | `tracks.spec.ts` | The page's own world stays untouched until the setting is on. Queue, navigation, ignored commands, a hostile page |
 | `downloads.spec.ts` | Files saved by Chrome compared with the fixtures by SHA-256. Names, progress, cancel, rejected redirects, wrong types, refusals, broken connections, explanations, history |
-| `lifecycle.spec.ts` | Chrome's own permission prompt dismissed, denied, allowed and revoked. The Save As dialog. An extension update. A browser restart |
+| `lifecycle.spec.ts` | Chrome's own permission prompt dismissed, denied, allowed and revoked. The Save As dialog. An extension update, also with sound changes and focus active. A browser restart |
 | `surfaces.spec.ts` | Every state at several sizes, overflow, accessibility audit, keyboard, settings, agreement between views |
 | `timing.spec.ts` | Records the start gap and added delay. Its limits only catch a serious regression. |
 | `portable.spec.ts` | Group and track controls, owned file verification, held-input seek reconciliation at a 0.35-second tolerance, play/pause/resume and feed replacement, speed and reset, artwork with opt-out, responsive layouts, axe accessibility, and synthetic graph peaks |
@@ -52,7 +55,8 @@ The slow-file fixtures now exercise progress and cancellation during the isolate
 
 ### Checks that need a person
 
-- Sound quality, clicks and lip-sync on real speakers, headphones and Bluetooth.
+- Sound quality, clicks and lip-sync on real speakers, headphones and Bluetooth, with each sound feature on and off. Use an ordinary, comfortable listening level. Limits are proven with numbers, never by turning up the volume.
+- Even out loudness and Compress on speech, music and film the tester knows.
 - Switching or unplugging the output device, and sleep and wake, during volume control.
 - Chrome's site access prompt: allow, deny, dismiss, and revoke from Chrome's own menu.
 - Native permission and Save As prompts on Windows and macOS, saving on macOS, and positive previous and next on a real site.
@@ -63,6 +67,9 @@ Lessons for later harnesses:
 
 - Measure what the output device receives. A `processing` state does not prove that anything is audible.
 - Never attach a debugger to the service worker during idle tests. Playwright does so automatically, so the product suite stops the worker itself. Natural sleep was confirmed separately: 29 s, with a tab captured and the panel open.
+- Expected levels come from the formulas the product draws its curves from, and `dsp.spec.ts` checks those formulas against Chrome's filters. Fixture tones are at −20 dBFS and go to a virtual speaker.
+- Some machines need `LC_ALL=C.UTF-8` for the file name tests.
+- A looping fixture wakes the worker each time it starts over. Use a tone longer than the observation.
 - Do not start Chrome with autoplay or capture bypass flags. Send real input for anything that needs activation.
 - Test restoration with several sessions. With one, closing the audio document hides a missing track stop.
 - Break the behavior on purpose once and confirm the check fails.

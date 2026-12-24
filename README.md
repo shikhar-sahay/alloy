@@ -10,6 +10,7 @@
 
 | | |
 | --- | --- |
+| ![Alloy Mixer with one tab in focus and another turned down](docs/assets/screenshots/m4-mixer.png) | ![Equalizer and compression for one tab, with its live spectrum](docs/assets/screenshots/m4-equalizer.png) |
 | ![Alloy side panel controlling two playing videos at once](docs/assets/screenshots/m3-overview.png) | ![Alloy Downloads view with verified MP4 and WebM saves](docs/assets/screenshots/m3-02-downloads.png) |
 
 *Browser captures of the built extension with owned media fixtures.*
@@ -21,9 +22,12 @@
 - **Save direct files.** When a page plays a video from a single MP4 or WebM file, save it through Chrome with progress, cancel and a safe name. Streams and protected media are explained, not extracted.
 - **Identify media at a glance.** Eligible cover artwork is enabled for new preferences and can be turned off in Settings.
 - **Balance tabs.** Give each tab its own volume and mute, with a master level for the tabs you manage.
+- **Shape the sound.** Eight-band equalizer, bass and treble, compression, even loudness, balance and mono for each tab, and a tone for the whole mix. Save your own profiles, share them as files, and let Alloy remember a site.
+- **Bring one tab forward.** Focus turns the other managed tabs down and gives them back exactly as they were.
+- **See what you hear.** Meters and a live spectrum, measured from the real output. A limiter keeps the mix from clipping.
 - **Get your sound back.** Stopping, closing, a failure, or a move to another site returns the tab to normal.
 
-Volume control requires activation in each tab and stays within 0–100%. The recorded virtual-speaker tests observed roughly 75 ms of added delay. Timeline and speed availability depend on the browser and player. [Full status](docs/STATUS.md)
+Volume control requires activation in each tab and stays within 0–100%. The recorded virtual-speaker tests observed roughly 80 ms of added delay. Timeline and speed availability depend on the browser and player. [Full status](docs/STATUS.md)
 
 ## Product experience
 
@@ -47,7 +51,7 @@ Each surface starts with the current source and its common controls. Detailed co
 
 ## Planned capabilities
 
-The table describes the whole product as intended. [Forty-four of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
+The table describes the whole product as intended. [Seventy of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
 
 | Area | Product direction |
 | --- | --- |
@@ -90,7 +94,7 @@ flowchart TD
 | --- | --- |
 | Platform | Chrome Extension Manifest V3 |
 | Application | TypeScript in strict mode, React, Vite |
-| Audio | Tab Capture, an offscreen document, Web Audio |
+| Audio | Tab Capture, an offscreen document, Web Audio with an audio worklet |
 | Verification | Vitest, Playwright in real Chrome with recorded audio, axe, ESLint, Prettier, GitHub Actions |
 
 ## Roadmap
@@ -102,7 +106,8 @@ flowchart TD
 | **M2** | Engineering foundation, playback fixes and interface refinement | Engineering changes delivered |
 | **M3** | Core Media Centre and direct downloads | Complete within verified scope, see [findings](docs/findings/ALLOY-M3.md) |
 | **M3-02** | Independent audit and download hardening | [Validation and open items](docs/findings/ALLOY-M3-02.md) |
-| **M4** | Audio infrastructure | Next assignment |
+| **M4** | Audio engine, equalizer and mixer | Complete within verified scope, see [findings](docs/findings/ALLOY-M4.md) |
+| **M4-02** | Independent audio audit | Next assignment |
 | **M5** | Advanced playback | Planned |
 | **M6** | Downloads, subtitles, and transcripts | Planned |
 | **M7** | Intelligent utilities and personalization | Planned |

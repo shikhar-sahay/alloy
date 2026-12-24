@@ -81,6 +81,24 @@ Reviewed on 2026-12-24.
 
 The originating site can respond through its own service worker and can encode tokens in an otherwise ordinary address. Alloy never stores the source URL. Filenames can contain sensitive details from a title or user input. Chrome maintains its own records, which can include the origin in the Blob address.
 
+## Review of the M4 build
+
+Reviewed on 2026-12-25.
+
+| Question | Finding |
+| --- | --- |
+| Is audio recorded now that it is measured? | No. The audio thread reports the highest sample, the amounts turned down and a loudness estimate. The analyser reports forty numbers. No sample leaves the audio page, and no recorder exists in the code. |
+| Where do the measurements go? | To an open Alloy view in the same browser, over a channel that only pages of the extension can join. Each reading replaces the one before. Nothing is stored. Without a visible view, nothing is measured. |
+| What is new in permanent storage? | Profiles: a name the user typed and ten numbers. Sites the user pressed Remember for: the origin, a volume and sound settings. No titles, addresses, times or visits. |
+| Can a site be remembered by accident? | No. There is one button for it, in the open Sound section of a managed tab. It is refused in Incognito, and also by the worker. |
+| Does a remembered site start anything? | No. Its settings apply when the user turns on volume control there. |
+| How is it removed? | Forget on each site, Delete on each profile. Resetting settings forgets all sites and keeps profiles, and says so. |
+| What is in an exported file? | Names and tone values of the user's profiles. No sites. The browser saves it through an ordinary page download, without the downloads permission. |
+| Can an imported file do harm? | It is limited to 64 KB, parsed as data and checked field by field. Values out of range are left out and counted. |
+| New permissions? | None. |
+
+Output device selection was left out because Chrome lists devices only to extensions with microphone permission. [ADR-026](DECISIONS.md#adr-026--no-output-device-selector-for-now)
+
 ## Release review
 
 For each feature that collects, stores, or exports data, verify the user action or opt-in, the fields retained, who can access them, and what happens after revocation or deletion. Link the verification to the feature record and security review. [Feature catalogue](FEATURES.md) · [Security requirements](../SECURITY.md)
