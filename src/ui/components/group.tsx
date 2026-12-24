@@ -37,10 +37,12 @@ function describe(
 interface GroupBarProps {
   /** The side panel lets the user leave tabs out. The popup acts on all of them. */
   choose?: boolean;
+  /** The Mixer is about sound, so it leaves playback to Overview. */
+  muteOnly?: boolean;
 }
 
 /** One place to act on several tabs. Every button says how many it will reach. */
-export function GroupBar({ choose = false }: GroupBarProps) {
+export function GroupBar({ choose = false, muteOnly = false }: GroupBarProps) {
   const { state, ask } = useAlloy();
   const [left, setLeft] = useState<readonly number[]>([]);
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,7 @@ export function GroupBar({ choose = false }: GroupBarProps) {
   return (
     <section className="section" aria-label="All media">
       <div className="group">
-        {(scope.pause.length > 0 || start.length === 0) && (
+        {!muteOnly && (scope.pause.length > 0 || start.length === 0) && (
           <Button
             icon={Pause}
             disabledReason={scope.pause.length === 0 ? 'Nothing Alloy can reach is playing' : null}
@@ -93,7 +95,7 @@ export function GroupBar({ choose = false }: GroupBarProps) {
             {scope.pause.length > 1 ? `Pause all ${scope.pause.length}` : 'Pause all'}
           </Button>
         )}
-        {start.length > 0 && (choose || scope.pause.length === 0 || scope.resume.length > 0) && (
+        {!muteOnly && start.length > 0 && (choose || scope.pause.length === 0 || scope.resume.length > 0) && (
           <Button icon={Play} onClick={() => void playback('play', start)}>
             {scope.resume.length > 0 ? `Resume ${start.length}` : `Play ${start.length} paused`}
           </Button>

@@ -49,6 +49,20 @@ export function Settings() {
           </div>
         </Setting>
       </Group>
+      <Group title="Sound">
+        <Setting title="Fades" detail="How long mute, unmute and focus take in tabs under volume control.">
+          <Segmented
+            label="Fades"
+            value={settings.fadeSeconds}
+            options={[
+              { value: 0.05, label: 'Quick' },
+              { value: 0.3, label: 'Smooth' },
+              { value: 1, label: 'Slow' },
+            ]}
+            onChange={(fadeSeconds) => update({ fadeSeconds })}
+          />
+        </Setting>
+      </Group>
       <SiteAccess />
       <DownloadAccess />
       <Group title="Privacy">
@@ -64,7 +78,7 @@ export function Settings() {
         </Setting>
         <Setting
           title="What Alloy keeps"
-          detail="Your settings, on this computer. The list of saved files too, if you turned that on in Downloads. No playback history, no recordings, no tracking. The list of open media is cleared when Chrome closes."
+          detail="Your settings and sound profiles, on this computer. The list of saved files if you turned that on in Downloads, and the sound of sites you asked the Mixer to remember. No playback history, no recordings, no tracking. The list of open media is cleared when Chrome closes."
         />
       </Group>
       <Shortcuts />
@@ -86,7 +100,7 @@ export function Settings() {
         <Setting title={`Alloy ${chrome.runtime.getManifest().version}`} detail="Early development build" />
         <Setting
           title="Reset settings"
-          detail="Returns every setting to its default, including those in Downloads, and deletes a kept download list. Site and download access stay."
+          detail="Returns every setting to its default, including those in Downloads, and deletes a kept download list and remembered sites. Your sound profiles, site access and download access stay."
         >
           <Button
             onClick={() => {

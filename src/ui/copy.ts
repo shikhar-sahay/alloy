@@ -52,6 +52,13 @@ export function formatTime(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
+/** With a real minus sign, which screen readers and tables both like better. */
+export const formatDb = (db: number): string =>
+  `${db > 0 ? '+' : db < 0 ? '−' : ''}${Math.abs(Math.round(db * 10) / 10)} dB`;
+
+export const formatBalance = (balance: number): string =>
+  balance === 0 ? 'Center' : `${Math.round(Math.abs(balance) * 100)}% ${balance < 0 ? 'left' : 'right'}`;
+
 export const formatPercent = (level: number): string => `${Math.round(level * 100)}%`;
 
 /** Sizes as Chrome shows them, in steps of 1024. */

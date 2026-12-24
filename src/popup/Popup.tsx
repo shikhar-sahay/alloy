@@ -43,7 +43,7 @@ export function Popup() {
         {broken ? (
           <Broken />
         ) : ready && state ? (
-          <Content activeTabId={tab?.id ?? -1} onSave={() => open('downloads')} />
+          <Content activeTabId={tab?.id ?? -1} onSave={() => open('downloads')} onMix={() => open('mixer')} />
         ) : (
           <Loading />
         )}
@@ -52,7 +52,13 @@ export function Popup() {
   );
 }
 
-function Content({ activeTabId, onSave }: { activeTabId: number; onSave: () => void }) {
+interface ContentProps {
+  activeTabId: number;
+  onSave: () => void;
+  onMix: () => void;
+}
+
+function Content({ activeTabId, onSave, onMix }: ContentProps) {
   const { state } = useAlloy();
   const { granted, request } = useAllSites();
   const sources = state ? listSources(state) : [];
@@ -93,6 +99,7 @@ function Content({ activeTabId, onSave }: { activeTabId: number; onSave: () => v
       <section className="section">
         <div className="section-head">
           <h2>Tab volume</h2>
+          {sources.some((s) => s.session) && <Button onClick={onMix}>Open Mixer</Button>}
         </div>
         <ul className="rows">
           {sources.map((s) => (

@@ -1,18 +1,30 @@
 // Views hold no media state of their own. They read what the worker wrote and are told when it changes,
 // so the popup and side panel always agree, and neither keeps the worker awake.
-import { createContext, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { FILE_PHASE_TIMEOUT_MS } from '../core/downloads.ts';
 import { toAlloyError, type ErrorCode } from '../core/errors.ts';
 import { call, type Params, type RequestType } from '../core/messaging.ts';
 import type { AlloyState } from '../core/model.ts';
 import { DEFAULT_SETTINGS, parseSettings, SETTINGS_KEY, type Settings } from '../core/settings.ts';
+import { EMPTY_LIBRARY, LIBRARY_KEY, parseLibrary, type Library } from '../core/sound.ts';
 
 interface Snapshot {
   state: AlloyState | null;
   settings: Settings;
+  /** Profiles and site sounds the user keeps. */
+  library: Library;
 }
 
-let snapshot: Snapshot = { state: null, settings: DEFAULT_SETTINGS };
+let snapshot: Snapshot = { state: null, settings: DEFAULT_SETTINGS, library: EMPTY_LIBRARY };
 const listeners = new Set<() => void>();
 
 function set(change: Partial<Snapshot>): void {
@@ -22,13 +34,18 @@ function set(change: Partial<Snapshot>): void {
 
 /** Loads the first snapshot before anything renders, so the theme never flashes. */
 export async function connect(): Promise<void> {
-  const changed = { session: false, local: false };
+  const changed = { session: false, local: false, library: false };
   chrome.storage.session.onChanged.addListener((changes) => {
     if (!changes.state) return;
     changed.session = true;
     set({ state: (changes.state.newValue as AlloyState | undefined) ?? null });
   });
   chrome.storage.local.onChanged.addListener((changes) => {
+    const kept = changes[LIBRARY_KEY];
+    if (kept) {
+      changed.library = true;
+      set({ library: parseLibrary(kept.newValue) });
+    }
     const change = changes[SETTINGS_KEY];
     if (!change) return;
     changed.local = true;
@@ -36,11 +53,12 @@ export async function connect(): Promise<void> {
   });
   const [session, local] = await Promise.all([
     chrome.storage.session.get('state'),
-    chrome.storage.local.get(SETTINGS_KEY),
+    chrome.storage.local.get([SETTINGS_KEY, LIBRARY_KEY]),
   ]);
   set({
     ...(!changed.session && { state: (session.state as AlloyState | undefined) ?? null }),
     ...(!changed.local && { settings: parseSettings(local[SETTINGS_KEY]) }),
+    ...(!changed.library && { library: parseLibrary(local[LIBRARY_KEY]) }),
   });
 }
 
@@ -82,7 +100,7 @@ export function useAlloy(): Alloy {
 }
 
 export function useAlloyValue(): Alloy {
-  const { state, settings } = useSnapshot();
+  const { state, settings, library } = useSnapshot();
   const [ready, setReady] = useState(false);
   const [broken, setBroken] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -139,8 +157,8 @@ export function useAlloyValue(): Alloy {
   }, [settings.theme]);
 
   return useMemo(
-    () => ({ state, settings, ready, broken, error, send, ask, refresh }),
-    [state, settings, ready, broken, error, send, ask, refresh],
+    () => ({ state, settings, library, ready, broken, error, send, ask, refresh }),
+    [state, settings, library, ready, broken, error, send, ask, refresh],
   );
 }
 
@@ -156,16 +174,24 @@ export function useNow(active: boolean): number {
 }
 
 /** Shows a dragged value at once, sends it at a steady pace, and then follows the confirmed one. */
-export function useDraft(value: number, commit: (value: number) => void): [number, (value: number) => void] {
-  const [draft, setDraft] = useState<number | null>(null);
+export function useDraft<T extends number | object>(
+  value: T,
+  commit: (value: T) => void,
+): [T, (value: T) => void] {
+  const [draft, setDraft] = useState<T | null>(null);
+  // Only a new draft may send. A new callback, which every render can bring, must not send the old one again.
+  const latest = useRef(commit);
+  useEffect(() => {
+    latest.current = commit;
+  });
   useEffect(() => {
     if (draft === null) return;
-    const send = setTimeout(() => commit(draft), 30);
+    const send = setTimeout(() => latest.current(draft), 30);
     const settle = setTimeout(() => setDraft(null), 600);
     return () => {
       clearTimeout(send);
       clearTimeout(settle);
     };
-  }, [draft, commit]);
+  }, [draft]);
   return [draft ?? value, setDraft];
 }

@@ -26,7 +26,8 @@ import {
   type Player,
   type Source,
 } from '../../core/sources.ts';
-import { ERROR_COPY, formatTime } from '../copy.ts';
+import { ERROR_COPY, formatPercent, formatTime } from '../copy.ts';
+import { describeSound } from '../sound.ts';
 import { useAlloy, useNow } from '../store.ts';
 import { Button, Fader, IconButton, levelStyle } from './controls.tsx';
 import { Notice } from './feedback.tsx';
@@ -41,7 +42,7 @@ function useCommand(player: Player | undefined) {
     target ? send('media.command', { target, action, value }) : Promise.resolve(false);
 }
 
-function Artwork({ source, big = false }: { source: Source; big?: boolean }) {
+export function Artwork({ source, big = false }: { source: Source; big?: boolean }) {
   const { settings } = useAlloy();
   const [failed, setFailed] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -385,7 +386,7 @@ export function PlayerCard({ source, onSave }: { source: Source; onSave: () => v
   );
 }
 
-function MuteButton({ source, tip = 'start up' }: { source: Source; tip?: 'start up' | 'end up' }) {
+export function MuteButton({ source, tip = 'start up' }: { source: Source; tip?: 'start up' | 'end up' }) {
   const { send } = useAlloy();
   return (
     <IconButton
@@ -398,13 +399,17 @@ function MuteButton({ source, tip = 'start up' }: { source: Source; tip?: 'start
   );
 }
 
-function CaptureState({ source }: { source: Source }) {
+export function CaptureState({ source, brief = false }: { source: Source; brief?: boolean }) {
+  const { state, library } = useAlloy();
   if (!source.session) return null;
-  return source.session.status === 'active' ? (
-    <span className="state on">Volume control on</span>
-  ) : (
-    <span className="state busy">Starting</span>
-  );
+  const { status, duck, processing } = source.session;
+  if (status !== 'active') return <span className="state busy">Starting</span>;
+  const focus =
+    state?.focus === source.tabId ? 'In focus' : duck < 1 ? `At ${formatPercent(duck)} for focus` : '';
+  // In the Mixer, the line below already says what the sound is set to.
+  const sound = brief ? '' : describeSound(processing, library.profiles);
+  const words = [focus, sound].filter(Boolean).join(', ') || 'Volume control on';
+  return <span className="state on">{words}</span>;
 }
 
 interface VolumeRowProps {

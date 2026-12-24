@@ -882,3 +882,368 @@ kbd {
     animation: none;
   }
 }
+
+/* Mixer */
+.icon-button.chosen[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.level-stack {
+  display: grid;
+  gap: 5px;
+}
+
+/* Measured level, left over right. The bars stop where the fader stops. */
+.meter {
+  display: grid;
+  gap: 2px;
+  margin-inline-end: 46px;
+}
+
+.meter span {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 1.5px;
+  background: var(--raised);
+}
+
+.meter span::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: linear-gradient(to right, var(--accent) 80%, var(--warn) 95%);
+  clip-path: inset(0 calc((1 - var(--l, 0)) * 100%) 0 0);
+}
+
+.meter span + span::before {
+  clip-path: inset(0 calc((1 - var(--r, 0)) * 100%) 0 0);
+}
+
+.master-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.disclosure {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.disclosure > svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.disclosure > span:first-of-type {
+  flex: none;
+}
+
+.disclosure-summary {
+  flex: 1;
+  font-size: var(--size-1);
+  text-align: end;
+}
+
+.disclosure:hover {
+  color: var(--accent-hover);
+}
+
+.editor,
+.tone,
+.sliders {
+  display: grid;
+  /* A long profile name must not widen its column. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.editor > * + *:not(.small) {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--border);
+}
+
+.option {
+  display: grid;
+  gap: var(--s2);
+}
+
+.option-head {
+  display: flex;
+  gap: var(--s3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.option-head > div:first-child {
+  min-width: 0;
+}
+
+.option h4 {
+  margin: 0;
+  font-size: var(--size-2);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tone-head {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.select.wide {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 0 var(--s2);
+  background: var(--raised);
+  color: var(--text);
+}
+
+.tone-graph {
+  display: block;
+  width: 100%;
+  height: 84px;
+  border-radius: var(--r1);
+  background: var(--bg);
+}
+
+.tone-line {
+  fill: none;
+  stroke: var(--metal-edge);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.tone-zero {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.tone-bars {
+  fill: var(--metal);
+  opacity: 0.55;
+}
+
+.tone-graph.off .tone-line {
+  opacity: 0.45;
+  stroke-dasharray: 4 4;
+}
+
+.center-group {
+  display: grid;
+  gap: 6px;
+}
+
+.center-row {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.center-label {
+  flex: none;
+  min-width: 50px;
+}
+
+.center-value {
+  flex: none;
+  min-width: 64px;
+  min-height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  color: var(--text-2);
+  text-align: end;
+  cursor: pointer;
+}
+
+.center-value:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.center-fader {
+  position: relative;
+  flex: 1;
+  min-width: 60px;
+  height: 20px;
+  overflow: hidden;
+  border-radius: var(--r1);
+  background: linear-gradient(var(--border-strong), var(--border-strong)) center / 1px 100% no-repeat
+    var(--raised);
+}
+
+.center-fill {
+  position: absolute;
+  inset: 0 calc((1 - var(--to)) * 100%) 0 calc(var(--from) * 100%);
+  background: var(--metal);
+}
+
+.center-mark {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--at) * (100% - 4px));
+  width: 4px;
+  background: var(--metal-edge);
+  transform: skewX(-14deg);
+}
+
+.center-fader input,
+.band-track input {
+  position: absolute;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.center-fader input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+:is(.center-fader, .band-track):has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.bands {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.band {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  font-size: var(--size-1);
+}
+
+.band-hz {
+  color: var(--text-2);
+}
+
+.band-track {
+  --length: 88px;
+
+  position: relative;
+  width: 100%;
+  max-width: 30px;
+  height: var(--length);
+  overflow: hidden;
+  border-radius: var(--r1);
+  background: linear-gradient(var(--border-strong), var(--border-strong)) center / 100% 1px no-repeat
+    var(--raised);
+}
+
+.band-fill {
+  position: absolute;
+  inset: calc((1 - max(var(--at), 0.5)) * 100%) 0 calc(min(var(--at), 0.5) * 100%);
+  background: var(--metal);
+}
+
+.band-mark {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(var(--at) * (100% - 4px));
+  height: 4px;
+  background: var(--metal-edge);
+}
+
+/* A turned horizontal slider, because upright ones differ between Chrome versions. */
+.band-track input {
+  top: 50%;
+  left: 50%;
+  width: var(--length);
+  height: 34px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.plain-slider {
+  display: grid;
+  grid-template-columns: 50px 1fr 58px;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.plain-slider input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.plain-slider span:last-child {
+  text-align: end;
+}
+
+.name-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.name-form input {
+  flex: 1;
+  min-width: 110px;
+  min-height: var(--control);
+  padding-inline: var(--s2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r1);
+  background: var(--raised);
+}
+
+.focus-panel {
+  display: grid;
+  gap: var(--s2);
+  padding: 10px var(--s3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r2);
+}
+
+.focus-panel svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.kept summary {
+  width: fit-content;
+  color: var(--text-2);
+  font-size: var(--size-1);
+  cursor: pointer;
+}
+
+.kept-body {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+
+/* A long status ends in dots, which needs a plain line of text instead of a row of boxes. */
+.clip > .state:only-child {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clip > .state:only-child::before {
+  display: inline-block;
+  margin-inline-end: 6px;
+  vertical-align: 1px;
+}

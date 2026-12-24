@@ -42,6 +42,8 @@ interface IconButtonProps {
   /** Why the action is unavailable. The button stays focusable so the reason can be read. */
   disabledReason?: string | null;
   pressed?: boolean;
+  /** What being pressed means: something held back, or something chosen. */
+  chosen?: boolean;
   large?: boolean;
   tip?: 'start' | 'end' | 'end up' | 'up' | 'start up';
 }
@@ -52,6 +54,7 @@ export function IconButton({
   onClick,
   disabledReason,
   pressed,
+  chosen,
   large,
   tip = 'up',
 }: IconButtonProps) {
@@ -59,7 +62,7 @@ export function IconButton({
   return (
     <button
       type="button"
-      className={large ? 'icon-button large' : 'icon-button'}
+      className={`icon-button${large ? ' large' : ''}${chosen ? ' chosen' : ''}`}
       aria-label={label}
       aria-pressed={pressed}
       aria-disabled={disabledReason ? true : undefined}
@@ -153,6 +156,52 @@ export function Switch({ label, checked, onChange }: SwitchProps) {
       aria-checked={checked}
       onClick={() => onChange(!checked)}
     />
+  );
+}
+
+interface CenterFaderProps {
+  label: string;
+  value: number;
+  /** The range reaches this far on both sides of the middle. */
+  reach: number;
+  step: number;
+  describe: (value: number) => string;
+  onChange: (value: number) => void;
+}
+
+/** For values with a neutral middle: tone and balance. The same body and cut edge as the fader. */
+export function CenterFader({ label, value, reach, step, describe, onChange }: CenterFaderProps) {
+  const at = (value + reach) / (2 * reach);
+  return (
+    <div className="center-row">
+      <span className="center-label">{label}</span>
+      <div
+        className="center-fader"
+        style={{ '--from': Math.min(at, 0.5), '--to': Math.max(at, 0.5), '--at': at } as CSSProperties}
+      >
+        <div className="center-fill" />
+        <div className="center-mark" />
+        <input
+          type="range"
+          min={-reach}
+          max={reach}
+          step={step}
+          value={value}
+          aria-label={label}
+          aria-valuetext={describe(value)}
+          onChange={(e) => onChange(e.target.valueAsNumber)}
+        />
+      </div>
+      <button
+        type="button"
+        className="center-value number"
+        aria-label={`${describe(value)}, reset ${label.toLowerCase()}`}
+        title={`Reset ${label.toLowerCase()}`}
+        onClick={() => onChange(0)}
+      >
+        {describe(value)}
+      </button>
+    </div>
   );
 }
 
