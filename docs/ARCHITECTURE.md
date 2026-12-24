@@ -14,7 +14,7 @@ flowchart TD
   Agent["Page agent in each allowed frame"] -->|Reports| Worker
   Worker -->|Commands through chrome.scripting| Agent
   Agent <-->|Three DOM events, opt-in| Tracks["Track script in the page's own world"]
-  Worker -->|Checked address| Chrome["Chrome's download manager"]
+  Worker -->|Verified local Blob| Chrome["Chrome's download manager"]
   Chrome -->|State of Alloy's own downloads| Worker
   Worker -->|Requests| Audio["Offscreen audio page"]
   Audio -->|Stream ended| Worker
@@ -84,11 +84,11 @@ With the setting on, `tracks.js` runs at document start in the page's own world 
 
 ## Downloads
 
-1. The agent judges each video player with `judgeFile` and reports formats and sizes, or the reason there is nothing to save. The address stays in the page.
-2. Saving sends the player, the file id and a name. The worker claims the file in shared state, which stops a second click, and asks the page for the address by document and player.
-3. The worker judges the address again, cleans the name and hands both to Chrome.
-4. Chrome's record is compared with what was promised: the type, and the site after redirects. A mismatch is cancelled.
-5. Chrome announces changes, and an open Downloads view asks for the bytes in between. After a worker restart `refresh` finds each record by Chrome's number, start time and the extension's id. A record Chrome does not know is shown as unknown.
+1. The agent reports the active file's format and resolution, or a refusal reason. Passive discovery makes no request.
+2. The worker claims the file key in session state, checks permission and tab eligibility, and runs the isolated agent in the named document. The agent revalidates the selected player and direct file.
+3. The agent reads the same-origin resource without credentials and stops before following any redirect. It checks MIME, header and the 64 MiB limit, then creates a temporary Blob only if the selection is still valid.
+4. The worker checks that the URL is a Blob for the approved origin, checks permission again, cleans the name, and hands it to Chrome. Chrome owns the file destination and final result. The agent releases its Blob when the handoff ends.
+5. The Downloads view polls byte counts for the current phase. After restart, a receipt reconciles by Chrome number, start time and the extension's id. A read or Chrome transfer with a missing receipt remains unknown.
 
 ```text
 preparing -> starting -> in-progress <-> paused / attention

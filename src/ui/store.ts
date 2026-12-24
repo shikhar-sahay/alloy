@@ -1,6 +1,7 @@
 // Views hold no media state of their own. They read what the worker wrote and are told when it changes,
 // so the popup and side panel always agree, and neither keeps the worker awake.
 import { createContext, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { FILE_PHASE_TIMEOUT_MS } from '../core/downloads.ts';
 import { toAlloyError, type ErrorCode } from '../core/errors.ts';
 import { call, type Params, type RequestType } from '../core/messaging.ts';
 import type { AlloyState } from '../core/model.ts';
@@ -88,8 +89,14 @@ export function useAlloyValue(): Alloy {
 
   const ask: Ask = useCallback(async (type, params) => {
     try {
-      // A group or a file can take longer than a single command.
-      const value = await call('worker', type, params, /^(group|download)\./.test(type) ? 20_000 : undefined);
+      // A file may take one phase to read and a second phase to hand off to Chrome.
+      const timeout =
+        type === 'download.start'
+          ? 2 * FILE_PHASE_TIMEOUT_MS + 20_000
+          : /^(group|download)\./.test(type)
+            ? 20_000
+            : undefined;
+      const value = await call('worker', type, params, timeout);
       setError(null);
       return { value };
     } catch (e) {

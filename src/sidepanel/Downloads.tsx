@@ -74,7 +74,10 @@ export function Downloads() {
               />
             ))}
           </ul>
-          <p className="small quiet">Save only what you own or are allowed to keep.</p>
+          <p className="small quiet">
+            Save only what you own or are allowed to keep. Keep the media tab open while Alloy prepares the
+            file. Direct files up to 64 MiB can be saved without signing in.
+          </p>
         </section>
       ) : (
         <Empty icon={Download} title="Nothing to save here">

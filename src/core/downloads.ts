@@ -18,6 +18,7 @@ export const SAVE_BLOCKS = [
   'format',
   'private-link',
   'site-disabled',
+  'cross-origin-file',
 ] as const;
 export type SaveBlock = (typeof SAVE_BLOCKS)[number];
 
@@ -31,8 +32,15 @@ export const isFileOption = object({
 });
 export const isSaving = object({ block: nullable(oneOf(SAVE_BLOCKS)), files: list(isFileOption, MAX_FILES) });
 
-/** What the page agent hands over at the moment of saving. Page data: untrusted. */
-export const isFileAddress = object({ url: text(8192), type: nullable(text(200)), format: oneOf(FORMATS) });
+export const isStagedFile = object({
+  ok: (v): v is true => v === true,
+  url: text(8192),
+  format: oneOf(FORMATS),
+});
+export const isFileProgress = object({ received: finite, total: nullable(finite) });
+export const VIDEO_MIME: Record<Format, string> = { mp4: 'video/mp4', webm: 'video/webm' };
+export const MAX_SAVE_BYTES = 64 * 1024 * 1024;
+export const FILE_PHASE_TIMEOUT_MS = 120_000;
 
 const SEGMENTED = /^(application|audio)\/(x-|vnd\.apple\.)?mpegurl$|^application\/dash\+xml$/;
 /** Names that mark a link as signed or tied to one person. Such a link is a credential. */
@@ -157,17 +165,29 @@ export function trimHistory<T extends { status: DownloadStatus; startedAt: numbe
 export function parseHistory(raw: unknown, now: number): DownloadRecord[] {
   if (!isRecord(raw) || raw.version !== HISTORY_VERSION || !Array.isArray(raw.items)) return [];
   const items = (raw.items as unknown[]).filter((x) => isKeptDownload(x));
-  return trimHistory(
-    items.map((d) => ({ ...d, error: null, received: d.total ?? 0, source: null, scope: null })),
-    now,
-  );
+  return boundedHistory(items, now).map((d) => ({
+    ...d,
+    chromeId: d.chromeStart === null ? null : d.chromeId,
+    error: null,
+    received: d.status === 'completed' ? (d.total ?? 0) : 0,
+    source: null,
+    scope: null,
+  }));
 }
 
 export function serializeHistory(records: readonly DownloadRecord[], now: number) {
-  const items = trimHistory(records, now).map((d) =>
+  const items = boundedHistory(records, now).map((d) =>
     Object.fromEntries(Object.keys(kept).map((k) => [k, d[k as keyof typeof kept]])),
   );
   return { version: HISTORY_VERSION, items };
+}
+
+function boundedHistory<T extends { startedAt: number }>(records: readonly T[], now: number): T[] {
+  const oldest = now - HISTORY_DAYS * 24 * 3600 * 1000;
+  return records
+    .filter((d) => d.startedAt >= oldest && d.startedAt <= now)
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .slice(0, HISTORY_LIMIT);
 }
 
 /** Chrome's reasons, grouped by what the user can do about them. */

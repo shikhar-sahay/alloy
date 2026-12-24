@@ -58,6 +58,7 @@ const SAVE_REASONS: Record<SaveBlock, [Exclude<Status, 'supported'>, string]> = 
   format: ['unsupported', 'Alloy could not confirm an MP4 or WebM file'],
   'private-link': ['unsupported', 'The link is personal or expires, so Alloy leaves it alone'],
   'site-disabled': ['unsupported', 'The site turned off saving for this player'],
+  'cross-origin-file': ['unsupported', 'The video comes from a different site, so Alloy cannot save it'],
 };
 
 /** Whether this player holds a file Alloy may save. Chrome's download permission is a separate question. */

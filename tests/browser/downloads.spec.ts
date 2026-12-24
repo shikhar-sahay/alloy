@@ -35,9 +35,11 @@ test('an MP4 and a WebM arrive intact, with the names that were promised', async
   await expect(list(panel).getByText('Saved')).toBeVisible();
   expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
 
-  // The page lists a second file for the same player. Its size is not known, and Alloy says so.
-  await panel.getByText('Name and format, 2 files').click();
-  await panel.getByRole('radio', { name: 'WebM, resolution not known' }).check();
+  // Unplayed alternatives do not qualify. Select the WebM in the actual player first.
+  await expect(panel.getByText(/listed by the page/i)).toHaveCount(0);
+  await page.goto(`${page.url().split('?')[0]}?src=/media/clip.webm`);
+  await expect(panel.getByText('WebM, 160 × 90, 0:06')).toBeVisible();
+  await panel.getByText('File name', { exact: true }).click();
   await panel.getByLabel('Name', { exact: true }).fill('../My: "take" 2?.mp4');
   await expect(panel.getByText('Saves as My take 2.webm')).toBeVisible();
   await panel.screenshot({ path: `${SHOTS}/downloads-options.png`, fullPage: true });
@@ -63,31 +65,44 @@ test('a second copy gets its own name, and nothing is saved just by playing', as
   await expect(list(panel).getByRole('heading', { name: 'Harbour film (1).mp4' })).toBeVisible();
 });
 
-test('a frantic double click starts one download', async ({ alloy }) => {
+test('three concurrent Save requests for one player start one download', async ({ alloy }) => {
   const panel = await ready(alloy, '?src=/slow/clip.mp4');
-  await save(panel).evaluate((b: HTMLButtonElement) => {
-    b.click();
-    b.click();
-    b.click();
-  });
+  const tab = (await alloy.state()).tabs.find((entry) => entry.title === 'Harbour film');
+  const frame = tab?.frames[0];
+  const player = frame?.elements[0];
+  const file = player?.saving.files[0];
+  if (!tab || !frame || !player || !file) throw new Error('The loaded fixture has no eligible file');
+  const results = await panel.evaluate(
+    (params) =>
+      Promise.all(
+        Array.from({ length: 3 }, () =>
+          chrome.runtime.sendMessage({ to: 'worker', type: 'download.start', params }),
+        ),
+      ) as Promise<{ ok: boolean; code?: string }[]>,
+    {
+      target: { tabId: tab.tabId, documentId: frame.documentId, mediaId: player.mediaId },
+      fileId: file.fileId,
+      name: 'Harbour film',
+    },
+  );
+  expect(results.filter((result) => result.ok)).toHaveLength(1);
+  expect(results.filter((result) => result.code === 'already-saving')).toHaveLength(2);
   await expect(list(panel)).toHaveCount(1);
   await expect(list(panel).getByText('Saved')).toBeVisible();
   expect(await inChrome(panel)).toEqual([['complete', null]]);
   expect(Object.keys(alloy.files())).toEqual(['Harbour film.mp4']);
 });
 
-test('progress is Chrome’s, and is not invented when the size is unknown', async ({ alloy }) => {
+test('the file read shows measured bytes and does not assume an unknown total', async ({ alloy }) => {
   const panel = await ready(alloy, '?src=/slow/clip.mp4');
   await save(panel).click();
   const bar = panel.getByRole('progressbar', { name: 'Progress of Harbour film.mp4' });
   await expect(list(panel).getByText(/ KB of 64 KB/)).toBeVisible();
   await expect.poll(() => bar.getAttribute('value').then(Number)).toBeGreaterThan(10_000);
   const seen = Number(await bar.getAttribute('value'));
-  const actual = await panel.evaluate(() =>
-    chrome.downloads.search({}).then(([d]) => [d?.bytesReceived, d?.totalBytes]),
-  );
-  expect(seen).toBeLessThanOrEqual(actual[0] ?? 0);
-  expect(await bar.getAttribute('max')).toBe(String(actual[1]));
+  expect(seen).toBeLessThan(65_470);
+  expect(await bar.getAttribute('max')).toBe('65470');
+  expect(await inChrome(panel)).toEqual([]);
   await panel.screenshot({ path: `${SHOTS}/downloads-progress.png`, fullPage: true });
   await expect(list(panel).getByText('Saved')).toBeVisible();
   expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
@@ -101,31 +116,20 @@ test('progress is Chrome’s, and is not invented when the size is unknown', asy
   await expect.poll(() => alloy.files()['Endless.webm']).toBe(WEBM);
 });
 
-test('a pause made in Chrome is shown, and the file still arrives whole', async ({ alloy }) => {
-  const panel = await ready(alloy, '?src=/slow/clip.mp4');
-  await save(panel).click();
-  await expect(list(panel).getByText(/ KB of 64 KB/)).toBeVisible();
-  // As the pause button in Chrome's own list does.
-  await panel.evaluate(() => chrome.downloads.search({}).then(([d]) => chrome.downloads.pause(d?.id ?? 0)));
-  await expect(list(panel).getByText('Paused in Chrome')).toBeVisible();
-  await panel.evaluate(() => chrome.downloads.search({}).then(([d]) => chrome.downloads.resume(d?.id ?? 0)));
-  await expect(list(panel).getByText('Saved')).toBeVisible();
-  expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
-});
-
-test('cancelling stops Chrome and leaves no file', async ({ alloy }) => {
+test('cancelling during the read stops before Chrome and leaves no file', async ({ alloy }) => {
   const panel = await ready(alloy, '?src=/slow/clip.mp4');
   await save(panel).click();
   await panel.getByRole('button', { name: /^Cancel / }).click();
   await expect(list(panel).getByText('Cancelled')).toBeVisible();
-  expect(await inChrome(panel)).toEqual([['interrupted', 'USER_CANCELED']]);
+  expect(await inChrome(panel)).toEqual([]);
   await panel.waitForTimeout(1500);
   expect(alloy.files()).toEqual({});
 });
 
 test.describe('files that go wrong are never called saved', () => {
   for (const [path, words] of [
-    ['/moved/clip.mp4', 'The link led to a different site, so Alloy stopped it.'],
+    ['/moved/clip.mp4', 'The file link redirects. Alloy stopped before following it.'],
+    ['/moved-here/clip.webm', 'The file link redirects. Alloy stopped before following it.'],
     ['/liar/clip.mp4', 'The site sent something other than the expected video'],
     ['/gone/clip.mp4', 'The site did not provide this file.'],
     ['/refused/clip.mp4', 'The site refused to give the file.'],
@@ -136,6 +140,7 @@ test.describe('files that go wrong are never called saved', () => {
       await expect(list(panel).getByText('Not saved')).toBeVisible();
       await expect(list(panel).getByText(words)).toBeVisible();
       await expect.poll(() => alloy.files()).toEqual({});
+      expect(await inChrome(panel)).toEqual([]);
       if (path.startsWith('/moved'))
         await panel.screenshot({ path: `${SHOTS}/downloads-failed.png`, fullPage: true });
     });
@@ -144,18 +149,10 @@ test.describe('files that go wrong are never called saved', () => {
   test('a connection that keeps breaking', async ({ alloy }) => {
     const panel = await ready(alloy, '?src=/cut/clip.mp4');
     await save(panel).click();
-    // Chrome tries again by itself several times first.
-    await expect(list(panel).getByText('The connection was lost.')).toBeVisible({ timeout: 40_000 });
+    await expect(list(panel).getByText('The connection was lost.')).toBeVisible();
     await expect(list(panel).getByText('Saved', { exact: true })).toHaveCount(0);
     expect(alloy.files()).toEqual({});
   });
-});
-
-test('a redirect within the same site is followed', async ({ alloy }) => {
-  const panel = await ready(alloy, '?src=/moved-here/clip.webm');
-  await save(panel).click();
-  await expect(list(panel).getByText('Saved')).toBeVisible();
-  expect(alloy.files()).toEqual({ 'Harbour film.webm': WEBM });
 });
 
 test('streams, protected players and personal links explain themselves and offer nothing', async ({
@@ -206,16 +203,29 @@ test('a player that changed since it was shown is refused', async ({ alloy }) =>
   expect(alloy.files()).toEqual({});
 });
 
-test('a download survives the view closing and the worker stopping', async ({ alloy }) => {
+test('a file read survives leaving Downloads while the media tab and worker remain', async ({ alloy }) => {
   const panel = await ready(alloy, '?src=/slow/clip.mp4');
   await save(panel).click();
   await expect(list(panel).getByText(/ KB of 64 KB/)).toBeVisible();
   await alloy.panel('Overview');
-  await alloy.stopWorker();
   await expect.poll(() => alloy.files()['Harbour film.mp4']).toBe(MP4);
   await alloy.panel('Downloads');
   await expect(list(panel).getByText('Saved')).toBeVisible();
   expect(await records(alloy)).toHaveLength(1);
+});
+
+test('a worker stopped before handoff does not attach the pending read to another Chrome transfer', async ({
+  alloy,
+}) => {
+  const panel = await ready(alloy, '?src=/slow/clip.mp4');
+  await save(panel).click();
+  await expect(list(panel).getByText(/ KB of 64 KB/)).toBeVisible();
+  await alloy.stopWorker();
+  await panel.evaluate(() =>
+    chrome.runtime.sendMessage({ to: 'worker', type: 'download.refresh', params: {} }),
+  );
+  await expect(list(panel).getByText('Chrome has no record of how this ended')).toBeVisible();
+  expect(await inChrome(panel)).toEqual([]);
 });
 
 test('the list goes only when asked, and takes neither the file nor Chrome’s record with it', async ({

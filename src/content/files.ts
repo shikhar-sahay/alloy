@@ -1,13 +1,27 @@
-// Works out which direct files a player offers. It reads what the page already loaded or declared. It never
-// requests anything, and never looks into streams, network traffic or the page's own scripts.
-import { judgeFile, MAX_FILES, type Format, type SaveBlock } from '../core/downloads.ts';
+// Passive discovery reads the loaded player. Only an explicit, document-targeted Save reads the file.
+import {
+  FILE_PHASE_TIMEOUT_MS,
+  judgeFile,
+  MAX_SAVE_BYTES,
+  VIDEO_MIME,
+  type Format,
+  type SaveBlock,
+} from '../core/downloads.ts';
+import { AlloyError } from '../core/errors.ts';
 import type { ElementState } from '../core/model.ts';
 
 interface Found {
   url: string;
-  type: string | null;
   format: Format;
-  loaded: boolean;
+}
+
+interface Transfer {
+  abort: AbortController;
+  timer: ReturnType<typeof setTimeout>;
+  received: number;
+  total: number | null;
+  source: string;
+  url: string | null;
 }
 
 /** The type the page declared for an address, or the one the server sent if Chrome recorded it. */
@@ -21,7 +35,8 @@ function typeOf(el: HTMLMediaElement, url: string): string | null {
 
 export class FileFinder {
   private readonly encrypted = new WeakSet<HTMLMediaElement>();
-  private readonly ids = new WeakMap<HTMLMediaElement, Map<string, string>>();
+  private readonly ids = new WeakMap<HTMLMediaElement, { url: string; id: string }>();
+  private readonly transfers = new Map<string, Transfer>();
   private nextId = 1;
 
   sawEncryption(el: HTMLMediaElement): void {
@@ -30,58 +45,135 @@ export class FileFinder {
 
   describe(el: HTMLMediaElement): ElementState['saving'] {
     const found = this.find(el);
-    if ('block' in found) return { block: found.block, files: [] };
+    if (typeof found === 'string') return { block: found, files: [] };
     const video = el as HTMLVideoElement;
     return {
       block: null,
-      files: found.files.map(({ url, format, loaded }) => ({
-        fileId: this.idOf(el, url),
-        format,
-        width: loaded && video.videoWidth > 0 ? video.videoWidth : null,
-        height: loaded && video.videoHeight > 0 ? video.videoHeight : null,
-      })),
+      files: [
+        {
+          fileId: this.idOf(el, found.url),
+          format: found.format,
+          width: video.videoWidth || null,
+          height: video.videoHeight || null,
+        },
+      ],
     };
   }
 
-  /** The address behind an earlier description, if the player still offers it. */
-  resolve(el: HTMLMediaElement, fileId: string): { url: string; type: string | null; format: Format } | null {
+  private resolve(el: HTMLMediaElement, fileId: string): Found | null {
     const found = this.find(el);
-    if ('block' in found) return null;
-    const file = found.files.find((f) => this.idOf(el, f.url) === fileId);
-    return file ? { url: file.url, type: file.type, format: file.format } : null;
+    return typeof found !== 'string' && this.idOf(el, found.url) === fileId ? found : null;
   }
 
-  private find(el: HTMLMediaElement): { block: SaveBlock } | { files: Found[] } {
-    if (el.srcObject) return { block: 'stream' };
-    if (!el.currentSrc || el.error) return { block: 'nothing' };
-    if (el.mediaKeys || this.encrypted.has(el)) return { block: 'protected' };
+  private find(el: HTMLMediaElement): SaveBlock | Found {
+    if (el.srcObject) return 'stream';
+    if (!el.currentSrc || el.error) return 'nothing';
+    if (el.mediaKeys || this.encrypted.has(el)) return 'protected';
     const current = judgeFile(el.currentSrc, typeOf(el, el.currentSrc));
     const audio = !(el instanceof HTMLVideoElement);
-    if (!current.ok) return { block: audio && current.block === 'format' ? 'audio' : current.block };
-    if (audio) return { block: 'audio' };
+    if (!current.ok) return audio && current.block === 'format' ? 'audio' : current.block;
+    if (audio) return 'audio';
     // Until the player has read the file's header, a file name is only a claim.
-    if (el.readyState === 0) return { block: 'loading' };
-    if (!Number.isFinite(el.duration)) return { block: 'live' };
-    if (el.getAttribute('controlslist')?.toLowerCase().includes('nodownload'))
-      return { block: 'site-disabled' };
-    const files: Found[] = [
-      { url: el.currentSrc, type: typeOf(el, el.currentSrc), format: current.format, loaded: true },
-    ];
-    // Alternatives the page itself lists for this player, on the same sites as the file that works.
-    for (const source of el.querySelectorAll('source')) {
-      const other = judgeFile(source.src, source.type || null);
-      if (!other.ok || files.some((f) => f.url === source.src) || files.length === MAX_FILES) continue;
-      if (other.url.origin !== current.url.origin && other.url.origin !== location.origin) continue;
-      files.push({ url: source.src, type: source.type || null, format: other.format, loaded: false });
+    if (el.readyState === 0) return 'loading';
+    if (!Number.isFinite(el.duration)) return 'live';
+    if (el.getAttribute('controlslist')?.toLowerCase().split(/\s+/).includes('nodownload'))
+      return 'site-disabled';
+    if (current.url.origin !== location.origin) return 'cross-origin-file';
+    return { url: current.url.href, format: current.format };
+  }
+
+  async stage(el: HTMLMediaElement, fileId: string, key: string, stillSelected: () => boolean) {
+    const file = this.resolve(el, fileId);
+    if (!file) return { ok: false, code: 'stale-target' } as const;
+    if (this.transfers.size > 0) return { ok: false, code: 'already-saving' } as const;
+    const transfer: Transfer = {
+      abort: new AbortController(),
+      timer: setTimeout(() => this.release(key), FILE_PHASE_TIMEOUT_MS),
+      received: 0,
+      total: null,
+      source: file.url,
+      url: null,
+    };
+    this.transfers.set(key, transfer);
+    try {
+      const reply = await fetch(file.url, {
+        mode: 'same-origin',
+        credentials: 'omit',
+        redirect: 'manual',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+        signal: transfer.abort.signal,
+      });
+      if (reply.type === 'opaqueredirect' || reply.redirected) throw new AlloyError('redirected-file');
+      if (reply.status === 401 || reply.status === 403) throw new AlloyError('file-refused');
+      if (reply.status !== 200 || !reply.body) throw new AlloyError('file-unavailable');
+      const mime = VIDEO_MIME[file.format];
+      if (reply.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== mime)
+        throw new AlloyError('wrong-type');
+      const length = Number(reply.headers.get('content-length'));
+      if (length > MAX_SAVE_BYTES) throw new AlloyError('file-too-large');
+      // With content encoding, Content-Length counts wire bytes, not the decoded browser stream.
+      transfer.total = length > 0 && !reply.headers.has('content-encoding') ? length : null;
+      const parts: Uint8Array<ArrayBuffer>[] = [];
+      const reader = reply.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        transfer.received += value.byteLength;
+        if (transfer.received > MAX_SAVE_BYTES) throw new AlloyError('file-too-large');
+        parts.push(new Uint8Array(value));
+      }
+      if (transfer.total !== null && transfer.received !== transfer.total)
+        throw new AlloyError('file-network');
+      if (!stillSelected() || this.resolve(el, fileId)?.url !== file.url)
+        throw new AlloyError('stale-target');
+      const blob = new Blob(parts, { type: mime });
+      const header = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+      const signature = file.format === 'mp4' ? [0x66, 0x74, 0x79, 0x70] : [0x1a, 0x45, 0xdf, 0xa3];
+      const offset = file.format === 'mp4' ? 4 : 0;
+      if (!signature.every((byte, i) => header[i + offset] === byte)) throw new AlloyError('wrong-type');
+      if (transfer.abort.signal.aborted) throw new AlloyError('file-network');
+      transfer.url = URL.createObjectURL(blob);
+      clearTimeout(transfer.timer);
+      transfer.timer = setTimeout(() => this.release(key), FILE_PHASE_TIMEOUT_MS);
+      return { ok: true, url: transfer.url, format: file.format } as const;
+    } catch (error) {
+      this.release(key);
+      return {
+        ok: false,
+        code: error instanceof AlloyError ? error.code : 'file-network',
+      } as const;
     }
-    return { files };
+  }
+
+  progress(key: string) {
+    const transfer = this.transfers.get(key);
+    return transfer ? { received: transfer.received, total: transfer.total } : null;
+  }
+
+  confirmed(el: HTMLMediaElement, fileId: string, key: string): boolean {
+    const transfer = this.transfers.get(key);
+    return Boolean(transfer?.url && this.resolve(el, fileId)?.url === transfer.source);
+  }
+
+  release(key: string): void {
+    const transfer = this.transfers.get(key);
+    if (!transfer) return;
+    this.transfers.delete(key);
+    clearTimeout(transfer.timer);
+    transfer.abort.abort();
+    if (transfer.url) URL.revokeObjectURL(transfer.url);
+  }
+
+  releaseAll(): void {
+    for (const key of this.transfers.keys()) this.release(key);
   }
 
   private idOf(el: HTMLMediaElement, url: string): string {
-    let ids = this.ids.get(el);
-    if (!ids) this.ids.set(el, (ids = new Map<string, string>()));
-    let id = ids.get(url);
-    if (!id) ids.set(url, (id = `f${this.nextId++}`));
+    const old = this.ids.get(el);
+    if (old?.url === url) return old.id;
+    const id = `f${this.nextId++}`;
+    this.ids.set(el, { url, id });
     return id;
   }
 }

@@ -50,9 +50,20 @@ async function find(path: string): Promise<{ type: string; data: Buffer } | null
 
 /** Addresses that misbehave in one way each. A player can load every one; saving is what goes wrong. */
 async function misbehave(path: string, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
-  const match = /^\/(moved|moved-here|liar|gone|refused|slow|endless|cut)\/([\w-]+\.(mp4|webm))$/.exec(path);
+  const match =
+    /^\/(moved|moved-here|liar|masked|oversize|gone|refused|slow|endless|cut|signed-in)\/([\w-]+\.(mp4|webm))$/.exec(
+      path,
+    );
   if (!match) return false;
   const [, how, name] = match;
+  if (how === 'signed-in') {
+    if (req.headers.cookie?.includes('alloy_fixture=synthetic')) {
+      req.url = `/media/${name}`;
+      return false;
+    }
+    res.writeHead(403).end();
+    return true;
+  }
   // Chrome's player asks for ranges and its download manager does not, which is how these tell them apart.
   const saving = req.headers.range === undefined;
   if (!saving) {
@@ -70,6 +81,12 @@ async function misbehave(path: string, req: IncomingMessage, res: ServerResponse
       break;
     case 'liar':
       res.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>Please sign in');
+      break;
+    case 'masked':
+      res.writeHead(200, head).end('Not an MP4 or WebM container');
+      break;
+    case 'oversize':
+      res.writeHead(200, { ...head, 'Content-Length': 100 * 1024 * 1024 }).end(data);
       break;
     case 'gone':
       res.writeHead(404).end();

@@ -23,9 +23,11 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
   incognito:
     'Alloy does not save from Incognito tabs, because Chrome would record it in your normal profile.',
   'wrong-type': 'The site sent something other than the expected video, so Alloy stopped it.',
-  'left-scope': 'The link led to a different site, so Alloy stopped it.',
+  'left-scope': 'Chrome reported an unexpected file address. Check Chrome’s download list.',
+  'redirected-file': 'The file link redirects. Alloy stopped before following it.',
   'file-refused': 'The site refused to give the file.',
   'file-unavailable': 'The site did not provide this file. It may have moved.',
+  'file-too-large': 'This video exceeds the 64 MiB limit for an Alloy download.',
   'file-network': 'The connection was lost. Save it again from the player.',
   'file-disk': 'The file could not be written. Check your disk space and folder.',
   'download-failed': 'Chrome could not save this file.',

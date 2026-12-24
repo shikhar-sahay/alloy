@@ -5,8 +5,10 @@ import { createChrome, type FakeItem } from './fake-chrome.ts';
 
 let fake: ReturnType<typeof createChrome>;
 let file: unknown;
+let confirm: boolean;
 
 async function startWorker() {
+  fake.resetWorkerListeners();
   vi.resetModules();
   await import('../../src/background/index.ts');
 }
@@ -31,9 +33,10 @@ const DONE: Partial<FakeItem> = {
 beforeEach(async () => {
   fake = createChrome();
   vi.stubGlobal('chrome', fake.chrome);
-  file = { url: 'https://site1.test/clip.mp4', type: null, format: 'mp4' };
+  file = { ok: true, url: 'blob:https://site1.test/owned-fixture', format: 'mp4' };
+  confirm = true;
   fake.grant(['https://*/*', 'http://*/*']);
-  fake.answer(() => file);
+  fake.answer((_, args) => (args.length === 4 ? file : args.length === 3 ? confirm : null));
   fake.addTab(1);
   fake.setReport(1, [
     {
@@ -61,7 +64,7 @@ test('without the permission nothing is asked of Chrome', async () => {
 test('Chrome decides when a file is saved', async () => {
   expect(await start()).toMatchObject({ ok: true });
   expect(fake.downloads.download).toHaveBeenCalledWith({
-    url: 'https://site1.test/clip.mp4',
+    url: 'blob:https://site1.test/owned-fixture',
     filename: 'Film.mp4',
     conflictAction: 'uniquify',
   });
@@ -78,11 +81,10 @@ test('Chrome decides when a file is saved', async () => {
 
 test('no address reaches shared state or disk', async () => {
   await fake.send('settings.update', { keepDownloads: true });
-  file = { url: 'https://site1.test/clip.mp4?room=secret-room', type: null, format: 'mp4' };
   await start();
   fake.progress(1, DONE);
   await settled(() => expect(only().status).toBe('completed'));
-  expect(JSON.stringify([state(), fake.local.data])).not.toMatch(/secret-room|clip\.mp4/);
+  expect(JSON.stringify([state(), fake.local.data])).not.toMatch(/owned-fixture|blob:/);
   expect(JSON.stringify(fake.local.data)).not.toContain('site1');
 });
 
@@ -101,10 +103,10 @@ test('the page is asked again when saving starts, and its answer is judged again
   for (const [answer, code] of [
     [null, 'stale-target'],
     [{ url: 'https://site1.test/clip.mp4' }, 'stale-target'],
-    [{ url: 'blob:https://site1.test/1', type: null, format: 'mp4' }, 'not-eligible'],
-    [{ url: 'file:///etc/passwd.mp4', type: null, format: 'mp4' }, 'not-eligible'],
-    [{ url: 'https://site1.test/clip.mp4?token=1', type: null, format: 'mp4' }, 'not-eligible'],
-    [{ url: 'https://site1.test/clip.webm', type: null, format: 'mp4' }, 'not-eligible'],
+    [{ ok: true, url: 'blob:https://unrelated.test/1', format: 'mp4' }, 'not-eligible'],
+    [{ ok: true, url: 'file:///media/sample.mp4', format: 'mp4' }, 'not-eligible'],
+    [{ ok: true, url: 'https://site1.test/clip.mp4', format: 'mp4' }, 'not-eligible'],
+    [{ ok: false, code: 'not-eligible' }, 'not-eligible'],
   ] as const) {
     file = answer;
     expect(await start()).toMatchObject({ ok: false, code });
@@ -118,6 +120,13 @@ test('nothing is saved from an Incognito tab', async () => {
   fake.tab(1).incognito = true;
   expect(await start()).toMatchObject({ ok: false, code: 'incognito' });
   expect(fake.items).toEqual([]);
+});
+
+test('a changed target after the read never reaches Chrome', async () => {
+  confirm = false;
+  expect(await start()).toMatchObject({ code: 'stale-target' });
+  expect(fake.downloads.download).not.toHaveBeenCalled();
+  expect(records()).toEqual([]);
 });
 
 test.each([
@@ -189,20 +198,21 @@ test('a restarted worker picks up where Chrome is, and lost requests are not cal
   };
   await startWorker();
   await fake.send('download.refresh');
-  expect(only()).toMatchObject({ chromeId: 1, status: 'in-progress', received: 700 });
+  expect(only()).toMatchObject({ chromeId: null, status: 'unknown' });
   // And once more, but Chrome has no such download either.
   fake.items.length = 0;
   await fake.send('download.refresh');
   expect(only().status).toBe('unknown');
 });
 
-test('a running download is found again after the extension was reloaded', async () => {
+test('a running download with no matching internal receipt is not reattached after reload', async () => {
   await start();
   Object.assign(fake.items[0] ?? {}, { filename: '/home/user/Downloads/Film.mp4' });
   delete fake.session.data.state;
   await startWorker();
   await fake.send('state.refresh');
-  expect(only()).toMatchObject({ chromeId: 1, name: 'Film.mp4', status: 'in-progress' });
+  expect(records()).toEqual([]);
+  expect(fake.downloads.cancel).not.toHaveBeenCalled();
 });
 
 test('other downloads in the browser are never recorded', async () => {

@@ -10,7 +10,7 @@ import {
   type MediaTarget,
   type TabState,
 } from '../core/model.ts';
-import { isFileAddress } from '../core/downloads.ts';
+import { isFileProgress, isStagedFile } from '../core/downloads.ts';
 import { isPlaying } from '../core/sources.ts';
 import { isRecord, oneOf, type Checked } from '../core/validate.ts';
 import type { AgentApi } from '../content/agent.ts';
@@ -190,19 +190,58 @@ export class TabRegistry {
     if (seen.errorCode !== null || isPlaying(seen) !== (action === 'play')) throw new AlloyError('not-kept');
   }
 
-  /** Asks the page for the address of a file, by document, so another page can never answer. */
-  async file(target: MediaTarget, fileId: string): Promise<Checked<typeof isFileAddress>> {
+  /** Reads a file in its own isolated document. Only the resulting Blob URL crosses into the worker. */
+  async stageFile(
+    target: MediaTarget,
+    fileId: string,
+    key: string,
+    origin: string,
+  ): Promise<Checked<typeof isStagedFile>> {
     const results = await chrome.scripting
       .executeScript({
         target: { tabId: target.tabId, documentIds: [target.documentId] },
-        func: (mediaId: string, id: string) =>
-          (globalThis as PageGlobal).alloyAgentApi?.file(mediaId, id) ?? null,
-        args: [target.mediaId, fileId],
+        func: (mediaId: string, id: string, key: string, origin: string) =>
+          (globalThis as PageGlobal).alloyAgentApi?.stageFile(mediaId, id, key, origin) ?? null,
+        args: [target.mediaId, fileId, key, origin],
       })
       .catch(() => []);
     const file: unknown = results[0]?.result;
-    if (!isFileAddress(file)) throw new AlloyError('stale-target');
+    if (isRecord(file) && file.ok === false && oneOf(ERROR_CODES)(file.code)) throw new AlloyError(file.code);
+    if (!isStagedFile(file)) throw new AlloyError('stale-target');
     return file;
+  }
+
+  async fileProgress(target: MediaTarget, key: string) {
+    const [sample] = await chrome.scripting
+      .executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: (key: string) => (globalThis as PageGlobal).alloyAgentApi?.fileProgress(key) ?? null,
+        args: [key],
+      })
+      .catch(() => []);
+    return isFileProgress(sample?.result) ? sample.result : null;
+  }
+
+  async confirmFile(target: MediaTarget, fileId: string, key: string): Promise<void> {
+    const [sample] = await chrome.scripting
+      .executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: (mediaId: string, fileId: string, key: string) =>
+          (globalThis as PageGlobal).alloyAgentApi?.confirmFile(mediaId, fileId, key) ?? false,
+        args: [target.mediaId, fileId, key],
+      })
+      .catch(() => []);
+    if (sample?.result !== true) throw new AlloyError('stale-target');
+  }
+
+  async releaseFile(target: MediaTarget, key: string): Promise<void> {
+    await chrome.scripting
+      .executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: (key: string) => (globalThis as PageGlobal).alloyAgentApi?.releaseFile(key),
+        args: [key],
+      })
+      .catch(() => undefined);
   }
 
   /** True once the tab shows another page. False if it closed, or still shows the same one. */

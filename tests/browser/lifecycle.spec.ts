@@ -78,17 +78,17 @@ test.describe('with access to all sites', () => {
     await save.click();
     await expect(panel.getByText(/ KB of 64 KB/)).toBeVisible();
 
-    // Taken back in the middle of a download: Chrome finishes it, and Alloy stops claiming to know.
+    // Revoking before handoff cancels the read and leaves no second download.
     await alloy.panel('Settings');
     await panel.getByRole('button', { name: 'Remove access' }).last().click();
     await alloy.panel('Downloads');
-    await expect(panel.getByText('Chrome has no record of how this ended')).toBeVisible();
+    await expect(panel.getByText('Cancelled', { exact: true })).toBeVisible();
     expect(await allowed(panel)).toBe(false);
-    await expect.poll(() => alloy.files()).toMatchObject({ 'Harbour film (1).mp4': MP4 });
+    expect(alloy.files()).toEqual({ 'Harbour film.mp4': MP4 });
     // Chrome does not ask twice for something the user already agreed to.
     await allow.click();
     await expect.poll(() => allowed(panel)).toBe(true);
-    await expect(panel.getByText('Chrome has no record of how this ended')).toHaveCount(0);
+    await expect(save).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   test('an update keeps preferences, frees captured sound and takes over open pages', async ({ alloy }) => {

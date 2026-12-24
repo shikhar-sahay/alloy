@@ -18,10 +18,9 @@ export function FileRow({ source, player, index }: { source: Source; player: Pla
   const { state, send } = useAlloy();
   const { target, element } = player;
   const { files } = element.saving;
-  const [fileId, setFileId] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const nameId = useId();
-  const file = files.find((f) => f.fileId === fileId) ?? files[0];
+  const file = files[0];
   if (!file) return null;
   const title = index > 0 ? `${source.title} ${index + 1}` : source.title;
   const fileName = safeName(name ?? title, file.format);
@@ -51,23 +50,7 @@ export function FileRow({ source, player, index }: { source: Source; player: Pla
         </Button>
       </div>
       <details className="file-options">
-        <summary>{files.length > 1 ? `Name and format, ${files.length} files` : 'File name'}</summary>
-        {files.length > 1 && (
-          <fieldset>
-            <legend className="small quiet">Listed by the page for this player</legend>
-            {files.map((f) => (
-              <label key={f.fileId}>
-                <input
-                  type="radio"
-                  name={`${nameId}-file`}
-                  checked={f.fileId === file.fileId}
-                  onChange={() => setFileId(f.fileId)}
-                />
-                {describeFile(f)}
-              </label>
-            ))}
-          </fieldset>
-        )}
+        <summary>File name</summary>
         <label htmlFor={nameId} className="small quiet">
           Name
         </label>
@@ -110,7 +93,7 @@ const TONE: Partial<Record<DownloadStatus, string>> = {
 
 function detail(d: DownloadRecord): string | null {
   if (d.status === 'completed') return formatBytes(d.total ?? d.received);
-  if (d.status === 'in-progress' || d.status === 'paused') {
+  if (d.status === 'preparing' || d.status === 'in-progress' || d.status === 'paused') {
     return d.total === null
       ? `${formatBytes(d.received)}, total size not known`
       : `${formatBytes(d.received)} of ${formatBytes(d.total)}`;

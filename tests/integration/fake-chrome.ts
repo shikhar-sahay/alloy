@@ -255,11 +255,11 @@ export function createChrome() {
         files?: string[];
         args?: unknown[];
       }) =>
-        Promise.resolve().then(() => {
+        Promise.resolve().then(async () => {
           if (!visible(need(target.tabId))) throw new Error('Cannot access contents of the page.');
           if (files) return [];
           const documentId = target.documentIds?.[0];
-          if (documentId) return [{ frameId: 0, documentId, result: agent(target.tabId, args ?? []) }];
+          if (documentId) return [{ frameId: 0, documentId, result: await agent(target.tabId, args ?? []) }];
           return (reports.get(target.tabId) ?? []).map((result, i) => ({
             frameId: i,
             documentId: `D${target.tabId}-${i}`,

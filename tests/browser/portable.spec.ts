@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, cp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test';
@@ -13,8 +14,9 @@ interface Surfaces {
   context: BrowserContext;
 }
 
-const test = base.extend<{ surfaces: Surfaces }>({
-  surfaces: async ({ browserName }, provide, testInfo) => {
+const test = base.extend<{ surfaces: Surfaces; mayDownload: boolean }>({
+  mayDownload: [false, { option: true }],
+  surfaces: async ({ browserName, mayDownload }, provide, testInfo) => {
     expect(browserName).toBe('chromium');
     const dir = testInfo.outputPath('browser');
     await mkdir(dir, { recursive: true });
@@ -24,11 +26,31 @@ const test = base.extend<{ surfaces: Surfaces }>({
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as chrome.runtime.ManifestV3;
     // A test profile starts with one fixture grant. Production permission prompts are tested separately.
     manifest.host_permissions = ['http://localhost/*', 'https://owned.alloy.test/*'];
+    if (mayDownload) {
+      manifest.permissions = [...(manifest.permissions ?? []), 'downloads'];
+      delete manifest.optional_permissions;
+    }
     await writeFile(manifestPath, JSON.stringify(manifest));
-    const context = await chromium.launchPersistentContext('', {
+    const profile = join(dir, 'profile');
+    const downloads = join(dir, 'downloads');
+    await mkdir(downloads);
+    await mkdir(join(profile, 'Default'), { recursive: true });
+    await writeFile(
+      join(profile, 'Default', 'Preferences'),
+      JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false } }),
+    );
+    const executablePath = process.env.ALLOY_FIXTURE_CHROME;
+    const context = await chromium.launchPersistentContext(profile, {
       channel: 'chromium',
-      headless: true,
-      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+      executablePath,
+      headless: !executablePath,
+      args: [
+        `--disable-extensions-except=${extension}`,
+        `--load-extension=${extension}`,
+        ...(executablePath
+          ? ['--headless=new', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost']
+          : []),
+      ],
       viewport: { width: 400, height: 780 },
     });
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
@@ -42,6 +64,11 @@ const test = base.extend<{ surfaces: Surfaces }>({
       await media.goto(`${SITE}/feed.html`);
       await panel.goto(`${extensionUrl}/sidepanel.html`);
       await popup.goto(`${extensionUrl}/popup.html`);
+      if (mayDownload) {
+        const cdp = await context.newCDPSession(panel);
+        await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+        await cdp.detach();
+      }
       await provide({ media, panel, popup, context });
     } finally {
       if (testInfo.status !== testInfo.expectedStatus) {
@@ -52,6 +79,62 @@ const test = base.extend<{ surfaces: Surfaces }>({
   },
 });
 
+test.describe('direct files with an isolated downloads grant', () => {
+  test.use({ mayDownload: true });
+
+  for (const [format, title, name] of [
+    ['mp4', 'CON', 'Video CON.mp4'],
+    ['webm', 'Café 東京', 'Café 東京.webm'],
+  ] as const) {
+    test(`owned ${format === 'mp4' ? 'MP4' : 'WebM'} saves intact with a valid filename`, async ({
+      surfaces: { media, panel },
+    }, info) => {
+      await panel.getByRole('button', { name: 'Downloads', exact: true }).click();
+      const list = panel.locator('section', { hasText: 'Saved with Alloy' });
+      const save = panel.getByRole('button', { name: 'Save Harbour film', exact: true });
+      const hash = async (path: string) =>
+        createHash('sha256')
+          .update(await readFile(path))
+          .digest('hex');
+      await media.goto(`${SITE}/files.html?src=/media/clip.${format}`);
+      await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+      await panel.getByText('File name', { exact: true }).click();
+      await panel.getByRole('textbox', { name: 'Name' }).fill(title);
+      await save.click();
+      const row = list.getByRole('listitem').filter({ hasText: name });
+      await expect(row.getByText('Saved', { exact: true })).toBeVisible({ timeout: 10_000 });
+      const expected = await hash(join(import.meta.dirname, '../fixtures/media', `clip.${format}`));
+      const actual = await hash(info.outputPath('browser', 'downloads', name));
+      expect(actual).toBe(expected);
+      info.annotations.push({ type: format, description: `${name} SHA-256 ${actual}` });
+      await panel.screenshot({ path: info.outputPath(`download-${format}-verified.png`), fullPage: true });
+    });
+  }
+
+  test('credentialed fixtures and redirecting responses never reach Chrome downloads', async ({
+    surfaces: { media, panel, context },
+  }) => {
+    await context.addCookies([{ name: 'alloy_fixture', value: 'synthetic', url: SITE, sameSite: 'Strict' }]);
+    await panel.getByRole('button', { name: 'Downloads', exact: true }).click();
+    const save = panel.getByRole('button', { name: 'Save Harbour film', exact: true });
+    const list = panel.locator('section', { hasText: 'Saved with Alloy' });
+    for (const [path, outcome] of [
+      ['/signed-in/clip.webm', 'The site refused to give the file'],
+      ['/moved/clip.webm', 'The file link redirects'],
+      ['/moved-here/clip.webm', 'The file link redirects'],
+      ['/liar/clip.webm', 'The site sent something other than the expected video'],
+      ['/masked/clip.webm', 'The site sent something other than the expected video'],
+      ['/oversize/clip.webm', 'This video exceeds the 64 MiB limit'],
+    ] as const) {
+      await media.goto(`${SITE}/files.html?src=${path}`);
+      await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+      await save.click();
+      await expect(list.getByRole('listitem').first()).toContainText(outcome);
+    }
+    expect(await panel.evaluate(() => chrome.downloads.search({}))).toEqual([]);
+  });
+});
+
 const player = (page: Page) => page.getByRole('region', { name: 'Now playing' });
 const paused = (page: Page, selector = '#current') =>
   page.locator(selector).evaluate((video: HTMLMediaElement) => video.paused);
@@ -59,6 +142,45 @@ const time = (page: Page) =>
   page.locator('#current').evaluate((video: HTMLMediaElement) => video.currentTime);
 const rate = (page: Page) =>
   page.locator('#current').evaluate((video: HTMLMediaElement) => video.playbackRate);
+
+test('group pause and resume use live media state, and track buttons follow the opt-in', async ({
+  surfaces: { media, panel, context },
+}) => {
+  const queue = await context.newPage();
+  await panel.getByRole('button', { name: 'Settings', exact: true }).click();
+  await panel.getByRole('switch', { name: 'Previous and next' }).click();
+  await expect
+    .poll(() => panel.evaluate(() => chrome.scripting.getRegisteredContentScripts().then((s) => s.length)))
+    .toBe(2);
+  await queue.goto(`${SITE}/tracks.html`);
+  await panel.getByRole('button', { name: 'Overview', exact: true }).click();
+  for (const [page, selector] of [
+    [media, '#current'],
+    [queue, '#player'],
+  ] as const) {
+    await page.locator(selector).evaluate(async (video: HTMLVideoElement) => {
+      video.muted = true;
+      await video.play();
+    });
+  }
+  const group = panel.getByRole('region', { name: 'All media' });
+  await group.getByRole('button', { name: 'Pause all 2', exact: true }).click();
+  await expect(group.getByRole('status')).toHaveText('Paused 2 players.');
+  expect(await Promise.all([paused(media), paused(queue, '#player')])).toEqual([true, true]);
+  await group.getByRole('button', { name: 'Resume 2', exact: true }).click();
+  await expect(group.getByRole('status')).toHaveText('Started 2 players.');
+  expect(await Promise.all([paused(media), paused(queue, '#player')])).toEqual([false, false]);
+
+  await media.close();
+  await panel.getByRole('button', { name: 'Next track', exact: true }).click();
+  await expect.poll(() => queue.evaluate(() => navigator.mediaSession.metadata?.title)).toBe('Item 2');
+  await panel.getByRole('button', { name: 'Previous track', exact: true }).click();
+  await expect.poll(() => queue.evaluate(() => navigator.mediaSession.metadata?.title)).toBe('Item 1');
+  await panel.getByRole('button', { name: 'Settings', exact: true }).click();
+  await panel.getByRole('switch', { name: 'Previous and next' }).click();
+  await panel.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'Next track', exact: true })).toHaveCount(0);
+});
 
 test('the lead player survives a pause and both surfaces follow site changes and a feed replacement', async ({
   surfaces: { media, panel, popup, context },

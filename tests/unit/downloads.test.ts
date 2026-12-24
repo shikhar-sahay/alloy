@@ -148,7 +148,16 @@ test('history keeps no address or site, and is bounded by age and number', () =>
   const many = Array.from({ length: 150 }, (_, i) => record(`k${i}`, { startedAt: now - i }));
   expect(parseHistory(serializeHistory(many, now), now)).toHaveLength(HISTORY_LIMIT);
   const running = record('old', { status: 'in-progress', startedAt: now - 40 * DAY });
-  expect(serializeHistory([running], now).items).toHaveLength(1);
+  expect(serializeHistory([running], now).items).toHaveLength(0);
+  const boundary = record('boundary', { status: 'in-progress', startedAt: now - 30 * DAY });
+  expect(serializeHistory([boundary], now).items).toHaveLength(1);
+  expect(serializeHistory([boundary], now + 1).items).toHaveLength(0);
+  expect(
+    serializeHistory(
+      many.map((d) => ({ ...d, status: 'in-progress' })),
+      now,
+    ).items,
+  ).toHaveLength(HISTORY_LIMIT);
 });
 
 test('damaged or foreign history is dropped, entry by entry', () => {

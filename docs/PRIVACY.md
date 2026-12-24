@@ -70,16 +70,16 @@ Reviewed on 2026-12-24.
 
 | Question | Finding |
 | --- | --- |
-| What can the download permission reach? | Chrome gives an extension with it the whole download list. Alloy looks up its own records by number, and searches running downloads only to find its own after a reload. Entries of others are discarded in memory and never stored. |
+| What can the download permission reach? | Chrome gives an extension with it the whole download list. Alloy looks up only IDs from its own receipts and checks extension and start identity. It ignores unrelated download events. |
 | What is kept about a saved file? | During the session: name, format, sizes, times, result, the site and player it came from. If the user turns on "Keep this list": name, format, size, times, result and Chrome's number, in local storage, for 30 days and 100 entries at most. Never the address. |
 | Why keep it at all? | So the user can find a file or see how it ended after closing Chrome. It is off by default. |
 | What does deletion do? | Removing entries, turning the list off and resetting settings delete Alloy's copy at once. Files and Chrome's list stay. |
-| What happens after a restart or update? | Without the setting the list is gone. A download still running is found again through Chrome. |
-| Does saving reveal anything? | Chrome requests the file as if the user had opened it, with that site's cookies and no referrer. The address comes from the page the user is on. |
+| What happens after a restart or update? | Without the setting the list is gone. Alloy reconciles retained records with matching Chrome receipts. An interrupted read or missing receipt remains unknown. |
+| Does saving reveal anything? | The isolated agent requests the selected same-origin resource without cookies, browser-managed credentials or a referrer. It stops before following redirects. The initial origin sees the request and normal network metadata. Chrome saves the temporary Blob. |
 | Incognito? | Refused, because Chrome would record the file in the ordinary profile. |
 | What does the track script change? | It is off by default. It replaces one function in the page, which the page could notice. It sends nothing anywhere. |
 
-**Remaining risks** Chrome follows a redirect before Alloy can refuse it, so the other site sees one request. A site can hide credentials in a part of the address that Alloy does not recognize. The address is still not stored. File names come from page titles, and may say something about the user to others who use the computer.
+The originating site can respond through its own service worker and can encode tokens in an otherwise ordinary address. Alloy never stores the source URL. Filenames can contain sensitive details from a title or user input. Chrome maintains its own records, which can include the origin in the Blob address.
 
 ## Release review
 

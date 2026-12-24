@@ -30,15 +30,19 @@ On Windows and macOS, run `npx playwright install chromium`, `npm run check`, th
 | `media.spec.ts` | Permissions held, privacy without access, discovery, playback, Picture-in-Picture, popup and docked side panel |
 | `groups.spec.ts` | Pause, resume and mute across tabs and windows, on real players and recorded sound. Partial failure, stale targets, chosen tabs, activity words |
 | `tracks.spec.ts` | The page's own world stays untouched until the setting is on. Queue, navigation, ignored commands, a hostile page |
-| `downloads.spec.ts` | Files saved by Chrome compared with the fixtures by SHA-256. Names, progress, pause, cancel, redirects, wrong types, refusals, broken connections, explanations, history |
+| `downloads.spec.ts` | Files saved by Chrome compared with the fixtures by SHA-256. Names, progress, cancel, rejected redirects, wrong types, refusals, broken connections, explanations, history |
 | `lifecycle.spec.ts` | Chrome's own permission prompt dismissed, denied, allowed and revoked. The Save As dialog. An extension update. A browser restart |
 | `surfaces.spec.ts` | Every state at several sizes, overflow, accessibility audit, keyboard, settings, agreement between views |
 | `timing.spec.ts` | Records the start gap and added delay. Its limits only catch a serious regression. |
-| `portable.spec.ts` | Held-input seek reconciliation at a 0.35-second tolerance, real play/pause/resume and feed replacement, actual speed and reset, artwork with opt-out, responsive layouts, axe accessibility checks, and synthetic graph peaks |
+| `portable.spec.ts` | Group and track controls, owned file verification, held-input seek reconciliation at a 0.35-second tolerance, play/pause/resume and feed replacement, speed and reset, artwork with opt-out, responsive layouts, axe accessibility, and synthetic graph peaks |
 
 Two things are arranged for the tests and differ from normal use. Shortcuts are assigned through Chrome's settings page, because Chrome does not assign them to extensions loaded from the command line. Tests that need site or download access load a copy of the build that already has it. Only `lifecycle.spec.ts` answers Chrome's real prompt, with key presses through the X server.
 
 Playwright takes over downloads by default, names included. The fixture hands them back to Chrome, so names and folders are the ones a person would get. The addresses `/moved`, `/liar`, `/gone`, `/refused`, `/cut`, `/slow` and `/endless` on the fixture server play normally and misbehave only when saved.
+
+The portable suite uses temporary profiles and verifies saved-file hashes and Windows filenames. A synthetic Strict cookie lets the owned fixture play before Save, and the isolated save request is refused without that cookie. To test a specific Chrome build against these fixtures, run `npm run test:browser -- tests/browser/portable.spec.ts` with `ALLOY_FIXTURE_CHROME` set to its executable. The supplied browser is run with external DNS disabled.
+
+The slow-file fixtures now exercise progress and cancellation during the isolated read, before a Chrome download ID exists. The integration test still covers a browser-owned item becoming paused during the later disk-save phase.
 
 `surfaces.spec.ts` puts sample data into the page to reach rare states. It checks appearance, not function. Its screenshots are for a person to look at. There are no pixel baselines, because fonts differ between machines.
 
@@ -51,7 +55,7 @@ Playwright takes over downloads by default, names included. The fixture hands th
 - Sound quality, clicks and lip-sync on real speakers, headphones and Bluetooth.
 - Switching or unplugging the output device, and sleep and wake, during volume control.
 - Chrome's site access prompt: allow, deny, dismiss, and revoke from Chrome's own menu.
-- Saving a file on Windows and macOS, and previous and next on a real site.
+- Native permission and Save As prompts on Windows and macOS, saving on macOS, and positive previous and next on a real site.
 - Appearance on Windows and macOS, and use with a screen reader.
 - A few real sites the tester is allowed to use.
 

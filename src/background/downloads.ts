@@ -1,14 +1,13 @@
 import {
-  fileNameOf,
   HISTORY_KEY,
   inScope,
   isActive,
-  judgeFile,
   parseHistory,
   readItem,
   safeName,
   serializeHistory,
   trimHistory,
+  VIDEO_MIME,
   type DownloadRecord,
   type Format,
 } from '../core/downloads.ts';
@@ -22,7 +21,6 @@ type Item = chrome.downloads.DownloadItem;
 
 const PERMISSION = { permissions: ['downloads'] as chrome.runtime.ManifestPermission[] };
 const permitted = () => chrome.permissions.contains(PERMISSION);
-const MIME: Record<Format, string> = { mp4: 'video/mp4', webm: 'video/webm' };
 
 /**
  * Saves files through Chrome's download manager. Chrome does the transfer and is the authority on how it
@@ -32,7 +30,7 @@ const MIME: Record<Format, string> = { mp4: 'video/mp4', webm: 'video/webm' };
 export class DownloadCoordinator {
   private queue: Promise<unknown> = Promise.resolve();
   /** Requests on their way to Chrome, and whether the user gave up on them meanwhile. */
-  private readonly starting = new Map<string, { cancelled: boolean }>();
+  private readonly starting = new Map<string, { cancelled: boolean; target: MediaTarget }>();
   private readonly store: StateStore;
   private readonly tabs: TabRegistry;
   private readonly preferences: Preferences;
@@ -59,31 +57,63 @@ export class DownloadCoordinator {
     const source = [target.tabId, target.documentId, target.mediaId, fileId].join(':');
     await this.store.update((s) => {
       const taken = s.downloads.some((d) => d.source === source && isActive(d));
-      return taken ? s : { ...s, downloads: trimHistory([blank(key, source), ...s.downloads], Date.now()) };
+      if (taken) return s;
+      const format =
+        s.tabs
+          .find((t) => t.tabId === target.tabId)
+          ?.frames.find((f) => f.documentId === target.documentId)
+          ?.elements.find((e) => e.mediaId === target.mediaId)
+          ?.saving.files.find((f) => f.fileId === fileId)?.format ?? 'mp4';
+      const entry = { ...blank(key, source), format, name: safeName(name, format) };
+      return { ...s, downloads: trimHistory([entry, ...s.downloads], Date.now()) };
     });
     // The check and the claim are one step, so a double click cannot start the file twice.
     if (!(await this.record(key))) throw new AlloyError('already-saving');
 
-    const token = { cancelled: false };
+    const token = { cancelled: false, target };
+    const cancelled = () => token.cancelled;
     this.starting.set(key, token);
     try {
-      const file = await this.tabs.file(target, fileId);
-      const judged = judgeFile(file.url, file.type);
-      if (!judged.ok || judged.format !== file.format) throw new AlloyError('not-eligible');
-      const { url, format } = judged;
+      await this.enqueue(() => this.persist());
+      if (cancelled()) throw new AlloyError('no-record');
+      const { url, format } = await this.tabs.stageFile(target, fileId, key, origin);
+      // Never hand an HTTP URL to Chrome: it would attach credentials and could follow a redirect.
+      if (!url.startsWith('blob:') || new URL(url).origin !== origin) throw new AlloyError('not-eligible');
       const fileName = safeName(name, format);
-      const scope = [...new Set([url.origin, origin])];
-      await this.patch(key, { format, scope, name: fileName, status: 'starting' });
-      if (token.cancelled) throw new AlloyError('no-record');
-      const chromeId = await this.request(url.href, fileName, safeName(name, format, true), format);
+      await this.patch(key, { format, scope: [origin], name: fileName, status: 'starting' });
+      await this.tabs.confirmFile(target, fileId, key);
+      if (cancelled()) throw new AlloyError('no-record');
+      if (!(await permitted())) {
+        token.cancelled = true;
+        throw new AlloyError('downloads-off');
+      }
+      const chromeId = await this.request(url, fileName, safeName(name, format, true), format);
       await this.patch(key, { chromeId });
     } catch (error) {
+      const { code } = toAlloyError(error);
+      if (
+        token.cancelled ||
+        code === 'wrong-type' ||
+        code === 'file-too-large' ||
+        code.startsWith('file-') ||
+        code === 'redirected-file'
+      ) {
+        await this.patch(key, {
+          status: token.cancelled ? 'cancelled' : 'failed',
+          error: token.cancelled ? null : code,
+          endedAt: Date.now(),
+        });
+        await this.enqueue(() => this.persist());
+      } else {
+        await this.store.update((s) => ({ ...s, downloads: s.downloads.filter((d) => d.key !== key) }));
+        await this.enqueue(() => this.persist());
+        throw error;
+      }
+      return;
+    } finally {
       this.starting.delete(key);
-      await this.store.update((s) => ({ ...s, downloads: s.downloads.filter((d) => d.key !== key) }));
-      if (token.cancelled) return;
-      throw error;
+      await this.tabs.releaseFile(target, key);
     }
-    this.starting.delete(key);
     await this.enqueue(async () => {
       if (token.cancelled) await this.stop(key);
       await this.follow(key);
@@ -95,6 +125,8 @@ export class DownloadCoordinator {
     const request = this.starting.get(key);
     if (request) {
       request.cancelled = true;
+      const record = await this.record(key);
+      if (record?.status === 'preparing') await this.tabs.releaseFile(request.target, key);
       return;
     }
     if (!(await permitted())) throw new AlloyError('downloads-off');
@@ -111,11 +143,28 @@ export class DownloadCoordinator {
       const allowed = await permitted();
       await this.restore();
       await this.store.update((s) => (s.canDownload === allowed ? s : { ...s, canDownload: allowed }));
+      await Promise.all(
+        [...this.starting].map(async ([key, request]) => {
+          const record = await this.record(key);
+          if (!allowed) {
+            request.cancelled = true;
+            if (record?.status === 'preparing') await this.tabs.releaseFile(request.target, key);
+          } else if (record?.status === 'preparing') {
+            const progress = await this.tabs.fileProgress(request.target, key);
+            if (progress)
+              await this.store.update((s) => ({
+                ...s,
+                downloads: s.downloads.map((d) =>
+                  d.key === key && d.status === 'preparing' ? { ...d, ...progress } : d,
+                ),
+              }));
+          }
+        }),
+      );
       const open = (await this.store.read()).downloads.filter(
         (d) => unsettled(d) && !this.starting.has(d.key),
       );
-      if (allowed) await this.adopt(open);
-      else await this.forgetProgress(open);
+      if (!allowed) await this.forgetProgress(open);
       for (const { key } of open) if (allowed) await this.follow(key);
       if (open.length > 0) await this.persist();
     });
@@ -204,31 +253,6 @@ export class DownloadCoordinator {
     if (item) await chrome.downloads.cancel(item.id).catch(() => undefined);
   }
 
-  /** Finds running downloads whose record was lost, as when the extension was reloaded meanwhile. */
-  private async adopt(open: readonly DownloadRecord[]): Promise<void> {
-    if (this.starting.size > 0) return;
-    const known = new Set((await this.store.read()).downloads.map((d) => d.chromeId));
-    const running = await chrome.downloads.search({ state: 'in_progress' });
-    const lost = running.filter((i) => i.byExtensionId === chrome.runtime.id && !known.has(i.id));
-    const unnamed = open.filter((d) => d.chromeId === null);
-    for (const item of lost) {
-      const record = unnamed.shift();
-      if (record) {
-        await this.patch(record.key, { chromeId: item.id });
-        continue;
-      }
-      const format = item.mime === MIME.webm ? 'webm' : 'mp4';
-      const added: DownloadRecord = {
-        ...blank(crypto.randomUUID(), null),
-        name: fileNameOf(item) || `Video.${format}`,
-        format,
-        ...readItem(item),
-        chromeId: item.id,
-      };
-      await this.store.update((s) => ({ ...s, downloads: [added, ...s.downloads] }));
-    }
-  }
-
   /** Without the permission Chrome tells Alloy nothing, so it must not claim to know. */
   private async forgetProgress(open: readonly DownloadRecord[]): Promise<void> {
     for (const { key } of open) await this.patch(key, { status: 'unknown', error: 'downloads-off' });
@@ -237,7 +261,14 @@ export class DownloadCoordinator {
   private async restore(): Promise<void> {
     if (!(await this.preferences.read()).keepDownloads) return;
     const stored = await chrome.storage.local.get(HISTORY_KEY);
-    const old = parseHistory(stored[HISTORY_KEY], Date.now());
+    const raw = stored[HISTORY_KEY];
+    if (raw === undefined) return;
+    const now = Date.now();
+    const old = parseHistory(raw, now);
+    const bounded = serializeHistory(old, now);
+    if (JSON.stringify(raw) !== JSON.stringify(bounded)) {
+      await chrome.storage.local.set({ [HISTORY_KEY]: bounded });
+    }
     await this.store.update((s) => {
       const missing = old.filter((o) => !s.downloads.some((d) => d.key === o.key));
       return missing.length === 0
@@ -308,7 +339,7 @@ async function find({ chromeId, chromeStart }: DownloadRecord): Promise<Item | u
 function objection(record: DownloadRecord, item: Item): ErrorCode | 'wait' | null {
   if (item.state === 'interrupted') return null;
   if (record.scope && !inScope(item.finalUrl, record.scope)) return 'left-scope';
-  if (item.mime === MIME[record.format]) return null;
+  if (item.mime === VIDEO_MIME[record.format]) return null;
   // A refused request first looks like a page of text. Chrome names the file once it knows better.
   return item.state === 'in_progress' && !item.filename ? 'wait' : 'wrong-type';
 }

@@ -59,11 +59,11 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | PIP-002 · Media Centre activation | Implemented | `ui/components/source.tsx` | media | Tested from the popup, not from the docked side panel |
 | PIP-004 · Shortcut | Tested | `background/index.ts` | media | None known |
 | PIP-010 · Incompatible media handling | Implemented | `core/capabilities.ts` | sources, surfaces | None known |
-| DLD-001 · Resource detection | Tested | `core/downloads.ts`, `content/files.ts` | downloads | Judges what the player loaded or the page listed. Makes no request of its own |
-| DLD-002 · Direct MP4 and WebM | Tested | `background/downloads.ts` | downloads | Video players only. Saved files match the fixtures by hash |
-| DLD-003 · Formats and resolutions | Tested | `content/files.ts`, `ui/components/download.tsx` | downloads | Resolution is known for the loaded file only. Others say so |
+| DLD-001 · Resource detection | Tested | `core/downloads.ts`, `content/files.ts` | downloads, portable | Discovery is passive and considers only the file the player loaded |
+| DLD-002 · Direct MP4 and WebM | Tested | `background/downloads.ts`, `content/files.ts` | downloads, portable | Same-origin files only, up to 64 MiB. The read omits credentials and refuses redirects |
+| DLD-003 · Formats and resolutions | Implemented | `content/files.ts`, `ui/components/download.tsx` | downloads, portable | The loaded file's format and resolution are verified. Selecting additional variants requires separate eligibility evidence |
 | DLD-004 · Chrome download handoff | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Chrome's real prompt is answered in the test |
-| DLD-005 · Progress and status | Tested | `background/downloads.ts`, `core/downloads.ts` | downloads, lifecycle | No resume button. An interrupted file is saved again |
+| DLD-005 · Progress and status | Tested | `background/downloads.ts`, `core/downloads.ts` | downloads, lifecycle | Shows measured read bytes, then Chrome state. An interrupted file must be requested again |
 | DLD-007 · Download history | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Kept after Chrome closes only on request. 100 entries, 30 days |
 | DLD-008 · File naming | Tested | `core/downloads.ts` | downloads | A name per file. No naming templates. Windows and macOS rules are unit-tested only |
 | DLD-013 · Unsupported explanations | Tested | `core/capabilities.ts`, `sidepanel/Downloads.tsx` | downloads | None known |

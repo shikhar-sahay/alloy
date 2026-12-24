@@ -11,7 +11,6 @@ import {
   type FrameReport,
   type MediaAction,
 } from '../core/model.ts';
-import type { Format } from '../core/downloads.ts';
 import { seekPosition } from '../core/sources.ts';
 import { TRACK_EVENTS } from '../core/tracks.ts';
 import { FileFinder } from './files.ts';
@@ -23,8 +22,10 @@ export interface AgentApi {
   isAlive(): boolean;
   report(): FrameReport;
   command(mediaId: string, action: MediaAction, value: number | null): Promise<CommandResult>;
-  /** The address of a file the user asked to save, looked up again at that moment. */
-  file(mediaId: string, fileId: string): { url: string; type: string | null; format: Format } | null;
+  stageFile(mediaId: string, fileId: string, key: string, origin: string): ReturnType<FileFinder['stage']>;
+  fileProgress(key: string): ReturnType<FileFinder['progress']>;
+  confirmFile(mediaId: string, fileId: string, key: string): boolean;
+  releaseFile(key: string): void;
 }
 
 const EVENTS = [
@@ -88,7 +89,8 @@ class Agent implements AgentApi {
     this.watch(document);
     // The page may come back from the back-forward cache with its players intact.
     addEventListener('pageshow', this.onEvent);
-    addEventListener('pagehide', () =>
+    addEventListener('pagehide', () => {
+      this.files.releaseAll();
       this.send({
         observedAt: sampleTime(),
         title: null,
@@ -96,8 +98,8 @@ class Agent implements AgentApi {
         artwork: null,
         elements: [],
         tracks: { previous: false, next: false },
-      }),
-    );
+      });
+    });
     addEventListener('scroll', this.onScroll, { capture: true, passive: true });
     document.addEventListener(TRACK_EVENTS.tell, this.onTracks);
   }
@@ -135,9 +137,24 @@ class Agent implements AgentApi {
     };
   }
 
-  file(mediaId: string, fileId: string) {
+  async stageFile(mediaId: string, fileId: string, key: string, origin: string) {
+    if (location.origin !== origin) return { ok: false, code: 'not-eligible' } as const;
     const el = this.elements.get(mediaId)?.deref();
-    return el && this.matches(el, mediaId) ? this.files.resolve(el, fileId) : null;
+    if (!el || !this.matches(el, mediaId)) return { ok: false, code: 'stale-target' } as const;
+    return this.files.stage(el, fileId, key, () => this.matches(el, mediaId));
+  }
+
+  fileProgress(key: string) {
+    return this.files.progress(key);
+  }
+
+  confirmFile(mediaId: string, fileId: string, key: string): boolean {
+    const el = this.elements.get(mediaId)?.deref();
+    return Boolean(el && this.matches(el, mediaId) && this.files.confirmed(el, fileId, key));
+  }
+
+  releaseFile(key: string): void {
+    this.files.release(key);
   }
 
   async command(mediaId: string, action: MediaAction, value: number | null): Promise<CommandResult> {
