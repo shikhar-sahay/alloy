@@ -291,8 +291,15 @@ test('meters show what is played, only while they are visible, and let the worke
   await expect.poll(tallest).toBe(true);
 
   // Readings keep coming while the worker is gone, and do not bring it back.
+  // A tone that starts over is news from the page, and rightly wakes the worker. These last long enough.
+  for (const [i, tab] of tabs.entries())
+    await tab.locator('audio').evaluate(async (el: HTMLAudioElement, hz) => {
+      el.src = `/tone-${hz}-90.wav`;
+      await el.play();
+    }, [440, MID][i]);
+  await panel.waitForTimeout(1500);
   await alloy.stopWorker();
-  await panel.waitForTimeout(6000);
+  await panel.waitForTimeout(12_000);
   expect(await alloy.contexts('BACKGROUND')).toBe(0);
   await near('Level of 1000 Hz tone', NORMAL);
 
