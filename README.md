@@ -10,7 +10,7 @@
 
 | | |
 | --- | --- |
-| ![Alloy side panel controlling two playing videos at once](docs/assets/screenshots/m3-overview.png) | ![Alloy Downloads view with one file being saved and one finished](docs/assets/screenshots/m3-downloads.png) |
+| ![Alloy side panel controlling two playing videos at once](docs/assets/screenshots/m3-overview.png) | ![Alloy Downloads view with verified MP4 and WebM saves](docs/assets/screenshots/m3-02-downloads.png) |
 
 *Browser captures of the built extension with owned media fixtures.*
 
@@ -101,6 +101,7 @@ flowchart TD
 | **M1** | Technical discovery and feasibility | Complete, see [findings](docs/findings/ALLOY-M1-01.md) |
 | **M2** | Engineering foundation, playback fixes and interface refinement | Engineering changes delivered |
 | **M3** | Core Media Centre and direct downloads | Complete within verified scope, see [findings](docs/findings/ALLOY-M3.md) |
+| **M3-02** | Independent audit and download hardening | [Validation and open items](docs/findings/ALLOY-M3-02.md) |
 | **M4** | Audio infrastructure | Next assignment |
 | **M5** | Advanced playback | Planned |
 | **M6** | Downloads, subtitles, and transcripts | Planned |

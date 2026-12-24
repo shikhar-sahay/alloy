@@ -68,7 +68,7 @@ Playback targeting, seeking, speed, artwork, interface refinement, and regressio
 
 #### M3 direct-media contract
 
-- Start with user-selected, accessible, unprotected direct MP4 and WebM files and clear authorization. Keep ambiguous links, player blobs, manifests, protected streams, and media that depends on credentials or access controls out of the initial eligibility set.
+- Start with user-selected, accessible, unprotected direct MP4 and WebM files and clear authorization. M3-02 limits the workflow to the same-origin file already loaded by the player. The save read omits credentials, refuses redirects and has a 64 MiB limit. Keep ambiguous links, player blobs, manifests, protected streams, and media that depends on credentials or access controls out of the eligibility set.
 - In M3, add narrow contracts in `src/core/messaging.ts` and capability checks in `src/core/capabilities.ts`. Keep validated download intents and their Chrome IDs in a dedicated worker module. Request optional `downloads` permission after an explanation and a user action. Keep Chrome’s record authoritative for progress, termination and cancellation. [Chrome Downloads API](https://developer.chrome.com/docs/extensions/reference/api/downloads)
 - Sanitize suggested basenames, keep paths user-controlled, and distinguish Alloy’s local activity records from Chrome history and saved files. Define retention and deletion before enabling history. Validate immediate failures, invalid formats, unavailable resources, redirects leaving the approved scope, denied access, cancellation and interrupted sessions with controlled fixtures.
 - Design state transitions and the representation model so M6 can add queues and separately gated processing without changing the direct-file authorization boundary.
@@ -76,6 +76,10 @@ Playback targeting, seeking, speed, artwork, interface refinement, and regressio
 ### ALLOY-M3 — Unified Media Centre and direct downloads
 
 **Complete within verified scope.** Delivered MED-006, MED-007, MED-008, MED-017, INT-008 and DLD-001 to 005, 007, 008 and 013. MED-011 works for sites that register Media Session track handlers and awaits checks on real sites. MED-008 was brought forward from M4, which keeps audio focus, ducking and group levels. [Findings](findings/ALLOY-M3.md)
+
+### ALLOY-M3-02 — Independent audit and hardening
+
+Verify group and track commands, restrict file saving to a credentialless direct read, and reconcile downloads and history by verified identity. Leave audio processing and focus to M4. [Findings](findings/ALLOY-M3-02.md)
 
 ## M4 — Audio Infrastructure
 

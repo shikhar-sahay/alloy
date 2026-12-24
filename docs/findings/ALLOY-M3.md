@@ -1,5 +1,7 @@
 # ALLOY-M3 findings
 
+This is the original M3 evidence. The [M3-02 audit](ALLOY-M3-02.md) records the current credentialless save path, tighter reconciliation, and additional validation.
+
 Work started from `442a6d7` on 2026-12-24. The baseline passed `npm run check` with 77 unit and integration tests, and 35 browser tests.
 
 **Environment** Chrome for Testing 159.0.8154.112 on Linux, a virtual screen and a virtual speaker, Node 22, new profiles, owned fixtures on two loopback sites. Nothing here was checked on Windows, macOS, a physical device, Chrome 116 or a public site.

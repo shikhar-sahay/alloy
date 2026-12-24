@@ -9,7 +9,7 @@ This plan defines the 11 investigations. The [M2 build](ARCHITECTURE.md) now use
 | [F-DISC](#f-disc--media-discovery-and-identity) | Partially Verified | [Fixture matrix](findings/ALLOY-M1-01.md#media-discovery-and-playback) verified. Continuous observation and real sites remain. |
 | [F-PLAY](#f-play--playback-capabilities) | Partially Verified | Play, pause, seek and rate verified. Looping, A–B timing, frame stepping and visual effects remain. |
 | [F-PIP](#f-pip--native-and-document-picture-in-picture) | Partially Verified | [Native PiP](findings/ALLOY-M1-01.md#secondary-investigations) verified from shortcut and popup. Side panel, Document PiP and automatic PiP remain. |
-| [F-DLD](#f-dld--direct-resource-downloads) | Partially Verified | [Direct files](findings/ALLOY-M3.md#direct-downloads) verified in Chrome 159 on Linux with owned fixtures. Real sites, Windows, macOS and Chrome 116 remain. |
+| [F-DLD](#f-dld--direct-resource-downloads) | Partially Verified | [M3-02](findings/ALLOY-M3-02.md#download-boundary-and-lifecycle) verifies the credentialless boundary with owned fixtures and file integrity on Windows Chromium 153. Broader sites, native macOS and wider platform verification remain. |
 | [F-SUB](#f-sub--accessible-text-tracks) | Not Tested | Documentation review only. |
 | [F-SEG](#f-seg--segmented-streams-remuxing-and-conversion) | Not Tested | Held behind policy review. |
 | [F-AUTO](#f-auto--rule-precedence-and-restoration) · [F-LOCAL](#f-local--user-selected-media) · [F-PORT](#f-port--platform-expansion) | Planned | Not needed for an M1 decision. |
