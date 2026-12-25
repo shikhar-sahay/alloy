@@ -11,7 +11,7 @@ export class StateStore {
   private state: AlloyState | null = null;
   private loading: Promise<AlloyState> | null = null;
   /** Told after every change, for rules that follow from the state as a whole. */
-  onChange: (state: AlloyState) => void = () => undefined;
+  onChange: (state: AlloyState, before: AlloyState) => void = () => undefined;
 
   async read(): Promise<AlloyState> {
     if (this.state) return this.state;
@@ -28,7 +28,7 @@ export class StateStore {
     const next = change(current);
     if (next === current) return;
     this.state = next;
-    this.onChange(next);
+    this.onChange(next, current);
     await chrome.storage.session.set({ [STATE_KEY]: next });
   }
 

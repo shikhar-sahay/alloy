@@ -38,7 +38,10 @@ export class AudioEngine {
     this.onEnded = onEnded;
   }
 
-  /** Brings the whole output up, protection included, before any tab is touched. If it cannot, none is. */
+  /**
+   * Brings the whole output up, protection included, before any tab is touched. If it cannot, none is. After a
+   * failure this builds everything again, so no tab ever joins an output that has stopped working.
+   */
   async prepare(mix: Mix): Promise<void> {
     this.mix = mix;
     this.starting ??= this.open(mix).catch((error: unknown) => {
@@ -46,6 +49,7 @@ export class AudioEngine {
       throw error;
     });
     await this.starting;
+    if (!this.output) throw new AlloyError('capture-failed', 'The audio output stopped working');
     this.setMix(mix);
     if (this.context?.state !== 'running') await this.context?.resume();
   }
@@ -54,7 +58,17 @@ export class AudioEngine {
     const context = new AudioContext({ latencyHint: 'interactive' });
     try {
       await context.audioWorklet.addModule(WORKLET);
-      this.output = new OutputGraph(context, mix.level, mix.sound, (reading) => this.report(reading));
+      const output: OutputGraph = new OutputGraph(
+        context,
+        mix.level,
+        mix.sound,
+        (reading) => this.report(reading),
+        () => this.outputFailed(output),
+      );
+      if (context.state !== 'running') await context.resume();
+      await output.ready();
+      output.meter(this.metering);
+      this.output = output;
       this.context = context;
     } catch (error) {
       await context.close().catch(() => undefined);
@@ -65,25 +79,56 @@ export class AudioEngine {
   async attach(info: ChannelInfo, streamId: string): Promise<void> {
     const { tabId } = info;
     if (this.channels.has(tabId)) throw new AlloyError('already-captured');
-    const stream = await openTabStream(streamId);
+    const { context, output, mix } = this;
+    if (!context || !output || !mix) throw new AlloyError('capture-failed', 'The audio output is not ready');
+    // The tab falls silent when its stream opens, so its own part of the graph is running by then.
+    const graph: ChannelGraph = new ChannelGraph(context, info, mix.fade, () =>
+      this.stripFailed(tabId, graph),
+    );
+    let stream: MediaStream | null = null;
     try {
-      const { context, output, mix } = this;
-      if (!context || !output || !mix)
-        throw new AlloyError('capture-failed', 'The audio output is not ready');
-      const graph = new ChannelGraph(context, context.createMediaStreamSource(stream), info, mix.fade);
       graph.output.connect(output.input);
-      graph.meter(this.metering);
-      this.channels.set(tabId, { info: { ...info }, stream, graph });
-      for (const track of stream.getTracks()) {
-        track.onended = () => {
-          this.detach(tabId);
-          this.onEnded(tabId);
-        };
-      }
+      await graph.ready();
+      stream = await openTabStream(streamId);
+      // Either part can fail while the stream is opening. A failed one would swallow the tab's sound.
+      if (graph.failed || this.output !== output)
+        throw new AlloyError('capture-failed', 'The audio graph stopped working');
+      graph.play(context.createMediaStreamSource(stream));
     } catch (error) {
-      stopTracks(stream);
+      if (stream) stopTracks(stream);
+      graph.dispose();
       throw error;
     }
+    graph.meter(this.metering);
+    this.channels.set(tabId, { info: { ...info }, stream, graph });
+    for (const track of stream.getTracks()) track.onended = () => this.lose(tabId);
+  }
+
+  /** Gives one tab back because its sound can no longer pass, and says so. */
+  private lose(tabId: number): void {
+    if (!this.channels.has(tabId)) return;
+    this.detach(tabId);
+    this.onEnded(tabId);
+  }
+
+  /** The error may arrive after the tab was released, or even managed again, so the graph has to match. */
+  private stripFailed(tabId: number, graph: ChannelGraph): void {
+    if (this.channels.get(tabId)?.graph === graph) this.lose(tabId);
+  }
+
+  /**
+   * Every tab goes back to Chrome, which plays it as usual. Nothing is routed around the limiter, and nothing
+   * starts again by itself: the next tab the user turns on gets a new output.
+   */
+  private outputFailed(output: OutputGraph): void {
+    if (this.output !== output) return;
+    const { context } = this;
+    this.output = this.context = this.starting = null;
+    this.metering = false;
+    this.analyse(null);
+    for (const tabId of [...this.channels.keys()]) this.lose(tabId);
+    output.dispose();
+    void context?.close().catch(() => undefined);
   }
 
   detach(tabId: number): void {

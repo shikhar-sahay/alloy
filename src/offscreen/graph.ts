@@ -10,7 +10,7 @@ import {
   type Tone,
 } from '../core/sound.ts';
 import type { OutputReading, StripReading, StripSettings } from './dsp.ts';
-import type { ToWorklet } from './worklet.ts';
+import type { READY, ToWorklet } from './worklet.ts';
 
 export const WORKLET = 'worklet.js';
 /** Long enough to hide a step, short enough to follow a slider. */
@@ -62,8 +62,61 @@ class ToneStage {
   }
 }
 
-function worklet<S>(context: BaseAudioContext, name: string, processorOptions: object) {
-  const node = new AudioWorkletNode(context, name, {
+/** How long a new processor may take to deliver its first block. */
+const PATIENCE = 3000;
+
+/**
+ * One processor on the audio thread. If it throws, Chrome keeps the node and plays silence from it for good,
+ * so the node is worthless from then on and its owner has to let go of whatever it was playing.
+ */
+class Stage<S, R> {
+  readonly node: AudioWorkletNode;
+  failed = false;
+  private readonly first: Promise<void>;
+  constructor(
+    context: BaseAudioContext,
+    name: string,
+    processorOptions: object,
+    on: { reading: (reading: R) => void; failed: () => void },
+  ) {
+    this.node = worklet(context, name, processorOptions);
+    this.first = new Promise((resolve, reject) => {
+      this.node.port.onmessage = ({ data }: MessageEvent<R | typeof READY>) =>
+        data === 'ready' ? resolve() : on.reading(data);
+      this.node.onprocessorerror = () => {
+        if (this.failed) return;
+        this.failed = true;
+        reject(new Error(`${name} failed`));
+        on.failed();
+      };
+    });
+    // Nobody may be waiting for it. The owner hears of a failure either way.
+    this.first.catch(() => undefined);
+  }
+
+  /** Settles once the processor has really produced sound, or has failed to. */
+  async ready(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('The audio processor did not start')), PATIENCE);
+    });
+    await Promise.race([this.first, late]).finally(() => clearTimeout(timer));
+  }
+
+  send(message: ToWorklet<S>): void {
+    this.node.port.postMessage(message);
+  }
+
+  dispose(): void {
+    this.send(null);
+    this.node.port.onmessage = null;
+    this.node.onprocessorerror = null;
+    this.node.disconnect();
+  }
+}
+
+function worklet(context: BaseAudioContext, name: string, processorOptions: object): AudioWorkletNode {
+  return new AudioWorkletNode(context, name, {
     numberOfInputs: 1,
     numberOfOutputs: 1,
     outputChannelCount: [2],
@@ -73,7 +126,6 @@ function worklet<S>(context: BaseAudioContext, name: string, processorOptions: o
     channelInterpretation: 'speakers',
     processorOptions,
   });
-  return { node, send: (message: ToWorklet<S>) => node.port.postMessage(message) };
 }
 
 function stripSettings({ volume, muted, duck, processing: p }: ChannelSettings, fade: number): StripSettings {
@@ -91,22 +143,42 @@ function stripSettings({ volume, muted, duck, processing: p }: ChannelSettings, 
 }
 const audibleTone = (s: { tone: Tone; bypass: boolean }) => (s.bypass ? FLAT : s.tone);
 
-/** One tab: tone, then dynamics, sides and levels. */
+const nothing = () => undefined;
+
+/** One tab: tone, then dynamics, sides and levels. Complete and running before it is given any sound. */
 export class ChannelGraph {
   readonly output: AudioNode;
-  private readonly source: AudioNode;
+  private source: AudioNode | null = null;
   private readonly tone: ToneStage;
-  private readonly strip: ReturnType<typeof worklet<StripSettings>>;
+  private readonly strip: Stage<StripSettings, StripReading>;
   reading: StripReading | null = null;
 
-  constructor(context: BaseAudioContext, source: AudioNode, settings: ChannelSettings, fade: number) {
-    this.source = source;
+  constructor(
+    context: BaseAudioContext,
+    settings: ChannelSettings,
+    fade: number,
+    onFailed: () => void = nothing,
+  ) {
     this.tone = new ToneStage(context, audibleTone(settings.processing));
-    this.strip = worklet(context, 'alloy-strip', stripSettings(settings, fade));
+    this.strip = new Stage(context, 'alloy-strip', stripSettings(settings, fade), {
+      reading: (reading) => (this.reading = reading),
+      failed: onFailed,
+    });
     this.output = this.strip.node;
-    source.connect(this.tone.input);
     this.tone.output.connect(this.strip.node);
-    this.strip.node.port.onmessage = ({ data }: MessageEvent<StripReading>) => (this.reading = data);
+  }
+
+  get failed(): boolean {
+    return this.strip.failed;
+  }
+
+  ready(): Promise<void> {
+    return this.strip.ready();
+  }
+
+  play(source: AudioNode): void {
+    this.source = source;
+    source.connect(this.tone.input);
   }
 
   set(settings: ChannelSettings, fade: number, toneChanged = true): void {
@@ -120,9 +192,9 @@ export class ChannelGraph {
   }
 
   dispose(): void {
-    this.strip.send(null);
-    this.strip.node.port.onmessage = null;
-    for (const node of [this.source, ...this.tone.nodes, this.strip.node]) node.disconnect();
+    this.source?.disconnect();
+    for (const node of this.tone.nodes) node.disconnect();
+    this.strip.dispose();
   }
 }
 
@@ -131,20 +203,24 @@ export class OutputGraph {
   readonly input: AudioNode;
   readonly output: AudioNode;
   private readonly tone: ToneStage;
-  private readonly stage: ReturnType<typeof worklet<number>>;
+  private readonly stage: Stage<number, OutputReading>;
   constructor(
     context: BaseAudioContext,
     level: number,
     sound: MasterSound,
-    onReading?: (reading: OutputReading) => void,
+    onReading: (reading: OutputReading) => void = nothing,
+    onFailed: () => void = nothing,
   ) {
     this.tone = new ToneStage(context, audibleTone(sound));
-    this.stage = worklet(context, 'alloy-output', { level });
+    this.stage = new Stage(context, 'alloy-output', { level }, { reading: onReading, failed: onFailed });
     this.input = this.tone.input;
     this.output = this.stage.node;
     this.tone.output.connect(this.stage.node);
     this.stage.node.connect(context.destination);
-    this.stage.node.port.onmessage = ({ data }: MessageEvent<OutputReading>) => onReading?.(data);
+  }
+
+  ready(): Promise<void> {
+    return this.stage.ready();
   }
 
   set(level: number, sound: MasterSound): void {
@@ -154,5 +230,10 @@ export class OutputGraph {
 
   meter(metering: boolean): void {
     this.stage.send({ metering });
+  }
+
+  dispose(): void {
+    for (const node of this.tone.nodes) node.disconnect();
+    this.stage.dispose();
   }
 }

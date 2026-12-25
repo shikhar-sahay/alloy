@@ -108,7 +108,8 @@ const render = (lab: Page, plan: Plan) =>
         duck: 1,
         processing: { ...A.NEUTRAL, ...s.processing },
       };
-      const graph = new A.ChannelGraph(context, source, settings, 0.05);
+      const graph = new A.ChannelGraph(context, settings, 0.05);
+      graph.play(source);
       graph.output.connect(output.input);
       source.start();
       return { graph, settings };

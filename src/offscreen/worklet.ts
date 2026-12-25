@@ -14,6 +14,9 @@ declare function registerProcessor(
 /** null ends the processor. metering starts and stops the readings. */
 export type ToWorklet<S> = { set: S } | { metering: boolean } | null;
 
+/** Sent once, after the first block came out. Only then is the processor known to work. */
+export const READY = 'ready';
+
 /** Twenty readings a second, and none unless someone is looking. */
 const READING_FRAMES = Math.round(sampleRate / 20);
 
@@ -25,6 +28,7 @@ interface Unit<S, R> {
 
 abstract class Processor<S, R extends StripReading | OutputReading> extends AudioWorkletProcessor {
   private alive = true;
+  private ready = false;
   private metering = false;
   private frames = 0;
   protected abstract readonly unit: Unit<S, R>;
@@ -42,6 +46,10 @@ abstract class Processor<S, R extends StripReading | OutputReading> extends Audi
 
   process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
     this.unit.process(input?.[0], input?.[1], output?.[0], output?.[1]);
+    if (!this.ready) {
+      this.ready = true;
+      this.port.postMessage(READY);
+    }
     this.frames += output?.[0]?.length ?? 0;
     if (this.metering && this.frames >= READING_FRAMES) {
       this.port.postMessage(this.unit.read());
