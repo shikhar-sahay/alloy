@@ -32,6 +32,8 @@ const hertz = (hz: number) => (hz < 1000 ? `${hz}` : `${hz / 1000}k`);
 function ToneGraph({ tone, bypass, of }: { tone: Tone; bypass: boolean; of: number }) {
   const bars = useRef<SVGGElement>(null);
   useMeters((frame) => {
+    // The bars come at half the rate of the levels.
+    if (frame && !frame.spectrum) return;
     const live = frame?.spectrum?.of === of ? frame.spectrum.bands : [];
     bars.current?.childNodes.forEach((bar, i) => {
       const height = Math.max(0, Math.min(1, ((live[i] ?? -120) + 80) / 80)) * HEIGHT;

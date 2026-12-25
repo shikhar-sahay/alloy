@@ -355,3 +355,66 @@ test('repeating a target does not hold a ramp back', () => {
   }
   expect(r.value).toBe(1);
 });
+
+// Shortcuts
+
+test('a strip with nothing to do takes a shorter way to exactly the same samples', () => {
+  const damaged: Signal = (i) =>
+    i % 4001 === 0 ? Number.NaN : i % 5003 === 0 ? Infinity : sine(440, -12)(i);
+  const states: Partial<StripSettings>[] = [
+    {},
+    { volume: 0.3 },
+    { muted: true },
+    { duck: 0.2 },
+    { mono: true, balance: -0.4 },
+    { compressor: { on: true, threshold: -40, ratio: 6 } },
+    {},
+    { normalize: true, volume: 0.8 },
+    {},
+    { volume: 0 },
+    {},
+  ];
+  const play = (shortcut: boolean) => {
+    const unit = strip();
+    let still = 0;
+    if (!shortcut) Object.defineProperty(unit, 'still', { get: () => false });
+    const r = run(unit, states.length * 2, damaged, sine(97, -20), (i) => {
+      if (i % (RATE * 2) < 128) unit.set({ ...plain, ...states[Math.floor(i / RATE / 2)] });
+      if ((unit as unknown as { still: boolean }).still) still++;
+    });
+    return { ...r, still };
+  };
+  const [quick, slow] = [play(true), play(false)];
+  expect(slow.still).toBe(0);
+  // Most of the time really is spent on the short way.
+  expect(quick.still).toBeGreaterThan(((states.length * 2 * RATE) / 128) * 0.6);
+  let apart = 0;
+  quick.outL.forEach((v, i) => (apart = Math.max(apart, Math.abs(v - (slow.outL[i] ?? 0)))));
+  quick.outR.forEach((v, i) => (apart = Math.max(apart, Math.abs(v - (slow.outR[i] ?? 0)))));
+  // -80 dB, and only in the first moments after compression comes on, because a resting compressor listens to
+  // nothing. Before that, not one bit differs.
+  expect(apart).toBeLessThan(1e-4);
+  expect(quick.outL.subarray(0, 10 * RATE)).toEqual(slow.outL.subarray(0, 10 * RATE));
+  expect(quick.outL.every(Number.isFinite)).toBe(true);
+});
+
+test('without anyone looking nothing is counted, and the limiter works all the same', () => {
+  const loud = Float32Array.from({ length: 128 * 400 }, (_, i) => 4 * sine(300)(i));
+  const both = [true, false].map((metering) => {
+    const unit = new Output(RATE, 1);
+    const out = new Float32Array(loud.length);
+    const other = new Float32Array(loud.length);
+    for (let i = 0; i < loud.length; i += 128) {
+      const cut = (a: Float32Array) => a.subarray(i, i + 128);
+      unit.process(cut(loud), cut(loud), cut(out), cut(other), metering);
+    }
+    return { out, reading: unit.read() };
+  });
+  expect(both[1]?.out).toEqual(both[0]?.out);
+  expect(peak(both[1]?.out ?? loud)).toBeLessThanOrEqual(Math.fround(CEILING));
+  expect(both[0]?.reading.before).toBeCloseTo(4, 1);
+  expect(both[1]?.reading).toEqual({ peak: [0, 0], before: 0, reduction: 0 });
+  const quiet = strip();
+  quiet.process(loud, loud, new Float32Array(128), new Float32Array(128), false);
+  expect(quiet.read().peak).toEqual([0, 0]);
+});

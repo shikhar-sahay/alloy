@@ -16,10 +16,20 @@ let quiet: ReturnType<typeof setTimeout> | undefined;
 const tell = (frame: MeterFrame | null) => {
   for (const read of readers) read(frame);
 };
-const ask = () => {
-  if (document.visibilityState === 'visible')
-    channel?.postMessage({ type: 'watch', spectrum: wanted.at(-1) ?? null });
+const view = crypto.randomUUID();
+let watching = false;
+const say = (on: boolean) => {
+  if (on || watching)
+    channel?.postMessage({
+      type: 'watch',
+      view,
+      watching: on,
+      spectrum: on ? (wanted.at(-1) ?? null) : null,
+    });
+  watching = on;
 };
+const ask = () => say(document.visibilityState === 'visible');
+const leave = () => say(false);
 
 function open(): void {
   channel = new BroadcastChannel(METER_CHANNEL);
@@ -32,18 +42,21 @@ function open(): void {
   };
   asking = setInterval(ask, WATCH_INTERVAL);
   document.addEventListener('visibilitychange', ask);
+  addEventListener('pagehide', leave);
   ask();
 }
 
 function close(): void {
+  leave();
   clearInterval(asking);
   clearTimeout(quiet);
   document.removeEventListener('visibilitychange', ask);
+  removeEventListener('pagehide', leave);
   channel?.close();
   channel = null;
 }
 
-/** Calls back about twenty times a second, outside React, because nothing but a few bars changes. */
+/** Calls back about fifteen times a second, outside React, because nothing but a few bars changes. */
 export function useMeters(read: Reader, spectrumOf: number | null = null): void {
   const latest = useRef(read);
   useEffect(() => {

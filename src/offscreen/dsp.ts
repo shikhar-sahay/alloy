@@ -21,6 +21,10 @@ export class Ramp {
     this.step = (target - this.value) / this.left;
   }
 
+  get settled(): boolean {
+    return this.left === 0;
+  }
+
   next(): number {
     if (this.left > 0) {
       this.left--;
@@ -75,13 +79,22 @@ export class Compressor {
       this.reduction = wanted + (this.reduction - wanted) * smooth;
       if (this.reduction < 1e-4) this.reduction = 0;
       this.slope = (toGain(-this.reduction) - this.gain) / STEP;
+      // Rounding leaves the gain a hair off 1, which nobody hears but which would keep it from ever resting.
+      if (this.reduction === 0 && Math.abs(this.slope) < 1e-9) {
+        this.slope = 0;
+        this.gain = 1;
+      }
       // Falls away slowly enough to bridge the zero crossings of a low note.
       this.peak *= 0.98;
       this.count = 0;
     }
     this.gain += this.slope;
-    if (this.reduction === 0 && this.slope === 0) this.gain = 1;
     return this.gain;
+  }
+
+  /** Off, and done letting go, so that every further sample would be multiplied by exactly 1. */
+  get idle(): boolean {
+    return !this.settings.on && this.amount.settled && this.reduction === 0 && this.gain === 1;
   }
 
   get reductionDb(): number {
@@ -216,6 +229,10 @@ export class Normalizer {
     return this.gain.next();
   }
 
+  get idle(): boolean {
+    return this.meter === null && this.gain.settled && this.gain.value === 1;
+  }
+
   get loudness(): number | null {
     return this.meter?.value ?? null;
   }
@@ -249,6 +266,14 @@ export interface StripReading {
 const QUICK = 0.02;
 /** A damaged sample from a page must not poison filters that remember. */
 const sane = (x: number | undefined) => (x !== undefined && x > -1e3 && x < 1e3 ? x : 0);
+
+function highest(samples: Float32Array, peak: number): number {
+  for (const x of samples) {
+    const size = x < 0 ? -x : x;
+    if (size > peak) peak = size;
+  }
+  return peak;
+}
 
 /** Everything after a tab's equalizer: compressor, loudness, mono, balance, and the three separate levels. */
 export class Strip {
@@ -291,11 +316,55 @@ export class Strip {
     this.right.to(Math.min(1, 1 + s.balance), quick);
   }
 
-  process(inL?: Float32Array, inR?: Float32Array, outL?: Float32Array, outR?: Float32Array): void {
+  /** Nothing is moving and no effect is on, which is how a tab spends most of its time. */
+  private get still(): boolean {
+    return (
+      this.compressor.idle &&
+      this.normalizer.idle &&
+      this.volume.settled &&
+      this.mute.settled &&
+      this.duck.settled &&
+      this.mono.settled &&
+      this.left.settled &&
+      this.right.settled
+    );
+  }
+
+  process(
+    inL?: Float32Array,
+    inR?: Float32Array,
+    outL?: Float32Array,
+    outR?: Float32Array,
+    metering = true,
+  ): void {
     if (!outL || !outR) return;
+    if (this.still) this.scale(outL, outR, inL, inR ?? inL);
+    else this.shape(outL, outR, inL, inR ?? inL);
+    if (!metering) return;
+    this.peakL = highest(outL, this.peakL);
+    this.peakR = highest(outR, this.peakR);
+    this.most = Math.max(this.most, this.compressor.reductionDb);
+  }
+
+  /** The same sums as shape, in the same order, with every factor known beforehand. */
+  private scale(outL: Float32Array, outR: Float32Array, inL?: Float32Array, inR?: Float32Array): void {
+    const mix = this.mono.value;
+    const left = this.left.value;
+    const right = this.right.value;
+    const level = this.volume.value * this.mute.value * this.duck.value;
+    for (let i = 0; i < outL.length; i++) {
+      const l = sane(inL?.[i]);
+      const r = sane(inR?.[i]);
+      const middle = (l + r) / 2;
+      outL[i] = (l + (middle - l) * mix) * left * level;
+      outR[i] = (r + (middle - r) * mix) * right * level;
+    }
+  }
+
+  private shape(outL: Float32Array, outR: Float32Array, inL?: Float32Array, inR?: Float32Array): void {
     for (let i = 0; i < outL.length; i++) {
       let l = sane(inL?.[i]);
-      let r = sane((inR ?? inL)?.[i]);
+      let r = sane(inR?.[i]);
       const squeeze = this.compressor.next(Math.max(Math.abs(l), Math.abs(r)));
       l *= squeeze;
       r *= squeeze;
@@ -307,10 +376,7 @@ export class Strip {
       r = (r + (middle - r) * mix) * this.right.next() * level;
       outL[i] = l;
       outR[i] = r;
-      this.peakL = Math.max(this.peakL, Math.abs(l));
-      this.peakR = Math.max(this.peakR, Math.abs(r));
     }
-    this.most = Math.max(this.most, this.compressor.reductionDb);
   }
 
   /** The highest values since the last reading. */
@@ -431,7 +497,14 @@ export class Output {
     this.level.to(level, QUICK * this.rate);
   }
 
-  process(inL?: Float32Array, inR?: Float32Array, outL?: Float32Array, outR?: Float32Array): void {
+  /** The limiter works on every sample of every block. metering decides only whether anyone keeps count. */
+  process(
+    inL?: Float32Array,
+    inR?: Float32Array,
+    outL?: Float32Array,
+    outR?: Float32Array,
+    metering = true,
+  ): void {
     if (!outL || !outR) return;
     const { limiter } = this;
     for (let i = 0; i < outL.length; i++) {
@@ -441,6 +514,7 @@ export class Output {
       limiter.next(l, r);
       outL[i] = limiter.outL;
       outR[i] = limiter.outR;
+      if (!metering) continue;
       this.before = Math.max(this.before, Math.abs(l), Math.abs(r));
       this.peakL = Math.max(this.peakL, Math.abs(limiter.outL));
       this.peakR = Math.max(this.peakR, Math.abs(limiter.outR));

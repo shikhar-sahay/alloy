@@ -1,6 +1,7 @@
 import type { TestInfo } from '@playwright/test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, test, type Alloy } from './support/alloy.ts';
+import { Popup } from './support/popup.ts';
 import { level } from './support/speaker.ts';
 
 // Measurements, not targets. The limits only catch a serious regression: M2's objectives are under 50 ms of
@@ -76,3 +77,56 @@ test('delay added by volume control', async ({ alloy }, info) => {
   expect(during - before).toBeGreaterThan(0);
   expect(during - before).toBeLessThan(250);
 });
+
+/** Milliseconds from the request to each step, from the marks both sides left. */
+async function steps(alloy: Alloy): Promise<Record<string, number>> {
+  const read = `performance.getEntriesByType('mark').filter((m) => m.name.startsWith('alloy:'))
+    .map((m) => [m.name.slice(6), performance.timeOrigin + m.startTime])`;
+  const worker = alloy.context.serviceWorkers().find((w) => w.url().endsWith('/background.js'));
+  if (!worker) throw new Error('no worker');
+  const page = alloy.url('popup').replace('popup', 'offscreen');
+  await expect
+    .poll(async () => JSON.stringify(await Popup.inside(page, read)), { message: 'sound arrives' })
+    .toContain('"heard"');
+  const all = [
+    ...(await worker.evaluate<[string, number][]>(read)),
+    ...(await Popup.inside<[string, number][]>(page, read)),
+  ];
+  const from = all.find(([name]) => name === 'requested')?.[1] ?? Number.NaN;
+  return Object.fromEntries(all.map(([name, at]) => [name, Math.round(at - from)]));
+}
+const median = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1] ?? Number.NaN;
+
+/** A cold start opens the audio page and its output. A warm one joins a tab that is already managed. */
+for (const kind of ['cold', 'warm'] as const)
+  test(`where the time of a ${kind} start goes`, async ({ alloy }, info) => {
+    test.setTimeout(120_000);
+    if (kind === 'warm') await alloy.capture(await alloy.tone(1000));
+    const tab = await alloy.tone(440);
+    await alloy.capture(tab);
+    const panel = await alloy.panel('Mixer');
+    const strip = panel.getByRole('button', { name: 'Stop volume control for 440 Hz tone' });
+    const runs: Record<string, number>[] = [];
+    const gaps: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      await strip.click();
+      await expect(strip).toHaveCount(0);
+      await panel.waitForTimeout(500);
+      gaps.push(
+        await silenceDuring(alloy, 440, () => panel.getByRole('button', { name: 'Control volume' }).click()),
+      );
+      runs.push(await steps(alloy));
+    }
+    const names = Object.entries(runs[0] ?? {})
+      .sort(([, a], [, b]) => a - b)
+      .map(([name]) => name);
+    const summary = Object.fromEntries(
+      names.map((n) => {
+        const all = runs.map((r) => r[n] ?? Number.NaN);
+        return [n, [median(all), Math.max(...all)]];
+      }),
+    );
+    report(info, `${kind} start, ms after the request: median and highest of 10`, summary);
+    report(info, `${kind} start, recorded gap ms`, gaps);
+    expect(Math.max(...gaps)).toBeLessThan(500);
+  });

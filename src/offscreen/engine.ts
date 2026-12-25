@@ -1,9 +1,10 @@
 import { AlloyError } from '../core/errors.ts';
 import type { ChannelInfo, Mix } from '../core/messaging.ts';
 import type { Processing } from '../core/sound.ts';
-import type { OutputReading } from './dsp.ts';
+import { isTiming, mark, markFirst } from '../core/timing.ts';
 import { ChannelGraph, OutputGraph, WORKLET } from './graph.ts';
 import { MeterFeed, MIX, Spectrum } from './meters.ts';
+import type { Levels } from './worklet.ts';
 
 interface Channel {
   info: ChannelInfo;
@@ -33,6 +34,7 @@ export class AudioEngine {
   private readonly feed = new MeterFeed((spectrum, watching) => this.watch(spectrum, watching));
   private metering = false;
   private spectrum: Spectrum | null = null;
+  private odd = false;
 
   constructor(onEnded: (tabId: number) => void) {
     this.onEnded = onEnded;
@@ -43,6 +45,7 @@ export class AudioEngine {
    * failure this builds everything again, so no tab ever joins an output that has stopped working.
    */
   async prepare(mix: Mix): Promise<void> {
+    markFirst('prepare');
     this.mix = mix;
     this.starting ??= this.open(mix).catch((error: unknown) => {
       this.starting = null;
@@ -58,15 +61,18 @@ export class AudioEngine {
     const context = new AudioContext({ latencyHint: 'interactive' });
     try {
       await context.audioWorklet.addModule(WORKLET);
+      mark('worklet loaded');
       const output: OutputGraph = new OutputGraph(
         context,
         mix.level,
         mix.sound,
-        (reading) => this.report(reading),
+        (levels) => this.report(levels),
         () => this.outputFailed(output),
       );
       if (context.state !== 'running') await context.resume();
+      mark('context running');
       await output.ready();
+      mark('output proven');
       output.meter(this.metering);
       this.output = output;
       this.context = context;
@@ -88,18 +94,21 @@ export class AudioEngine {
     let stream: MediaStream | null = null;
     try {
       graph.output.connect(output.input);
+      mark('strip made');
       await graph.ready();
+      mark('strip proven');
       stream = await openTabStream(streamId);
+      mark('stream open');
       // Either part can fail while the stream is opening. A failed one would swallow the tab's sound.
       if (graph.failed || this.output !== output)
         throw new AlloyError('capture-failed', 'The audio graph stopped working');
-      graph.play(context.createMediaStreamSource(stream));
+      graph.play(context.createMediaStreamSource(stream), isTiming() ? () => mark('heard') : undefined);
+      mark('connected');
     } catch (error) {
       if (stream) stopTracks(stream);
       graph.dispose();
       throw error;
     }
-    graph.meter(this.metering);
     this.channels.set(tabId, { info: { ...info }, stream, graph });
     for (const track of stream.getTracks()) track.onended = () => this.lose(tabId);
   }
@@ -176,7 +185,6 @@ export class AudioEngine {
     if (watching !== this.metering) {
       this.metering = watching;
       this.output?.meter(watching);
-      for (const { graph } of this.channels.values()) graph.meter(watching);
     }
     this.analyse(spectrum);
   }
@@ -190,16 +198,18 @@ export class AudioEngine {
     if (this.context && from && of !== null) this.spectrum = new Spectrum(this.context, from, of);
   }
 
-  private report(output: OutputReading): void {
+  private report({ output, strips }: Levels): void {
     if (!this.metering) return;
-    this.feed.send({
-      type: 'levels',
-      output,
-      channels: [...this.channels].flatMap(([tabId, { graph }]) =>
-        graph.reading ? [{ tabId, ...graph.reading }] : [],
-      ),
-      spectrum: this.spectrum?.read() ?? null,
-    });
+    // A strip that was just released may still be in this message. Only tabs that are managed now count.
+    const channels = [...this.channels].flatMap(([tabId, { graph }]) =>
+      strips
+        .filter((s) => s.id === graph.id)
+        .map(({ peak, reduction, loudness, cut }) => ({ tabId, peak, reduction, loudness, cut })),
+    );
+    // Bars need no more than half the rate of the peaks, and each one costs a Fourier transform.
+    this.odd = !this.odd;
+    const spectrum = this.odd ? (this.spectrum?.read() ?? null) : null;
+    this.feed.send({ type: 'levels', output, channels, spectrum });
   }
 }
 

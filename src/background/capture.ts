@@ -3,6 +3,7 @@ import { call, isChannelInfo, type ChannelInfo, type Mix } from '../core/messagi
 import { webOrigin, type CaptureSession } from '../core/model.ts';
 import type { Settings } from '../core/settings.ts';
 import { NEUTRAL, type Processing } from '../core/sound.ts';
+import { isTiming, mark, markFirst, TIMED } from '../core/timing.ts';
 import { list } from '../core/validate.ts';
 import { duckFor } from './focus.ts';
 import type { Preferences } from './preferences.ts';
@@ -31,6 +32,7 @@ export class CaptureCoordinator {
 
   start(tabId: number): Promise<void> {
     return this.enqueue(async () => {
+      markFirst('requested');
       await this.reconcileNow();
       if (await this.store.session(tabId)) throw new AlloyError('already-captured');
       const tab = await chrome.tabs.get(tabId).catch(() => null);
@@ -58,13 +60,19 @@ export class CaptureCoordinator {
       await this.store.patchTab(tabId, { notice: null });
       try {
         // Everything slow happens before the tab's audio is taken, which keeps the gap short.
+        mark('decided');
         await this.openAudioPage();
+        mark('page open');
         await call('offscreen', 'audio.prepare', mixOf(settings));
+        mark('output ready');
         const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
         // Preparing takes long enough for the user to change the mute. Attach with what is true now.
         const now = (await browserMute(tabId)) ?? (await this.store.session(tabId))?.muted ?? muted;
+        mark('stream granted');
         await call('offscreen', 'audio.attach', { ...channel, muted: now, streamId });
+        mark('attached');
         await this.store.patchSession(tabId, { status: 'active', muted: now });
+        mark('published');
         // From here on every change reaches the graph. This catches one that came during the attach itself.
         await this.followMute(tabId);
       } catch (error) {
@@ -227,7 +235,7 @@ export class CaptureCoordinator {
   private async openAudioPage(): Promise<void> {
     if (await this.hasAudioPage()) return;
     await chrome.offscreen.createDocument({
-      url: OFFSCREEN_PAGE,
+      url: OFFSCREEN_PAGE + (isTiming() ? TIMED : ''),
       // Unlike AUDIO_PLAYBACK, this reason does not close the page after 30 seconds of silence.
       reasons: [chrome.offscreen.Reason.USER_MEDIA],
       justification: 'Adjusts the volume of tabs the user has put under volume control',

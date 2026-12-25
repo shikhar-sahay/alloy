@@ -6,7 +6,7 @@ import { useMeters, type MeterFrame } from '../meters.ts';
 
 const FLOOR = -60;
 /** How far the bar falls back in one reading, in dB. Rises are immediate. */
-const FALL = 1.8;
+const FALL = 2.4;
 const place = (db: number) => Math.max(0, Math.min(1, 1 - db / FLOOR));
 
 const levelsOf = (frame: MeterFrame | null, of: number) =>
@@ -19,15 +19,23 @@ const levelsOf = (frame: MeterFrame | null, of: number) =>
 export function Meter({ of, label }: { of: number; label: string }) {
   const root = useRef<HTMLDivElement>(null);
   const shown = useRef([FLOOR, FLOOR]);
+  const drawn = useRef(false);
   const spoken = useRef(0);
   useMeters((frame) => {
     const { current } = root;
     if (!current) return;
     const peaks = levelsOf(frame, of) ?? [0, 0];
+    const before = shown.current;
     shown.current = peaks.map((p, i) =>
-      Math.max(FLOOR, toDb(p), frame ? (shown.current[i] ?? FLOOR) - FALL : FLOOR),
+      Math.max(FLOOR, toDb(p), frame ? (before[i] ?? FLOOR) - FALL : FLOOR),
     );
-    shown.current.forEach((db, i) => current.style.setProperty(i ? '--r' : '--l', String(place(db))));
+    shown.current.forEach((db, i) => {
+      // A steady or silent tab costs nothing to draw.
+      if (Math.abs(db - (before[i] ?? 0)) > 0.05 || !drawn.current)
+        current.style.setProperty(i ? '--r' : '--l', String(place(db)));
+      else shown.current[i] = before[i] ?? db;
+    });
+    drawn.current = true;
     const now = performance.now();
     if (frame && now - spoken.current < 500) return;
     spoken.current = now;

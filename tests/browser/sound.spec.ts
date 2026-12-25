@@ -324,6 +324,60 @@ test('meters show what is played, only while they are visible, and let the worke
   for (const tab of tabs) await tab.close();
 });
 
+test('two views share the meters, and each can come and go on its own', async ({ alloy }) => {
+  const { panel } = await managed(alloy, 440, MID);
+  /** What the audio page sends in one second: how many frames, and whose frequencies are in them. */
+  const heard = (page: Page) =>
+    page.evaluate(async () => {
+      const channel = new BroadcastChannel('alloy-meters');
+      const got: { frames: number; of: number[]; tabs: number } = { frames: 0, of: [], tabs: 0 };
+      channel.onmessage = ({
+        data,
+      }: MessageEvent<{ type: string; channels: unknown[]; spectrum: { of: number } | null }>) => {
+        if (data.type !== 'levels') return;
+        got.frames++;
+        got.tabs = data.channels.length;
+        if (data.spectrum && !got.of.includes(data.spectrum.of)) got.of.push(data.spectrum.of);
+      };
+      await new Promise((done) => setTimeout(done, 1000));
+      channel.close();
+      return got;
+    });
+  // Without an open editor nobody needs frequencies, so none are worked out.
+  const level = (page: Page) =>
+    page.getByRole('meter', { name: 'Level of 1000 Hz tone' }).getAttribute('aria-valuenow');
+  await expect.poll(() => level(panel)).toBe('-20');
+  expect(await heard(panel)).toMatchObject({ of: [], tabs: 2 });
+
+  const opened = alloy.context.waitForEvent('page');
+  await panel.evaluate(
+    (url) => chrome.windows.create({ url, width: 460, height: 700, left: 420 }),
+    alloy.url('sidepanel'),
+  );
+  const second = await opened;
+  await second.getByRole('button', { name: 'Mixer', exact: true }).click();
+  await openSound(second, '1000 Hz tone');
+  await expect.poll(() => level(second)).toBe('-20');
+  const tabId = (await alloy.sessions())[1]?.tabId;
+  await expect.poll(async () => (await heard(panel)).of).toEqual([tabId]);
+
+  // The view without an editor stays, and its frames go on without frequencies.
+  await second.close();
+  await expect.poll(async () => (await heard(panel)).of).toEqual([]);
+  expect((await heard(panel)).frames).toBeGreaterThan(10);
+  expect(await level(panel)).toBe('-20');
+
+  // A tab that is let go has no reading any more. The other one does.
+  await panel.getByRole('button', { name: 'Stop volume control for 440 Hz tone' }).click();
+  await expect.poll(async () => (await heard(panel)).tabs).toBe(1);
+  expect(await level(panel)).toBe('-20');
+
+  // Leaving says so, which ends the measuring at once rather than after the timeout.
+  await alloy.panel('Settings');
+  await panel.waitForTimeout(300);
+  expect((await heard(panel)).frames).toBe(0);
+});
+
 test('losing the audio page gives every tab back, and sound settings do not return by themselves', async ({
   alloy,
 }) => {

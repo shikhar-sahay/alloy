@@ -11,49 +11,71 @@ declare function registerProcessor(
   processor: new (options: { processorOptions: never }) => AudioWorkletProcessor,
 ): void;
 
-/** null ends the processor. metering starts and stops the readings. */
-export type ToWorklet<S> = { set: S } | { metering: boolean } | null;
-
+/** null ends the processor. metering starts and stops the readings. listen asks for one word at the first sound. */
+export type ToWorklet<S> = { set: S } | { metering: boolean } | { listen: true } | null;
 /** Sent once, after the first block came out. Only then is the processor known to work. */
 export const READY = 'ready';
+/** Sent once, when sound first arrives, and only while someone measures how long a start takes. */
+export const HEARD = 'heard';
 
-/** Twenty readings a second, and none unless someone is looking. */
-const READING_FRAMES = Math.round(sampleRate / 20);
-
-interface Unit<S, R> {
-  set(settings: S): void;
-  process(inL?: Float32Array, inR?: Float32Array, outL?: Float32Array, outR?: Float32Array): void;
-  read(): R;
+export interface StripOptions {
+  id: number;
+  settings: StripSettings;
+}
+export interface Levels {
+  output: OutputReading;
+  strips: (StripReading & { id: number })[];
 }
 
-abstract class Processor<S, R extends StripReading | OutputReading> extends AudioWorkletProcessor {
+/** Fifteen readings a second, and none unless someone is looking. */
+const READING_FRAMES = Math.round(sampleRate / 15);
+
+/** Every processor of the page shares this scope, so the output can read all strips and send one message. */
+const strips = new Map<number, Strip>();
+let metering = false;
+
+abstract class Processor<S> extends AudioWorkletProcessor {
   private alive = true;
   private ready = false;
-  private metering = false;
-  private frames = 0;
-  protected abstract readonly unit: Unit<S, R>;
+  private listening = false;
+  protected abstract readonly unit: {
+    set(settings: S): void;
+    process(
+      inL?: Float32Array,
+      inR?: Float32Array,
+      outL?: Float32Array,
+      outR?: Float32Array,
+      metering?: boolean,
+    ): void;
+  };
   constructor() {
     super();
     this.port.onmessage = ({ data }: MessageEvent<ToWorklet<S>>) => {
-      if (data === null) this.alive = false;
-      else if ('set' in data) this.unit.set(data.set);
-      else {
-        this.metering = data.metering;
-        this.unit.read();
-      }
+      if (data === null) {
+        this.alive = false;
+        this.ended();
+      } else if ('set' in data) this.unit.set(data.set);
+      else if ('listen' in data) this.listening = true;
+      else this.meter(data.metering);
     };
   }
 
+  protected ended(): void {
+    // Nothing to clean up, unless a kind of processor says otherwise.
+  }
+  protected meter(on: boolean): void {
+    metering = on;
+  }
+
   process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
-    this.unit.process(input?.[0], input?.[1], output?.[0], output?.[1]);
+    this.unit.process(input?.[0], input?.[1], output?.[0], output?.[1], metering);
     if (!this.ready) {
       this.ready = true;
       this.port.postMessage(READY);
     }
-    this.frames += output?.[0]?.length ?? 0;
-    if (this.metering && this.frames >= READING_FRAMES) {
-      this.port.postMessage(this.unit.read());
-      this.frames = 0;
+    if (this.listening && input?.[0]?.some((x) => x !== 0)) {
+      this.listening = false;
+      this.port.postMessage(HEARD);
     }
     return this.alive;
   }
@@ -61,22 +83,47 @@ abstract class Processor<S, R extends StripReading | OutputReading> extends Audi
 
 registerProcessor(
   'alloy-strip',
-  class extends Processor<StripSettings, StripReading> {
+  class extends Processor<StripSettings> {
     protected readonly unit: Strip;
-    constructor({ processorOptions }: { processorOptions: StripSettings }) {
+    private readonly id: number;
+    constructor({ processorOptions: { id, settings } }: { processorOptions: StripOptions }) {
       super();
-      this.unit = new Strip(sampleRate, processorOptions);
+      this.id = id;
+      this.unit = new Strip(sampleRate, settings);
+      strips.set(id, this.unit);
+    }
+    protected override ended(): void {
+      strips.delete(this.id);
     }
   },
 );
 
 registerProcessor(
   'alloy-output',
-  class extends Processor<number, OutputReading> {
+  class extends Processor<number> {
     protected readonly unit: Output;
+    private frames = 0;
     constructor({ processorOptions }: { processorOptions: { level: number } }) {
       super();
       this.unit = new Output(sampleRate, processorOptions.level);
+    }
+    private read(): Levels {
+      return { output: this.unit.read(), strips: [...strips].map(([id, s]) => ({ id, ...s.read() })) };
+    }
+    protected override meter(on: boolean): void {
+      super.meter(on);
+      // Peaks from before belong to nobody.
+      this.read();
+      this.frames = 0;
+    }
+    override process(input: Float32Array[][], output: Float32Array[][]): boolean {
+      const alive = super.process(input, output);
+      this.frames += output[0]?.[0]?.length ?? 0;
+      if (metering && this.frames >= READING_FRAMES) {
+        this.port.postMessage(this.read());
+        this.frames = 0;
+      }
+      return alive;
     }
   },
 );

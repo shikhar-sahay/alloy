@@ -54,6 +54,9 @@ test('processor time and memory, by number of tabs and by feature', async ({ all
     await alloy.capture(tab);
     if (i !== 2) results[`${i + 1} managed`] = await cost();
   }
+  await alloy.panel('Mixer');
+  results['4 managed, Mixer open'] = await cost();
+  await alloy.panel('Settings');
   const change = async (settings: Partial<Processing>) => {
     const ids = (await alloy.sessions()).map((s) => s.tabId);
     await panel.evaluate(

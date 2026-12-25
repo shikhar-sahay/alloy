@@ -29,6 +29,12 @@ export class Popup {
   }
 
   static async find(url: string): Promise<Popup> {
+    const popup = await Popup.connect(url);
+    await expect.poll(() => popup.text()).toMatch(/Tab volume|No media found/);
+    return popup;
+  }
+
+  private static async connect(url: string): Promise<Popup> {
     let address = '';
     await expect
       .poll(async () => {
@@ -36,18 +42,24 @@ export class Popup {
           url: string;
           webSocketDebuggerUrl: string;
         }[];
-        address = list.find((t) => t.url === url)?.webSocketDebuggerUrl ?? '';
+        address = list.find((t) => t.url.split('?')[0] === url)?.webSocketDebuggerUrl ?? '';
         return address;
       })
       .not.toBe('');
     const socket = new WebSocket(address);
     await new Promise((resolve, reject) => {
       socket.onopen = resolve;
-      socket.onerror = () => reject(new Error('Cannot reach the popup'));
+      socket.onerror = () => reject(new Error('Cannot reach the page'));
     });
-    const popup = new Popup(socket);
-    await expect.poll(() => popup.text()).toMatch(/Tab volume|No media found/);
-    return popup;
+    return new Popup(socket);
+  }
+
+  /** Runs an expression in a page of the extension that Playwright does not show, such as the audio page. */
+  static async inside<T>(url: string, expression: string): Promise<T> {
+    const page = await Popup.connect(url);
+    const value = await page.evaluate<T>(expression);
+    page.socket.close();
+    return value;
   }
 
   private async send(method: string, params: object = {}): Promise<unknown> {

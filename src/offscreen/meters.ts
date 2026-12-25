@@ -12,19 +12,43 @@ import type { Checked } from '../core/validate.ts';
 
 type Frame = Checked<typeof isMeterFrame>;
 
+interface Viewer {
+  spectrum: number | null;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 /** Tells the engine when someone is looking, and passes on what it measures. Keeps nothing. */
 export class MeterFeed {
   private readonly channel = new BroadcastChannel(METER_CHANNEL);
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Open views, the one that last asked for other frequencies at the end. Its wish counts. */
+  private readonly viewers = new Map<string, Viewer>();
   private readonly onWatch: (spectrum: number | null, watching: boolean) => void;
   constructor(onWatch: (spectrum: number | null, watching: boolean) => void) {
     this.onWatch = onWatch;
     this.channel.onmessage = ({ data }: MessageEvent<unknown>) => {
       if (!isWatch(data)) return;
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.onWatch(null, false), WATCH_TIMEOUT);
-      this.onWatch(data.spectrum, true);
+      const { view, watching, spectrum } = data;
+      const known = this.viewers.get(view);
+      clearTimeout(known?.timer);
+      if (!watching) {
+        this.forget(view);
+        return;
+      }
+      // Repeating a wish keeps its place, or two views would take the analyser from each other every second.
+      if (known?.spectrum !== spectrum) this.viewers.delete(view);
+      this.viewers.set(view, { spectrum, timer: setTimeout(() => this.forget(view), WATCH_TIMEOUT) });
+      this.tell();
     };
+  }
+
+  private forget(view: string): void {
+    this.viewers.delete(view);
+    this.tell();
+  }
+
+  private tell(): void {
+    const wishes = [...this.viewers.values()].flatMap((v) => v.spectrum ?? []);
+    this.onWatch(wishes.at(-1) ?? null, this.viewers.size > 0);
   }
 
   send(frame: Frame): void {
@@ -45,7 +69,7 @@ export class Spectrum {
   constructor(context: BaseAudioContext, from: AudioNode, of: number) {
     this.of = of;
     this.from = from;
-    this.node = new AnalyserNode(context, { fftSize: 4096, smoothingTimeConstant: 0.6 });
+    this.node = new AnalyserNode(context, { fftSize: 4096, smoothingTimeConstant: 0.36 });
     this.bins = new Float32Array(this.node.frequencyBinCount);
     const perBin = context.sampleRate / this.node.fftSize;
     this.edges = logSpace(SPECTRUM.from, SPECTRUM.to, SPECTRUM_BANDS + 1).map((hz) => hz / perBin);

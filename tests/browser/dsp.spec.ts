@@ -51,6 +51,8 @@ interface Step {
   processing?: Partial<Processing>;
   master?: Partial<MasterSound>;
   level?: number;
+  /** Lets a tone that has been flat long enough take its next step towards rest, as a timer does in the product. */
+  settle?: boolean;
 }
 interface Plan {
   seconds: number;
@@ -115,8 +117,10 @@ const render = (lab: Page, plan: Plan) =>
       return { graph, settings };
     });
     let level = 1;
-    for (const { at, master: m, level: next, processing, ...change } of p.steps ?? [])
+    const resting: boolean[] = [];
+    for (const { at, master: m, level: next, processing, settle, ...change } of p.steps ?? [])
       void context.suspend(at).then(() => {
+        if (settle) for (const g of [output, ...channels.map((c) => c.graph)]) g.settle();
         const first = channels[0];
         if (first) {
           Object.assign(first.settings, change);
@@ -125,6 +129,7 @@ const render = (lab: Page, plan: Plan) =>
         }
         Object.assign(master, m);
         output.set((level = next ?? level), master);
+        resting.push(first?.graph.resting ?? false);
         void context.resume();
       });
     const out = await context.startRendering();
@@ -148,6 +153,7 @@ const render = (lab: Page, plan: Plan) =>
       step = Math.max(step, Math.abs((data[0][i] ?? 0) - (data[0][i - 1] ?? 0)));
     return {
       peak: data.map(peak),
+      resting,
       step,
       finite: data.every((x) => x.every(Number.isFinite)),
       levels: data.map((x) => (p.measure ?? []).map((hz) => amplitude(x, hz))),
@@ -379,4 +385,77 @@ test('compression after a boost, and evening out after compression, behave as on
   expect(await level({ normalize: true }, 0.5)).toBeCloseTo(-23, 0);
   expect(await level({ normalize: true, compressor }, 1)).toBeCloseTo(-23, 0);
   expect(await level({ normalize: true }, 0.03)).toBeCloseTo(db(0.03), 0);
+});
+
+/** Curve on, flat, rest, curve on again, and once a rest that the user cuts short. */
+const resting = (tone: Tone): Step[] => [
+  { at: 0.3, processing: { tone } },
+  { at: 0.6, processing: { tone: FLAT } },
+  { at: 1.2, settle: true },
+  { at: 1.26, settle: true },
+  { at: 1.5, processing: { tone } },
+  { at: 1.8, processing: { tone: FLAT } },
+  { at: 2.4, settle: true },
+  // The swap is half done.
+  { at: 2.415, processing: { tone } },
+  { at: 2.7, processing: { tone: FLAT } },
+  { at: 3.3, settle: true },
+  { at: 3.36, settle: true },
+];
+
+test('a flat equalizer rests, wakes and is interrupted without a click or a change of level', async ({
+  lab,
+}) => {
+  const steps = resting(band(1, -9));
+  for (const [hz, size] of [
+    [63, 0.5],
+    [125, 0.5],
+    [1000, 0.2],
+  ] as const) {
+    const own = size * 2 * Math.sin((Math.PI * hz) / 48_000);
+    const sources: Plan['sources'] = [{ tones: [[hz, size, size]] }];
+    const r = await render(lab, { seconds: 4, sources, steps, measure: [hz] });
+    expect(r.resting).toEqual([false, false, false, true, false, false, false, false, false, false, true]);
+    expect(r.step, `${hz} Hz`).toBeLessThan(own * 1.1);
+    expect(r.levels[0]?.[0]).toBeCloseTo(db(size), 2);
+    // Moving a filter lets it swing a little. Resting must add nothing to that.
+    const never = await render(lab, { seconds: 4, sources, steps: steps.filter((s) => !s.settle) });
+    expect(Math.max(...r.peak)).toBeLessThan(Math.max(...never.peak) * 1.002);
+  }
+});
+
+test('a rested equalizer that wakes does what one that never slept does', async ({ lab }) => {
+  const tone: Tone = { bass: 6, treble: -6, bands: [3, -4, 2, 6, -9, 0, 4, 12] };
+  const sources: Plan['sources'] = [{ tones: HZ.map((hz) => [hz, 0.05, 0.05]) }];
+  const measure = HZ;
+  const never = await render(lab, {
+    seconds: 4,
+    sources: [{ ...sources[0], processing: { tone } }],
+    measure,
+  });
+  const woken = await render(lab, {
+    seconds: 4,
+    sources,
+    measure,
+    steps: [...resting(tone).slice(0, 4), { at: 1.5, processing: { tone } }],
+  });
+  expect(woken.resting.slice(-2)).toEqual([true, false]);
+  woken.levels[0]?.forEach((v, i) => expect(v, `${HZ[i]} Hz`).toBeCloseTo(never.levels[0]?.[i] ?? 0, 1));
+});
+
+test('the ceiling holds while equalizers rest and wake, for a tab and for the mix', async ({ lab }) => {
+  const loud = { bass: 12, treble: 12, bands: HZ.map(() => 12) };
+  const steps = resting(loud).map((s) =>
+    s.processing ? { ...s, master: { tone: s.processing.tone ?? FLAT } } : s,
+  );
+  const { peak, finite } = await render(lab, {
+    seconds: 4,
+    sources: [{ tones: [[125, 1, 1]] }, { noise: 1 }, { sweep: 1 }],
+    steps,
+  });
+  expect(finite).toBe(true);
+  for (const p of peak) {
+    expect(p).toBeLessThanOrEqual(CEILING);
+    expect(p).toBeGreaterThan(0.9);
+  }
 });

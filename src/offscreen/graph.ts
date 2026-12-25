@@ -4,15 +4,18 @@ import {
   filtersOf,
   FLAT,
   headroomDb,
+  isFlat,
+  sameTone,
   toGain,
   type MasterSound,
   type Processing,
   type Tone,
 } from '../core/sound.ts';
-import type { OutputReading, StripReading, StripSettings } from './dsp.ts';
-import type { READY, ToWorklet } from './worklet.ts';
+import type { StripSettings } from './dsp.ts';
+import type { HEARD, Levels, READY, StripOptions, ToWorklet } from './worklet.ts';
 
 export const WORKLET = 'worklet.js';
+const nothing = () => undefined;
 /** Long enough to hide a step, short enough to follow a slider. */
 const GLIDE = 0.03;
 
@@ -24,41 +27,135 @@ export interface ChannelSettings {
 }
 
 /** A ramp starts at the event before it, however long ago that was, so each one gets a start of its own. */
-function glide(param: AudioParam, value: number, now: number): void {
-  const from = param.value;
-  param.cancelScheduledValues(now);
-  param.setValueAtTime(from, now);
-  param.linearRampToValueAtTime(value, now + GLIDE);
+function glide(param: AudioParam, value: number, start: number, from = param.value): void {
+  param.cancelScheduledValues(0);
+  param.setValueAtTime(from, start);
+  param.linearRampToValueAtTime(value, start + GLIDE);
 }
 
+/** New connections reach the audio thread a few blocks late. Nothing may depend on them before this has passed. */
+const LEAD = 0.02;
+/** How long a flat tone has to last before its filters rest, so that a moving slider does not wake them again. */
+const REST_AFTER = 0.5;
+
 /**
- * Headroom, then bass, eight bands and treble in series. The filters are always connected. At 0 dB each one
- * passes its input unchanged, so turning tone off and on never rebuilds anything.
+ * Headroom, then bass, eight bands and treble in series. Ten filters cost more than everything else in the
+ * graph, even at 0 dB, where each passes its input unchanged. So a flat tone goes around them:
+ *
+ *   input -> filters -> wet --+
+ *   input ------------> dry --+-> next
+ *
+ * wet and dry always add up to 1 and are swapped only while the filters are flat or start from there, when both
+ * ways carry the same sound: a filter at 0 dB repeats its input exactly. The filters are disconnected only after
+ * wet has reached 0.
  */
 class ToneStage {
   readonly input: GainNode;
-  readonly output: AudioNode;
-  readonly nodes: AudioNode[];
   private readonly filters: BiquadFilterNode[];
+  private readonly wet: GainNode;
+  private readonly dry: GainNode;
   private readonly context: BaseAudioContext;
-  constructor(context: BaseAudioContext, tone: Tone) {
+  private readonly next: AudioNode;
+  private tone: Tone;
+  /** Whether sound goes through the filters, and whether they are connected at all. */
+  private filtering: boolean;
+  private connected = false;
+  /** What to do next on the way to rest, and the moment in the sound from which it is allowed. */
+  private due: { at: number; step: () => void } | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(context: BaseAudioContext, tone: Tone, next: AudioNode) {
     this.context = context;
+    this.tone = tone;
+    this.next = next;
+    this.filtering = !isFlat(tone);
     this.input = new GainNode(context, { gain: toGain(headroomDb(tone, context.sampleRate)) });
     this.filters = filtersOf(tone).map(
       ({ type, frequency, gain }) => new BiquadFilterNode(context, { type, frequency, gain, Q: BAND_Q }),
     );
-    this.nodes = [this.input, ...this.filters];
-    this.nodes.reduce((from, to) => from.connect(to));
-    this.output = this.filters.at(-1) ?? this.input;
+    this.wet = new GainNode(context, { gain: this.filtering ? 1 : 0 });
+    this.dry = new GainNode(context, { gain: this.filtering ? 0 : 1 });
+    [...this.filters, this.wet].reduce<AudioNode | null>((from, to) => (from?.connect(to), to), null);
+    this.input.connect(this.dry).connect(next);
+    if (this.filtering) this.connect();
   }
 
   set(tone: Tone): void {
+    if (sameTone(tone, this.tone)) return;
+    this.tone = tone;
     const now = this.context.currentTime;
-    glide(this.input.gain, toGain(headroomDb(tone, this.context.sampleRate)), now);
-    filtersOf(tone).forEach(({ gain }, i) => {
-      const filter = this.filters[i];
-      if (filter) glide(filter.gain, gain, now);
+    this.wait(null);
+    let start = now;
+    if (!isFlat(tone) && !this.filtering) {
+      start += LEAD;
+      this.connect();
+      this.swap(true, start);
+    }
+    glide(this.input.gain, toGain(headroomDb(tone, this.context.sampleRate)), start);
+    if (this.connected)
+      filtersOf(tone).forEach(({ gain }, i) => {
+        const filter = this.filters[i];
+        if (filter) glide(filter.gain, gain, start);
+      });
+    if (isFlat(tone) && this.connected) this.rest(start + GLIDE + REST_AFTER);
+  }
+
+  /** Flat for a while: swap over, and disconnect the filters once nothing of them can be heard. */
+  private rest(from: number): void {
+    this.wait(from, () => {
+      const start = this.context.currentTime;
+      this.swap(false, start);
+      this.wait(start + GLIDE + LEAD, () => {
+        const [first] = this.filters;
+        if (first) this.input.disconnect(first);
+        this.wet.disconnect();
+        this.connected = false;
+      });
     });
+  }
+
+  private connect(): void {
+    const [first] = this.filters;
+    if (!first) return;
+    // Connecting twice changes nothing, so a rest that was cut short needs no care.
+    this.input.connect(first);
+    this.wet.connect(this.next);
+    this.connected = true;
+  }
+
+  private swap(filtering: boolean, start: number): void {
+    this.filtering = filtering;
+    const wet = this.wet.gain.value;
+    glide(this.wet.gain, filtering ? 1 : 0, start, wet);
+    glide(this.dry.gain, filtering ? 0 : 1, start, 1 - wet);
+  }
+
+  /** The clock of the sound decides, because the page's own timers know nothing of it. */
+  private wait(at: number | null, step: () => void = nothing): void {
+    clearTimeout(this.timer);
+    this.due = at === null ? null : { at, step };
+    if (at !== null)
+      this.timer = setTimeout(() => this.settle(), Math.max(10, (at - this.context.currentTime) * 1000));
+  }
+
+  settle(): void {
+    const { due } = this;
+    if (!due) return;
+    if (this.context.currentTime < due.at) {
+      this.wait(due.at, due.step);
+      return;
+    }
+    this.due = null;
+    due.step();
+  }
+
+  get resting(): boolean {
+    return !this.connected;
+  }
+
+  dispose(): void {
+    this.wait(null);
+    for (const node of [this.input, ...this.filters, this.wet, this.dry]) node.disconnect();
   }
 }
 
@@ -69,25 +166,30 @@ const PATIENCE = 3000;
  * One processor on the audio thread. If it throws, Chrome keeps the node and plays silence from it for good,
  * so the node is worthless from then on and its owner has to let go of whatever it was playing.
  */
-class Stage<S, R> {
+class Stage<S> {
   readonly node: AudioWorkletNode;
   failed = false;
+  private onHeard: () => void = nothing;
   private readonly first: Promise<void>;
   constructor(
     context: BaseAudioContext,
     name: string,
     processorOptions: object,
-    on: { reading: (reading: R) => void; failed: () => void },
+    onFailed: () => void,
+    onLevels: (levels: Levels) => void = nothing,
   ) {
     this.node = worklet(context, name, processorOptions);
     this.first = new Promise((resolve, reject) => {
-      this.node.port.onmessage = ({ data }: MessageEvent<R | typeof READY>) =>
-        data === 'ready' ? resolve() : on.reading(data);
+      this.node.port.onmessage = ({ data }: MessageEvent<Levels | typeof READY | typeof HEARD>) => {
+        if (data === 'ready') resolve();
+        else if (data === 'heard') this.onHeard();
+        else onLevels(data);
+      };
       this.node.onprocessorerror = () => {
         if (this.failed) return;
         this.failed = true;
         reject(new Error(`${name} failed`));
-        on.failed();
+        onFailed();
       };
     });
     // Nobody may be waiting for it. The owner hears of a failure either way.
@@ -101,6 +203,12 @@ class Stage<S, R> {
       timer = setTimeout(() => reject(new Error('The audio processor did not start')), PATIENCE);
     });
     await Promise.race([this.first, late]).finally(() => clearTimeout(timer));
+  }
+
+  /** Calls back once, when the first sound has arrived. */
+  listen(onHeard: () => void): void {
+    this.onHeard = onHeard;
+    this.send({ listen: true });
   }
 
   send(message: ToWorklet<S>): void {
@@ -143,15 +251,16 @@ function stripSettings({ volume, muted, duck, processing: p }: ChannelSettings, 
 }
 const audibleTone = (s: { tone: Tone; bypass: boolean }) => (s.bypass ? FLAT : s.tone);
 
-const nothing = () => undefined;
+let made = 0;
 
 /** One tab: tone, then dynamics, sides and levels. Complete and running before it is given any sound. */
 export class ChannelGraph {
   readonly output: AudioNode;
   private source: AudioNode | null = null;
   private readonly tone: ToneStage;
-  private readonly strip: Stage<StripSettings, StripReading>;
-  reading: StripReading | null = null;
+  private readonly strip: Stage<StripSettings>;
+  /** Tells this tab's readings from those of the others. */
+  readonly id = ++made;
 
   constructor(
     context: BaseAudioContext,
@@ -159,13 +268,10 @@ export class ChannelGraph {
     fade: number,
     onFailed: () => void = nothing,
   ) {
-    this.tone = new ToneStage(context, audibleTone(settings.processing));
-    this.strip = new Stage(context, 'alloy-strip', stripSettings(settings, fade), {
-      reading: (reading) => (this.reading = reading),
-      failed: onFailed,
-    });
+    const options: StripOptions = { id: this.id, settings: stripSettings(settings, fade) };
+    this.strip = new Stage(context, 'alloy-strip', options, onFailed);
     this.output = this.strip.node;
-    this.tone.output.connect(this.strip.node);
+    this.tone = new ToneStage(context, audibleTone(settings.processing), this.strip.node);
   }
 
   get failed(): boolean {
@@ -176,8 +282,9 @@ export class ChannelGraph {
     return this.strip.ready();
   }
 
-  play(source: AudioNode): void {
+  play(source: AudioNode, onHeard?: () => void): void {
     this.source = source;
+    if (onHeard) this.strip.listen(onHeard);
     source.connect(this.tone.input);
   }
 
@@ -186,14 +293,19 @@ export class ChannelGraph {
     this.strip.send({ set: stripSettings(settings, fade) });
   }
 
-  meter(metering: boolean): void {
-    this.strip.send({ metering });
-    if (!metering) this.reading = null;
+  /** True while no equalizer is running for this tab. */
+  get resting(): boolean {
+    return this.tone.resting;
+  }
+
+  /** Does now what a timer would do soon. For tests, whose sound runs faster than the clock. */
+  settle(): void {
+    this.tone.settle();
   }
 
   dispose(): void {
     this.source?.disconnect();
-    for (const node of this.tone.nodes) node.disconnect();
+    this.tone.dispose();
     this.strip.dispose();
   }
 }
@@ -203,19 +315,18 @@ export class OutputGraph {
   readonly input: AudioNode;
   readonly output: AudioNode;
   private readonly tone: ToneStage;
-  private readonly stage: Stage<number, OutputReading>;
+  private readonly stage: Stage<number>;
   constructor(
     context: BaseAudioContext,
     level: number,
     sound: MasterSound,
-    onReading: (reading: OutputReading) => void = nothing,
+    onLevels: (levels: Levels) => void = nothing,
     onFailed: () => void = nothing,
   ) {
-    this.tone = new ToneStage(context, audibleTone(sound));
-    this.stage = new Stage(context, 'alloy-output', { level }, { reading: onReading, failed: onFailed });
+    this.stage = new Stage(context, 'alloy-output', { level }, onFailed, onLevels);
+    this.tone = new ToneStage(context, audibleTone(sound), this.stage.node);
     this.input = this.tone.input;
     this.output = this.stage.node;
-    this.tone.output.connect(this.stage.node);
     this.stage.node.connect(context.destination);
   }
 
@@ -228,12 +339,17 @@ export class OutputGraph {
     this.stage.send({ set: level });
   }
 
+  settle(): void {
+    this.tone.settle();
+  }
+
+  /** Turns the readings of the mix and of every tab on or off. They arrive together. */
   meter(metering: boolean): void {
     this.stage.send({ metering });
   }
 
   dispose(): void {
-    for (const node of this.tone.nodes) node.disconnect();
+    this.tone.dispose();
     this.stage.dispose();
   }
 }
