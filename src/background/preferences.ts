@@ -23,7 +23,7 @@ import {
   type Tone,
 } from '../core/sound.ts';
 
-type Change = (library: Library) => Library;
+type Change = (library: Library) => Library | Promise<Library>;
 
 /** The single writer of user preferences, and of the profiles and site settings the user chose to keep. */
 export class Preferences {
@@ -95,8 +95,10 @@ export class Preferences {
     return { added };
   }
 
-  saveSite(site: SiteSound): Promise<void> {
-    return this.change((l) => {
+  /** Asks for the site at its turn to write, not when the request came in, because a tab can move on meanwhile. */
+  saveSite(current: () => Promise<SiteSound>): Promise<void> {
+    return this.change(async (l) => {
+      const site = await current();
       const others = l.sites.filter((s) => s.origin !== site.origin);
       if (others.length >= MAX_SITES) throw new AlloyError('too-many');
       return { ...l, sites: [site, ...others] };
@@ -109,7 +111,7 @@ export class Preferences {
 
   private change(change: Change): Promise<void> {
     const run = this.queue.then(async () => {
-      const next = change(await this.library());
+      const next = await change(await this.library());
       await chrome.storage.local.set({ [LIBRARY_KEY]: serializeLibrary(next) });
     });
     this.queue = run.catch(() => undefined);

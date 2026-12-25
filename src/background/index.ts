@@ -2,6 +2,8 @@
 // Listeners must be registered synchronously, or Chrome will not wake the worker for them.
 import { AlloyError } from '../core/errors.ts';
 import { serve } from '../core/messaging.ts';
+import { webOrigin } from '../core/model.ts';
+import type { SiteSound } from '../core/sound.ts';
 import { nowPlaying, listSources } from '../core/sources.ts';
 import { followBadges, showCaptureBadge } from './badge.ts';
 import { CaptureCoordinator } from './capture.ts';
@@ -30,12 +32,20 @@ async function refresh(): Promise<void> {
   await downloads.refresh();
 }
 
-async function saveSite(tabId: number): Promise<void> {
+/**
+ * Asks Chrome, not Alloy's own record, and refuses unless every answer is there and right: the tab is open, is
+ * not Incognito, and still shows the site that was put under volume control. Runs directly before the write.
+ */
+async function siteToKeep(tabId: number): Promise<SiteSound> {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab) throw new AlloyError('site-changed', 'The tab is closed');
+  // Anything but a clear no counts as Incognito.
+  if ((tab.incognito as unknown) !== false) throw new AlloyError('incognito-site');
   const session = await store.session(tabId);
-  if (!session) throw new AlloyError('not-captured');
-  if ((await store.tab(tabId))?.incognito) throw new AlloyError('incognito-site');
+  if (session?.status !== 'active') throw new AlloyError('not-captured');
   const { origin, volume, processing } = session;
-  await preferences.saveSite({ origin, volume, processing });
+  if (webOrigin(tab.url) !== origin) throw new AlloyError('site-changed', 'The tab shows another site');
+  return { origin, volume, processing };
 }
 
 const syncScripts = () => tabs.syncScripts(async () => (await preferences.read()).trackButtons);
@@ -55,7 +65,7 @@ serve('worker', {
   'profile.save': ({ id, name, tone }) => preferences.saveProfile(id, name, tone),
   'profile.delete': ({ id }) => preferences.deleteProfile(id),
   'profile.import': ({ profiles }) => preferences.importProfiles(profiles),
-  'site.save': ({ tabId }) => saveSite(tabId),
+  'site.save': ({ tabId }) => preferences.saveSite(() => siteToKeep(tabId)),
   'site.forget': ({ origin }) => preferences.forgetSite(origin),
   'tab.mute': ({ tabId, muted }) => groups.muteOne(tabId, muted),
   'tab.focus': ({ tabId }) => tabs.focus(tabId),

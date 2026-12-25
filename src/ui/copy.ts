@@ -38,6 +38,7 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
   'no-profile': 'That profile was deleted. Save it as a new one.',
   'too-many': 'The list is full. Delete one first.',
   'incognito-site': 'Alloy does not remember sites from Incognito tabs.',
+  'site-changed': 'Nothing was remembered, because the tab is closed or shows a different site now.',
   'bad-file': 'This is not an Alloy profile file, or nothing in it could be used.',
   'invalid-message': 'Alloy could not do that. Reload the extension if it keeps happening.',
   'not-allowed': 'Alloy could not do that. Reload the extension if it keeps happening.',

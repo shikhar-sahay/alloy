@@ -33,6 +33,7 @@ export const ERROR_CODES = [
   'no-profile',
   'too-many',
   'incognito-site',
+  'site-changed',
   'bad-file',
   'invalid-message',
   'not-allowed',
