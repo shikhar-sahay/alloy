@@ -52,9 +52,11 @@ test('headroom keeps every curve at or below the level that came in', () => {
     band(3, -8),
   ];
   for (const c of curves)
-    for (const rate of [44_100, 48_000, 96_000])
+    for (const rate of [44_100, 48_000, 96_000]) {
+      const headroom = headroomDb(c, rate);
       for (const hz of logSpace(20, 20_000, 500))
-        expect(responseDb(c, hz, rate) + headroomDb(c, rate)).toBeLessThan(0.05);
+        expect(responseDb(c, hz, rate) + headroom).toBeLessThan(0.05);
+    }
   expect(headroomDb(band(3, -8))).toBeCloseTo(0, 5);
 });
 
