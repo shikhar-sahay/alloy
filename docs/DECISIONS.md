@@ -208,7 +208,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Options considered** Let the worker choose what a group is, or let the view send the exact players and tabs it showed. For mute, undo by unmuting everything, by restoring a snapshot, or by remembering only what the group changed.
 - **Decision** The view sends the targets it counted on the button. Pause means every playing player. Play means one main player in each silent tab, or, after a group pause, exactly the players it stopped. Each target gets its own outcome, and success requires the player to be in the wanted state 300 ms later. A group mute uses the same path as the tab's own button and records only tabs it changed. Unmuting reaches those alone. A tab leaves the record when someone unmutes it, by any route, or it closes.
 - **Rationale** The user sees the scope before acting, a replaced player cannot be hit, and earlier mutes survive.
-- **Consequences** Media that starts between the count and the click is not included. The record is cleared with the browser session or an extension update, and tabs muted by then are unmuted one by one. A tab whose player Alloy cannot see is named in the result instead of being counted.
+- **Consequences** Media that starts between the count and the click is not included. The record is cleared with the browser session or an extension update. M4-02 found that Chrome lifts the extension's own mutes at that moment, so there is nothing left to undo. [Ownership](findings/ALLOY-M4-02.md#group-mute-ownership) A tab whose player Alloy cannot see is named in the result instead of being counted.
 - **M4 dependency** MED-008 depends on MED-009, which M2 delivered. Audio focus, ducking, saved mixes and group levels stay in M4.
 - **Evidence** `tests/unit/groups.test.ts`, `tests/integration/groups.test.ts`, `tests/browser/groups.spec.ts`, which checks real players and recorded sound.
 - **Reconsider when** M4 adds audio focus, which will also want to silence tabs for a reason of its own.
@@ -258,7 +258,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Context** Focus silences or lowers tabs, as do the user, a group action and Chrome. ADR-010 and ADR-017 cover mute. Nothing yet covered a reason that ends by itself.
 - **Options considered** Focus as another mute, a list of mute reasons for each tab, or focus as its own level.
 - **Decision** A managed tab has three levels that multiply: volume, mute, and duck. Chrome's tab mute stays the one mute, owned by the user unless a group action set it. Focus owns only the duck level. Duck levels follow from the state as a whole: which tab is in focus, whether it makes sound and is not muted, and the chosen strength. A single function works them out, after every relevant change and after a restart. They are never stored as a mute or a volume.
-- **Consequences** Ending focus cannot unmute a tab, and unmuting one cannot end focus. When the tab in focus falls silent, or is muted, the others return until it plays again. Focus ends when its tab closes, leaves the site or stops volume control. It never captures a tab, and tabs outside volume control are not affected.
+- **Consequences** Ending focus cannot unmute a tab, and unmuting one cannot end focus. When the tab in focus falls silent, is muted, or is at 0% volume, the others return until it can be heard again. A level that could not be set is worked out anew and tried three more times, then shown as failed (M4-02). Focus ends when its tab closes, leaves the site or stops volume control. It never captures a tab, and tabs outside volume control are not affected.
 - **Evidence** `tests/integration/sound.test.ts` runs the overlaps in both orders. `tests/browser/sound.spec.ts` records them.
 - **Reconsider when** M7 adds rules that start focus.
 
@@ -282,7 +282,8 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Context** EQ, compression, loudness, balance, mono, fades and meters are needed for each tab, with little delay and testable arithmetic.
 - **Options considered** Built-in nodes for everything, one large worklet, or a split.
 - **Decision** Tone uses `BiquadFilterNode`: eight bands an octave apart from 63 Hz to 8 kHz, and shelves for bass at 120 Hz and treble at 6 kHz. The shelves are in series with the bands and add to them. The views draw the curve from the same formulas. Everything after tone is one worklet for each tab, whose arithmetic is plain TypeScript in `src/offscreen/dsp.ts`. The order is tone, compressor, loudness, mono, balance, volume, mute, focus, and then the shared tone, master level and limiter.
-- **Consequences** The nodes of a tab never change while it is managed, so turning an effect on or off never rebuilds anything. Bypass sets every effect to neutral and keeps the levels and the limiter. Twelve nodes for each tab exist even when tone is flat.
+- **Consequences** Turning an effect on or off never rebuilds anything. Bypass sets every effect to neutral and keeps the levels and the limiter.
+- **Changed in M4-02** The filters of a flat tone are disconnected, because they took half of the processor time. Sound goes around them through a second gain. The two gains always add up to 1 and are swapped over 30 ms while both ways carry the same signal. This is the only rewiring in the graph. The limiter is never part of it.
 - **Loudness** Measured as in ITU-R BS.1770 over the last ten seconds, after compression and before volume, with a target of −23 LUFS from EBU R 128. It starts after about 1.3 s of sound, moves at most 8 dB/s down and 2 dB/s up, and cuts at most 18 dB. Sources quieter than the target are left alone.
 - **Evidence** `tests/unit/dsp.test.ts`, `tests/browser/dsp.spec.ts`. [Web Audio filter formulas](https://webaudio.github.io/web-audio-api/#filters-characteristics) · [BS.1770](https://www.itu.int/rec/R-REC-BS.1770) · [EBU R 128](https://tech.ebu.ch/publications/r128)
 - **Reconsider when** M8 profiles low-end hardware.
@@ -291,9 +292,9 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 
 - **Status** Accepted for M4. Chosen by the implementing agent, open to maintainer review
 - **Date** 2026-12-24
-- **Context** Levels change twenty times a second. Extension messages reach every context, which would keep the service worker awake, and storage is no place for them.
+- **Context** Levels change many times a second. Extension messages reach every context, which would keep the service worker awake, and storage is no place for them.
 - **Options considered** Extension messages, shared state, or a `BroadcastChannel`.
-- **Decision** An open, visible Mixer says once a second that it is watching. The audio page then posts peaks, reductions and, on request, 40 frequency levels over a `BroadcastChannel`. It stops 2.5 s after the last request.
+- **Decision** An open, visible Mixer says once a second that it is watching, under a random name of its own, and says when it stops. The audio page then posts peaks and reductions of all tabs in one message, 15 times a second, over a `BroadcastChannel`. On request it adds 40 frequency levels, for the view that asked last, at half that rate. It stops when the last view leaves, or 2.5 s after a view that vanished was last heard. Peaks are not counted while nobody watches (M4-02).
 - **Rationale** Only pages of the extension's own origin can join the channel. Web pages and page agents cannot. Nothing is stored, and no samples are sent.
 - **Evidence** `tests/browser/sound.spec.ts`.
 
@@ -303,7 +304,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Date** 2026-12-24
 - **Context** EQ-005, EQ-013, EQ-015 and AUD-005 store what the user chose, some of it by site.
 - **Decision** A profile is a name and a tone curve. A tab keeps its own copy of the curve and the name it came from, so editing or deleting a profile never changes what is playing. A site is remembered only through a button: its origin, volume and sound. It applies when the user turns volume control on there, and never turns it on. Both live in local storage under their own version, written by `Preferences`, and are checked entry by entry when read. At most 50 profiles and 100 sites. Files are JSON of up to 64 KB with unknown fields and out-of-range values refused.
-- **Consequences** A list of remembered sites is a record of places the user went. It is made one site at a time, shown in the Mixer, and deleted there or by resetting settings. Incognito tabs are refused.
+- **Consequences** A list of remembered sites is a record of places the user went. It is made one site at a time, shown in the Mixer, and deleted there or by resetting settings. Before writing, the worker asks Chrome for the tab and refuses unless it exists, says it is not Incognito, and shows the session's site (M4-02).
 - **Evidence** `tests/unit/sound.test.ts`, `tests/integration/sound.test.ts`.
 
 ### ADR-026 — No output device selector for now
@@ -314,3 +315,15 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Observation** With a second output device present, `enumerateDevices` in Alloy's pages returned one entry without id or label, before and during capture. The microphone permission was at `prompt`, and `selectAudioOutput` does not exist in Chrome.
 - **Decision** Do not ask for microphone access to list speakers. Sound follows the system's default output.
 - **Reconsider when** Chrome ships `selectAudioOutput`, or a way to list outputs without the microphone.
+
+### ADR-027 — A processor is proven before use, and given up when it fails
+
+- **Status** Accepted for M4-02, which required it. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-25
+- **Context** Chrome plays silence from an AudioWorklet node whose code threw, for as long as the node exists. The captured tab stays silent with it.
+- **Options considered** Replace the node in place, route the tab around it, or give the tab back.
+- **Decision** Give it back. A failed strip releases its own tab. A failed output releases every tab and is thrown away with its context. Nothing plays past the limiter, and nothing is captured again without the user. A processor has to deliver one block before a tab depends on it. The worker follows what the audio page still holds, not the wording or order of the reports.
+- **Rationale** A node that failed once can fail again at once, and replacing it would loop. Chrome's own playback always works.
+- **Consequences** The user has to turn volume control on again. The tab says that it was interrupted.
+- **Evidence** `tests/browser/reliability.spec.ts` throws real exceptions on the audio thread. `tests/integration/reliability.test.ts` covers repeated, late and overlapping reports.
+- **Reconsider when** Failures are seen in real use often enough to justify one automatic retry.

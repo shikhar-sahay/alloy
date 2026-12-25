@@ -30,13 +30,14 @@ On Windows and macOS, run `npx playwright install chromium`, `npm run check`, th
 | `media.spec.ts` | Permissions held, privacy without access, discovery, playback, Picture-in-Picture, popup and docked side panel |
 | `dsp.spec.ts` | The production audio graph with Chrome's real filters and worklet, rendered offline: response against the drawn curve, the ceiling under boosts, sums and switching, clicks |
 | `sound.spec.ts` | Every sound feature through the real Mixer, on recorded output: equalizer, bass and treble, presets, the mix, compression, loudness, balance, mono, focus with overlapping mutes, limiting, meters, profiles, files, remembered sites |
+| `reliability.spec.ts` | Real exceptions on the audio thread, in a tab's processor and in the shared output, at four moments: recorded sound, streams, badges, focus, and a new start. A mute at seven moments of a start. Focus at 0% |
 | `cost.spec.ts` | Records processor time and memory by number of tabs and by feature. Its limits only catch a serious regression |
 | `groups.spec.ts` | Pause, resume and mute across tabs and windows, on real players and recorded sound. Partial failure, stale targets, chosen tabs, activity words |
 | `tracks.spec.ts` | The page's own world stays untouched until the setting is on. Queue, navigation, ignored commands, a hostile page |
 | `downloads.spec.ts` | Files saved by Chrome compared with the fixtures by SHA-256. Names, progress, cancel, rejected redirects, wrong types, refusals, broken connections, explanations, history |
-| `lifecycle.spec.ts` | Chrome's own permission prompt dismissed, denied, allowed and revoked. The Save As dialog. An extension update, also with sound changes and focus active. A browser restart |
+| `lifecycle.spec.ts` | Chrome's own permission prompt dismissed, denied, allowed and revoked. The Save As dialog. An extension update, also with sound changes, focus and mutes active. A browser restart |
 | `surfaces.spec.ts` | Every state at several sizes, overflow, accessibility audit, keyboard, settings, agreement between views |
-| `timing.spec.ts` | Records the start gap and added delay. Its limits only catch a serious regression. |
+| `timing.spec.ts` | Records the start gap, the added delay, and when each step of a cold and a warm start happens. Its limits only catch a serious regression. |
 | `portable.spec.ts` | Group and track controls, owned file verification, held-input seek reconciliation at a 0.35-second tolerance, play/pause/resume and feed replacement, speed and reset, artwork with opt-out, responsive layouts, axe accessibility, and synthetic graph peaks |
 
 Two things are arranged for the tests and differ from normal use. Shortcuts are assigned through Chrome's settings page, because Chrome does not assign them to extensions loaded from the command line. Tests that need site or download access load a copy of the build that already has it. Only `lifecycle.spec.ts` answers Chrome's real prompt, with key presses through the X server.
@@ -62,6 +63,7 @@ The slow-file fixtures now exercise progress and cancellation during the isolate
 - Native permission and Save As prompts on Windows and macOS, saving on macOS, and positive previous and next on a real site.
 - Appearance on Windows and macOS, and use with a screen reader.
 - A few real sites the tester is allowed to use.
+- The [acceptance table of M4-02](findings/ALLOY-M4-02.md#owner-acceptance).
 
 Lessons for later harnesses:
 
@@ -72,7 +74,8 @@ Lessons for later harnesses:
 - A looping fixture wakes the worker each time it starts over. Use a tone longer than the observation.
 - Do not start Chrome with autoplay or capture bypass flags. Send real input for anything that needs activation.
 - Test restoration with several sessions. With one, closing the audio document hides a missing track stop.
-- Break the behavior on purpose once and confirm the check fails.
+- Break the behavior on purpose once and confirm the check fails. To check a corrected defect, also run its test on the commit before.
+- A stand-in for Chrome repeats its author's beliefs. The simulated update kept mutes that the real one lifts.
 
 ## Validation throughout development
 

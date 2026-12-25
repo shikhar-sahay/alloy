@@ -1,6 +1,6 @@
 # Architecture
 
-How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M4](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
+How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M4-02](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
 
 ## Runtime
 
@@ -68,7 +68,7 @@ The build makes two passes. Extension pages, the worker and the audio worklet ar
 
 Page agents carry the extension's id, so senders are identified by the URL Chrome supplies. The tab, frame and document of a report also come from Chrome, never from the report.
 
-Levels are the exception to this table. They go straight from the audio page to an open view over a `BroadcastChannel`, because every extension message would wake the worker twenty times a second. The channel carries numbers only, both ends validate them, and nothing said on it can change sound. [ADR-024](DECISIONS.md#adr-024--meters-go-straight-from-the-audio-page-to-an-open-view)
+Levels are the exception to this table. They go straight from the audio page to an open view over a `BroadcastChannel`, because every extension message would wake the worker many times a second. The channel carries numbers only, both ends validate them, and nothing said on it can change sound. [ADR-024](DECISIONS.md#adr-024--meters-go-straight-from-the-audio-page-to-an-open-view)
 
 To add a request, add it to the contract. The compiler then requires a handler.
 
@@ -111,39 +111,52 @@ any active state, no record in Chrome or no permission -> unknown
 ## Audio lifecycle
 
 1. The user opens Alloy in a tab or presses the shortcut there. Without that, Chrome refuses capture.
-2. The worker opens the audio page and asks it to start its output. Both happen before the tab is touched, which keeps the gap short.
-3. The worker gets a single-use stream id, and the audio page attaches it. The tab is now heard only through Alloy.
-4. Capture ends when the user stops it, the tab closes, the tab leaves the site, the stream ends, or anything fails. Stopping the tracks gives the tab its normal sound back, so every failure path does that first.
+2. The worker opens the audio page and asks it to start its output. The output has to deliver a block of sound before it counts as ready.
+3. The worker gets a single-use stream id and reads the tab's mute once more. The audio page builds the tab's own graph, waits until that works too, and only then opens the stream. The tab is now heard only through Alloy. All waiting that Alloy can control lies before this moment, which keeps the gap short.
+4. Capture ends when the user stops it, the tab closes or leaves the site, or something fails. Stopping the tracks gives the tab its normal sound back, so every path does that first.
 5. When the last session ends, the audio page closes.
+
+Three kinds of failure end differently:
+
+| Failure | Who notices | What is released | What the user sees |
+| --- | --- | --- | --- |
+| The start does not succeed | `AudioEngine.prepare` or `attach` | Whatever that start had opened. Other tabs stay managed | Volume control could not start |
+| The stream of a tab ends | `ended` on its track | That tab | Interrupted |
+| A processor throws while playing | `processorerror` on its node | That tab, or every tab if it was the shared output, which is then discarded | Interrupted |
+
+In each case the worker asks the audio page what it still holds and makes sessions, focus and badges match. An audio page that does not answer is closed, which frees every tab. [ADR-027](DECISIONS.md#adr-027--a-processor-is-proven-before-use-and-given-up-when-it-fails)
 
 ### Signal path
 
 ```text
-tab stream -> headroom -> bass, 8 bands, treble -> strip --+
-tab stream -> headroom -> bass, 8 bands, treble -> strip --+-> headroom -> bass, 8 bands, treble -> output -> speakers
+tab stream -> tone -> strip --+
+tab stream -> tone -> strip --+-> tone -> output -> speakers
+
+tone    headroom -> bass, 8 bands, treble   or, while flat, headroom alone
 
 strip   compressor -> loudness -> mono -> balance -> volume x mute x focus
 output  master level -> limiter
 ```
 
 - **Files** `core/sound.ts` has the ranges, curves, presets and file format. `offscreen/graph.ts` builds the nodes, over any audio context, so tests render the production graph. `offscreen/dsp.ts` is the arithmetic of the strip and the output, free of browser APIs. `offscreen/worklet.ts` runs it on the audio thread.
-- **Nodes** One gain, ten of Chrome's own filters and one worklet for each tab, and the same once for the mix. All of them exist from the start and pass sound unchanged when neutral, so switching a feature never rebuilds the graph. [ADR-023](DECISIONS.md#adr-023--chrome-filters-for-tone-one-worklet-per-tab-for-the-rest)
+- **Nodes** Three gains, ten of Chrome's own filters and one worklet for each tab, and the same once for the mix. All of them exist from the start. The filters are connected only while the tone is not flat, and `ToneStage` crossfades between the two ways. Nothing else is ever rewired. [ADR-023](DECISIONS.md#adr-023--chrome-filters-for-tone-one-worklet-per-tab-for-the-rest)
 - **Nothing amplifies.** A boost first turns everything down by the highest point of its curve. The compressor has no make-up gain, and loudness only turns down.
 - **The limiter is part of the only way out.** It looks 1.5 ms ahead and keeps every sample at or below −0.3 dBFS. If the worklet cannot load, capture does not start. [ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)
 - **Three levels per tab, one owner each.** Volume and mute belong to the user, the focus level to `FocusCoordinator`. They multiply, and none is ever written into another. [ADR-021](DECISIONS.md#adr-021--volume-mute-focus-and-capture-have-separate-owners)
-- **Focus follows from state.** The level of each tab is computed from who has focus, whether that tab is audible and unmuted, and the chosen strength. A late event or a restart gives the same answer.
+- **Focus follows from state.** The level of each tab is computed from who has focus, whether that tab is audible, unmuted and above 0%, and the chosen strength. A level that fails to arrive is tried again a few times. A late event or a restart gives the same answer.
 - **Changes are ramps.** Sliders move in 20 to 30 ms. Mute and focus use the length set under Fades.
 - **Bypass** turns off tone, dynamics, balance and mono of a tab. Volume, mute, focus and protection stay.
-- **Measuring** happens only while a view asks for it, once a second. The frequency analyser is connected for the one curve that is open last.
+- **Measuring** happens only while a view asks for it, once a second. The output processor reads every strip and sends one message for all. The frequency analyser is connected for the one curve that was opened last, over all views.
 
 ### Lifecycle rules
 
 - Start, stop and reconciliation run in one queue.
-- **Mute** sets both Chrome's tab mute and the graph ([ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph)).
+- **Mute** sets both Chrome's tab mute and the graph ([ADR-010](DECISIONS.md#adr-010--mute-captured-tabs-in-the-audio-graph)). Changes of one tab run in order, and each reads Chrome's present answer, so an old event cannot undo a newer one.
+- **Badges** follow the recorded sessions, whatever ended them.
 - **Leaving the site** ends capture ([ADR-012](DECISIONS.md#adr-012--capture-across-navigation)).
 - **After a restart** the worker asks the audio page what is live. A recorded session with no stream is shown as interrupted. Nothing restarts capture by itself.
 - **Volume stops at 100%** ([ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)).
-- **A remembered site** gives its volume and sound to a new session at the moment the user starts it, and never starts one ([ADR-025](DECISIONS.md#adr-025--profiles-are-tone-curves-and-sites-are-remembered-on-request)).
+- **A remembered site** gives its volume and sound to a new session at the moment the user starts it, and never starts one. Chrome confirms the tab, its site and that it is not Incognito before an entry is written ([ADR-025](DECISIONS.md#adr-025--profiles-are-tone-curves-and-sites-are-remembered-on-request)).
 
 ## Settings
 

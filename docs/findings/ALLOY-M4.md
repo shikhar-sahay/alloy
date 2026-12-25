@@ -1,5 +1,7 @@
 # ALLOY-M4 findings
 
+> An independent audit found defects that this record does not mention. They and the later measurements are in [ALLOY-M4-02](ALLOY-M4-02.md). The text below is kept as it was written.
+
 Work started from `902a836` on 2026-12-24. The baseline passed `npm run check` with 163 unit and integration tests, and 74 browser tests.
 
 **Environment** Chrome for Testing 159.0.8154.112 on Linux with two shared processor cores and no graphics hardware, a virtual screen and a virtual speaker, Node 22, new profiles, owned fixtures on two loopback sites. Nothing here was checked on Windows, macOS, a physical audio device, Chrome 116 or a public site. Nobody has listened to it.

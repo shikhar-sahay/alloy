@@ -96,9 +96,9 @@ Verify group and track commands, restrict file saving to a credentialless direct
 
 **Complete within verified scope.** Delivered AUD-004 to 009, AUD-011 to 014, EQ-001 to 015 and CFG-003. AUD-007 awaits a comparison on real programmes. AUD-015 is held back by a Chrome limit and AUD-017 by a maintainer decision. The delay and start-gap objectives are still missed. [Findings](findings/ALLOY-M4.md)
 
-### ALLOY-M4-02 — Independent audit
+### ALLOY-M4-02 — Audio reliability, lifecycle correctness and performance
 
-Not started. It needs its own assignment. [Handoff](findings/ALLOY-M4.md#m4-02-handoff)
+**Complete within verified scope, with owner acceptance pending.** Corrected the findings of the independent audit: processor failure, focus at 0%, mutes during startup, remembered-site privacy, and avoidable processor time. No feature was added. [Findings](findings/ALLOY-M4-02.md)
 
 ## M5 — Advanced Playback
 

@@ -107,7 +107,7 @@ flowchart TD
 | **M3** | Core Media Centre and direct downloads | Complete within verified scope, see [findings](docs/findings/ALLOY-M3.md) |
 | **M3-02** | Independent audit and download hardening | [Validation and open items](docs/findings/ALLOY-M3-02.md) |
 | **M4** | Audio engine, equalizer and mixer | Complete within verified scope, see [findings](docs/findings/ALLOY-M4.md) |
-| **M4-02** | Independent audio audit | Next assignment |
+| **M4-02** | Audio reliability and performance | Complete, owner acceptance pending, see [findings](docs/findings/ALLOY-M4-02.md) |
 | **M5** | Advanced playback | Planned |
 | **M6** | Downloads, subtitles, and transcripts | Planned |
 | **M7** | Intelligent utilities and personalization | Planned |

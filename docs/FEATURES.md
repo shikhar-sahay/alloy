@@ -18,7 +18,7 @@ Every entry is **Planned** unless it appears in the [implementation record](#imp
 
 ## Implementation record
 
-The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups`, `downloads` and `sound` exist in all three, and `dsp` in unit and browser. The portable M2-02 tests use local fixtures and render both production extension entry points.
+The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups`, `downloads` and `sound` exist in all three, `dsp` in unit and browser, and `reliability` in integration and browser. The portable M2-02 tests use local fixtures and render both production extension entry points.
 
 | State | Meaning |
 | --- | --- |
@@ -55,13 +55,13 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | AUD-006 · Normalization | Tested | `offscreen/dsp.ts` | dsp, sound | Aims for −23 LUFS over ten seconds. Turns down only, by 18 dB at most |
 | AUD-007 · Perceived loudness | Implemented | `offscreen/dsp.ts`, `ui/components/strip.tsx` | dsp, sound | Synthetic sources end within 1 LU of each other. No comparison on real programmes, and quiet sources stay quiet |
 | AUD-008 · Audio focus | Tested | `background/focus.ts`, `sidepanel/Mixer.tsx` | sound | Reaches tabs under volume control only, and says which others it does not |
-| AUD-009 · Ducking | Tested | `background/focus.ts`, `offscreen/dsp.ts` | sound | Follows Chrome’s audible state, which lags a pause by about two seconds |
+| AUD-009 · Ducking | Tested | `background/focus.ts`, `offscreen/dsp.ts` | sound | Follows Chrome’s audible state, which lags a pause by about two seconds. At 0% or muted, the tab in focus holds nobody down |
 | AUD-011 · Stereo balance | Tested | `offscreen/dsp.ts` | dsp, sound | Turns one side down. Does not move sound across |
 | AUD-012 · Mono audio | Tested | `offscreen/dsp.ts` | dsp, sound | Averages both sides, so opposite signals cancel |
-| AUD-013 · Live level meters | Tested | `offscreen/meters.ts`, `ui/components/meter.tsx` | sound | Sample peaks, twenty readings a second, only while visible |
+| AUD-013 · Live level meters | Tested | `offscreen/meters.ts`, `ui/components/meter.tsx` | sound | Sample peaks, fifteen readings a second, only while visible |
 | AUD-014 · Audio fades | Tested | `offscreen/dsp.ts`, `sidepanel/Settings.tsx` | dsp | Mute, unmute and focus. Starting and stopping capture still has a gap |
 | AUD-016 · Capture-state indicators | Tested | `ui/components/source.tsx`, `background/badge.ts` | capture | The toolbar badge itself is not checked |
-| AUD-018 · Ordinary playback restoration | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | Physical device changes are untested |
+| AUD-018 · Ordinary playback restoration | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker, reliability | Covers failed starts, ended streams and processors that fail while playing. Physical device changes are untested |
 | EQ-001 · Multi-band equalizer | Tested | `core/sound.ts`, `offscreen/graph.ts`, `ui/components/tone.tsx` | dsp, sound | Eight bands from 63 Hz to 8 kHz, ±12 dB. Centre and width are fixed |
 | EQ-002 · Bass and treble | Tested | `core/sound.ts`, `ui/components/tone.tsx` | dsp, sound | Shelves at 120 Hz and 6 kHz, on top of the bands |
 | EQ-003 · Built-in preset selection | Tested | `core/sound.ts`, `ui/components/tone.tsx` | sound | None known |
@@ -72,9 +72,9 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | EQ-008 · Gain stage | Tested | `offscreen/graph.ts`, `offscreen/dsp.ts` | dsp, sound | Attenuation and boost headroom. Never above the level that came in |
 | EQ-009 · Dynamic range compression | Tested | `offscreen/dsp.ts` | dsp, sound | Threshold and ratio are adjustable. Knee, attack and release are fixed. No make-up gain |
 | EQ-010 · Loudness normalization engine | Tested | `offscreen/dsp.ts` | dsp, sound | Sliding estimate with the BS.1770 weighting, not an integrated programme measurement |
-| EQ-011 · Clipping protection | Tested | `offscreen/dsp.ts` | dsp, sound | A sample-peak limiter at −0.3 dBFS. Peaks between samples can be higher. Says nothing about listening level |
+| EQ-011 · Clipping protection | Tested | `offscreen/dsp.ts` | dsp, sound, reliability | A sample-peak limiter at −0.3 dBFS. Peaks between samples can be higher. Says nothing about listening level |
 | EQ-012 · Processing bypass | Tested | `offscreen/graph.ts` | dsp, sound | Volume, mute, focus and the limiter stay in effect |
-| EQ-013 · Per-site processing | Tested | `background/preferences.ts`, `ui/components/strip.tsx` | sound | Same record as AUD-005. Never starts capture |
+| EQ-013 · Per-site processing | Tested | `background/preferences.ts`, `ui/components/strip.tsx` | sound | Same record as AUD-005. Never starts capture. Saved only after Chrome confirms the tab |
 | EQ-014 · Audio visualization | Tested | `offscreen/meters.ts`, `ui/components/tone.tsx` | sound | Forty bands of one signal at a time, behind its curve |
 | EQ-015 · Profile import and export | Tested | `core/sound.ts`, `sidepanel/Mixer.tsx` | sound | Files up to 64 KB. Remembered sites are not exported |
 | VID-001 · Playback speed | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Requests 0.1×–16×. Applied speed and audible output depend on the player |
