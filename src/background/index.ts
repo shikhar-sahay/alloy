@@ -3,7 +3,7 @@
 import { AlloyError } from '../core/errors.ts';
 import { serve } from '../core/messaging.ts';
 import { nowPlaying, listSources } from '../core/sources.ts';
-import { showCaptureBadge } from './badge.ts';
+import { followBadges, showCaptureBadge } from './badge.ts';
 import { CaptureCoordinator } from './capture.ts';
 import { DownloadCoordinator } from './downloads.ts';
 import { FocusCoordinator } from './focus.ts';
@@ -40,18 +40,15 @@ async function saveSite(tabId: number): Promise<void> {
 
 const syncScripts = () => tabs.syncScripts(async () => (await preferences.read()).trackButtons);
 
-store.onChange = (state) => inBackground(focus.changed(state));
+store.onChange = (state, before) => {
+  inBackground(followBadges(state, before));
+  inBackground(focus.changed(state));
+};
 
 serve('worker', {
   'state.refresh': refresh,
-  'capture.start': async ({ tabId }) => {
-    await capture.start(tabId);
-    await showCaptureBadge(tabId, true);
-  },
-  'capture.stop': async ({ tabId }) => {
-    await capture.stop(tabId);
-    await showCaptureBadge(tabId, false);
-  },
+  'capture.start': ({ tabId }) => capture.start(tabId),
+  'capture.stop': ({ tabId }) => capture.stop(tabId),
   'tab.volume': ({ tabId, volume }) => capture.setVolume(tabId, volume),
   'tab.sound': ({ tabId, change }) => capture.setSound(tabId, change),
   'focus.set': ({ tabId }) => focus.set(tabId),
@@ -90,10 +87,8 @@ serve('worker', {
     await downloads.retentionChanged();
   },
   'agent.report': (report, sender) => tabs.report(report, sender),
-  'audio.ended': async ({ tabId }) => {
-    await capture.stop(tabId, 'interrupted');
-    await showCaptureBadge(tabId, false);
-  },
+  // The audio page has already let go. What it still holds decides, so late news cannot end a new session.
+  'audio.ended': () => capture.reconcile(),
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
@@ -106,7 +101,6 @@ async function runCommand(command: string, tabId: number): Promise<void> {
   if (command === 'toggle-capture') {
     const active = (await store.session(tabId)) !== undefined;
     await (active ? capture.stop(tabId) : capture.start(tabId));
-    await showCaptureBadge(tabId, !active);
   }
   if (command === 'toggle-pip') {
     const player = nowPlaying(listSources(await store.read()).filter((s) => s.tabId === tabId))?.players.find(
@@ -125,9 +119,10 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
         await showCaptureBadge(tabId, (await store.session(tabId)) !== undefined);
       }
       if (change.mutedInfo && change.mutedInfo.reason !== 'capture') {
-        await capture.mutedInBrowser(tabId, change.mutedInfo.muted);
+        // First, so that trouble with the audio page cannot leave the group owning a mute the user changed.
         if (!change.mutedInfo.muted || change.mutedInfo.extensionId !== chrome.runtime.id)
           await groups.release(tabId);
+        await capture.mutedInBrowser(tabId);
       }
       await tabs.changed(tabId, change, tab);
       if (change.status === 'loading') await tabs.prune(tabId);

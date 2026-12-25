@@ -6,6 +6,7 @@ export const ERROR_CODES = [
   'capture-failed',
   'interrupted',
   'left-site',
+  'level-failed',
   'playback-blocked',
   'rate-rejected',
   'seek-failed',

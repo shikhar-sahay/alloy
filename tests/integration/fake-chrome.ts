@@ -71,7 +71,15 @@ export function createChrome() {
   let audio: Map<number, ChannelInfo> | null = null;
   /** The last master level, tone and fade the worker asked for. */
   let mix: unknown = null;
-  const faults = { attach: null as string | null, hang: false };
+  const faults = {
+    attach: null as string | null,
+    hang: false,
+    /** Requests that wait for a promise before the audio page sees them. */
+    hold: {} as Record<string, Promise<void> | undefined>,
+    /** How many more requests of a type fail before one works again. */
+    refuse: {} as Record<string, number | undefined>,
+  };
+  const badges = new Map<number, string>();
   const log: string[] = [];
   let origins: string[] = [];
   let reports = new Map<number, unknown[]>();
@@ -119,6 +127,11 @@ export function createChrome() {
   function offscreen(type: string, p: OffscreenParams): unknown {
     if (!audio) throw new Error('Could not establish connection. Receiving end does not exist.');
     log.push(type);
+    const refusals = faults.refuse[type] ?? 0;
+    if (refusals > 0) {
+      faults.refuse[type] = refusals - 1;
+      return { ok: false, code: 'internal', detail: 'Refused by the test' };
+    }
     const channel = () => audio?.get(p.tabId) ?? null;
     switch (type) {
       case 'audio.attach': {
@@ -216,7 +229,9 @@ export function createChrome() {
       sendMessage: (m: { to: string; type: string; params: OffscreenParams }) =>
         faults.hang
           ? new Promise(() => undefined)
-          : Promise.resolve().then(() => offscreen(m.type, m.params)),
+          : Promise.resolve()
+              .then(() => faults.hold[m.type])
+              .then(() => offscreen(m.type, m.params)),
     },
     offscreen: {
       Reason: { USER_MEDIA: 'USER_MEDIA' },
@@ -290,7 +305,10 @@ export function createChrome() {
     },
     commands: { onCommand: events.onCommand },
     action: {
-      setBadgeText: vi.fn(() => Promise.resolve()),
+      setBadgeText: vi.fn(({ tabId, text }: { tabId: number; text: string }) => {
+        badges.set(tabId, text);
+        return Promise.resolve();
+      }),
       setTitle: vi.fn(() => Promise.resolve()),
       setBadgeBackgroundColor: vi.fn(() => Promise.resolve()),
       setBadgeTextColor: vi.fn(() => Promise.resolve()),
@@ -315,6 +333,19 @@ export function createChrome() {
     endWorker: () => Object.values(events).forEach((e) => e.clear()),
     mix: () => mix,
     loseAudioPage: () => (audio = null),
+    badge: (tabId: number) => badges.get(tabId) ?? '',
+    /** The user presses mute in Chrome's own tab menu. */
+    userMute(id: number, muted: boolean) {
+      const t = need(id);
+      t.mutedInfo = { muted, reason: 'user' };
+      events.onUpdated.emit(id, { mutedInfo: t.mutedInfo }, view(t));
+    },
+    /** What an update leaves behind: Chrome clears session storage, and the audio page goes with the old version. */
+    update() {
+      audio = null;
+      badges.clear();
+      Reflect.deleteProperty(session.data, 'state');
+    },
     setReport: (tabId: number, frames: unknown[]) => (reports = new Map(reports).set(tabId, frames)),
     grant: (next: string[]) => (origins = next),
     answer: (next: typeof agent) => (agent = next),

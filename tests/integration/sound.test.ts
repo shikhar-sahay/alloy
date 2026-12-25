@@ -185,7 +185,14 @@ test.each<[string, () => unknown]>([
   ['is closed', () => fake.closeTab(1)],
   ['leaves its site', () => fake.navigate(1, 'https://elsewhere.test/')],
   ['stops volume control', () => fake.send('capture.stop', { tabId: 1 })],
-  ['loses its audio', () => fake.send('audio.ended', { tabId: 1 }, 'offscreen.html')],
+  [
+    'loses its audio',
+    () => {
+      // The audio page lets go first, and then says so.
+      fake.audio()?.delete(1);
+      return fake.send('audio.ended', { tabId: 1 }, 'offscreen.html');
+    },
+  ],
 ])('focus ends when its tab %s', async (_, end) => {
   await manage(1, 2);
   await fake.send('focus.set', { tabId: 1 });

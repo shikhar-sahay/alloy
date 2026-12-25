@@ -158,7 +158,7 @@ function FocusPanel({ state, sources }: { state: AlloyState; sources: readonly S
   const held = others.filter((s) => !s.muted && (s.session?.duck ?? 1) < 1);
   const muted = others.filter((s) => s.muted);
   const outside = sources.filter((s) => !s.session && s.audible);
-  const waiting = focus.muted ? 'muted' : 'silent';
+  const waiting = focus.muted ? 'muted' : focus.session?.volume === 0 ? 'at 0% volume' : 'silent';
   const names = (list: readonly Source[]) =>
     list
       .map(({ title: t }) => (t.length > 34 ? `${t.slice(0, 32).trimEnd()}…` : t))

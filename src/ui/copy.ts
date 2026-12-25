@@ -9,6 +9,7 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
   'not-captured': 'Volume control is off for this tab. Turn it on again.',
   'capture-failed': 'Volume control could not start. The tab’s normal sound is back. Try again.',
   interrupted: 'Volume control was interrupted. The tab’s normal sound is back.',
+  'level-failed': 'This tab did not take its new level. Stop volume control to get its normal sound back.',
   'left-site': 'Volume control stopped because the tab went to a different site.',
   'playback-blocked': 'The site has not allowed playback yet. Click once on its page, then try again.',
   'rate-rejected': 'The browser or player did not keep the requested speed.',

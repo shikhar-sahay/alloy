@@ -1,5 +1,5 @@
 import { AlloyError, toAlloyError, type ErrorCode } from '../core/errors.ts';
-import { call, isChannelInfo, type Mix } from '../core/messaging.ts';
+import { call, isChannelInfo, type ChannelInfo, type Mix } from '../core/messaging.ts';
 import { webOrigin, type CaptureSession } from '../core/model.ts';
 import type { Settings } from '../core/settings.ts';
 import { NEUTRAL, type Processing } from '../core/sound.ts';
@@ -20,6 +20,8 @@ export class CaptureCoordinator {
   private queue: Promise<unknown> = Promise.resolve();
   /** Sound changes are merged into the latest settings one at a time, so two sliders cannot undo each other. */
   private sounds: Promise<unknown> = Promise.resolve();
+  /** One line of mute changes for each tab, so that an older one can never land after a newer one. */
+  private readonly mutes = new Map<number, Promise<unknown>>();
   private readonly store: StateStore;
   private readonly preferences: Preferences;
   constructor(store: StateStore, preferences: Preferences) {
@@ -59,8 +61,12 @@ export class CaptureCoordinator {
         await this.openAudioPage();
         await call('offscreen', 'audio.prepare', mixOf(settings));
         const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
-        await call('offscreen', 'audio.attach', { ...channel, streamId });
-        await this.store.patchSession(tabId, { status: 'active' });
+        // Preparing takes long enough for the user to change the mute. Attach with what is true now.
+        const now = (await browserMute(tabId)) ?? (await this.store.session(tabId))?.muted ?? muted;
+        await call('offscreen', 'audio.attach', { ...channel, muted: now, streamId });
+        await this.store.patchSession(tabId, { status: 'active', muted: now });
+        // From here on every change reaches the graph. This catches one that came during the attach itself.
+        await this.followMute(tabId);
       } catch (error) {
         await this.release(tabId);
         return this.refuse(tabId, explain(error));
@@ -102,20 +108,32 @@ export class CaptureCoordinator {
    * One mute for the user (ADR-010). Chrome's mute does nothing while a tab is captured, so the graph
    * mutes too. Setting both keeps Chrome's tab icon honest and leaves the right state behind on stop.
    */
-  async setMuted(tabId: number, muted: boolean): Promise<void> {
-    if (await this.store.session(tabId)) await this.muteGraph(tabId, muted);
-    try {
-      await chrome.tabs.update(tabId, { muted });
-    } catch {
-      throw new AlloyError('stale-target', 'The tab is closed');
-    }
-    await this.store.patchTab(tabId, { muted });
+  setMuted(tabId: number, muted: boolean): Promise<void> {
+    return this.inMuteOrder(tabId, async () => {
+      await this.muteGraph(tabId, muted);
+      try {
+        await chrome.tabs.update(tabId, { muted });
+      } catch {
+        throw new AlloyError('stale-target', 'The tab is closed');
+      }
+      await this.store.patchTab(tabId, { muted });
+    });
   }
 
-  /** Follows a mute made from Chrome's own tab menu. */
-  async mutedInBrowser(tabId: number, muted: boolean): Promise<void> {
-    const session = await this.store.session(tabId);
-    if (session && session.muted !== muted) await this.muteGraph(tabId, muted);
+  /**
+   * Follows a mute made from Chrome's own tab menu. If the graph cannot be told, the tab goes back to Chrome,
+   * where that mute works by itself. It must never play on against it.
+   */
+  async mutedInBrowser(tabId: number): Promise<void> {
+    await this.followMute(tabId).catch(() => this.stop(tabId, 'interrupted'));
+  }
+
+  /** Reads what is true at its turn, not what some event said, because the user may have changed it again. */
+  private followMute(tabId: number): Promise<void> {
+    return this.inMuteOrder(tabId, async () => {
+      const muted = await browserMute(tabId);
+      if (muted !== null) await this.muteGraph(tabId, muted);
+    });
   }
 
   async setMix(settings: Settings): Promise<void> {
@@ -137,8 +155,22 @@ export class CaptureCoordinator {
   }
 
   private async muteGraph(tabId: number, muted: boolean): Promise<void> {
-    await call('offscreen', 'audio.mute', { tabId, muted });
+    const session = await this.store.session(tabId);
+    if (!session || session.muted === muted) return;
+    // While capture is starting there is no graph yet. The start itself takes the latest value along.
+    if (session.status === 'active') await call('offscreen', 'audio.mute', { tabId, muted });
     await this.store.patchSession(tabId, { muted });
+  }
+
+  private inMuteOrder(tabId: number, job: () => Promise<void>): Promise<void> {
+    const run = (this.mutes.get(tabId) ?? Promise.resolve()).then(job);
+    const settled = run
+      .catch(() => undefined)
+      .then(() => {
+        if (this.mutes.get(tabId) === settled) this.mutes.delete(tabId);
+      });
+    this.mutes.set(tabId, settled);
+    return run;
   }
 
   private async checkSite(tabId: number): Promise<void> {
@@ -151,8 +183,13 @@ export class CaptureCoordinator {
   }
 
   private async reconcileNow(): Promise<void> {
-    const reply = (await this.hasAudioPage()) ? await call('offscreen', 'audio.list', {}) : [];
-    const live = isLiveList(reply) ? reply : [];
+    let live: ChannelInfo[] = [];
+    if (await this.hasAudioPage()) {
+      const reply = await call('offscreen', 'audio.list', {}).catch(() => null);
+      if (isLiveList(reply)) live = reply;
+      // An audio page that cannot answer is not to be trusted with streams. Closing it frees every tab.
+      else await chrome.offscreen.closeDocument().catch(() => undefined);
+    }
     const lost = (await this.store.read()).sessions.filter((s) => !live.some((l) => l.tabId === s.tabId));
     await this.store.update((s) => ({
       ...s,
@@ -168,7 +205,7 @@ export class CaptureCoordinator {
     try {
       if (await this.hasAudioPage()) await call('offscreen', 'audio.detach', { tabId });
     } catch {
-      // An audio page that cannot answer is not to be trusted with streams. Closing it frees every tab.
+      // As in reconcileNow.
       await chrome.offscreen.closeDocument().catch(() => undefined);
     }
     await this.store.dropSession(tabId);
@@ -207,6 +244,12 @@ export class CaptureCoordinator {
     this.queue = run.catch(() => undefined);
     return run;
   }
+}
+
+/** Chrome's own word on a tab's mute. Null if the tab is gone, or if capture itself set it. */
+async function browserMute(tabId: number): Promise<boolean | null> {
+  const info = (await chrome.tabs.get(tabId).catch(() => null))?.mutedInfo;
+  return !info || info.reason === 'capture' ? null : info.muted;
 }
 
 /** Chrome reports these as prose only. */
