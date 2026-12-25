@@ -260,22 +260,23 @@ test('leaving a site ends volume control and keeps the group mute', async () => 
   expect(await groupMute([1], false)).toMatchObject([{ changed: true }]);
 });
 
-test('after an update nobody can say who muted a tab, so every mute stays (simulated update)', async () => {
-  await manage(1, 2);
+test('after an update Alloy owns no mute and changes none (simulated update)', async () => {
+  await manage(1, 2, 3);
   fake.userMute(1, true);
   await settled(() => expect(playing(1)?.muted).toBe(true));
   await groupMute([1, 2], true);
   await quiet();
   fake.endWorker();
   fake.update();
+  // The user muted this one after the group did, while no Alloy was running.
+  fake.tab(3).mutedInfo = { muted: true, reason: 'user' };
   await startWorker();
   await fake.send('state.refresh');
   expect(state()).toMatchObject({ mutedTogether: [], sessions: [], focus: null });
-  expect(await groupMute([1, 2], false)).toMatchObject([{ changed: false }, { changed: false }]);
-  expect([1, 2].map((id) => fake.tab(id).mutedInfo.muted)).toEqual([true, true]);
-  // One tab at a time, the user can still undo it.
-  await fake.send('tab.mute', { tabId: 2, muted: false });
-  expect(fake.tab(2).mutedInfo.muted).toBe(false);
+  expect((await groupMute([1, 2, 3], false)).map((o) => o.changed)).toEqual([false, false, false]);
+  expect([1, 2, 3].map((id) => fake.tab(id).mutedInfo.muted)).toEqual([true, false, true]);
+  await manageAgain(1);
+  expect(playing(1)?.muted).toBe(true);
 });
 
 // Focus

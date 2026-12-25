@@ -340,11 +340,16 @@ export function createChrome() {
       t.mutedInfo = { muted, reason: 'user' };
       events.onUpdated.emit(id, { mutedInfo: t.mutedInfo }, view(t));
     },
-    /** What an update leaves behind: Chrome clears session storage, and the audio page goes with the old version. */
+    /**
+     * What an update leaves behind, as lifecycle.spec.ts saw it: Chrome clears session storage, the audio page goes
+     * with the old version, and so does every mute that the extension made.
+     */
     update() {
       audio = null;
       badges.clear();
       Reflect.deleteProperty(session.data, 'state');
+      for (const t of tabs.values())
+        if (t.mutedInfo.extensionId === ID) t.mutedInfo = { ...t.mutedInfo, muted: false };
     },
     setReport: (tabId: number, frames: unknown[]) => (reports = new Map(reports).set(tabId, frames)),
     grant: (next: string[]) => (origins = next),

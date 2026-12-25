@@ -135,6 +135,53 @@ test.describe('with access to all sites', () => {
     await after.getByRole('button', { name: /^Pause Harbour lights/ }).click();
     await expect.poll(() => video.locator('#v').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
   });
+
+  test('an update keeps the user’s mute, and the new version claims none', async ({ alloy }) => {
+    // Muted by the user in Chrome's own settings, which is what "Mute site" in the tab menu sets.
+    const settings = await alloy.context.newPage();
+    await settings.goto('chrome://settings/content/sound');
+    await settings.evaluate(() =>
+      (chrome as unknown as { send: (name: string, args: unknown[]) => void }).send(
+        'setCategoryPermissionForPattern',
+        ['http://127.0.0.1:8982', '', 'sound', 'block', false],
+      ),
+    );
+    await settings.close();
+    await alloy.capture(await alloy.tone(440, 'http://127.0.0.1:8982'));
+    await alloy.capture(await alloy.tone(1000));
+    const panel = await alloy.panel('Mixer');
+    await alloy.hear({ 440: null, 1000: NORMAL });
+    const ids = (await alloy.sessions()).map((s) => s.tabId);
+    /** Whether each tab was changed. */
+    const group = (page: Page, muted: boolean): Promise<boolean[]> =>
+      page.evaluate(
+        async ([tabIds, m]) => {
+          const reply: { value: { changed: boolean }[] } = await chrome.runtime.sendMessage({
+            to: 'worker',
+            type: 'group.mute',
+            params: { tabIds, muted: m },
+          });
+          return reply.value.map((o) => o.changed);
+        },
+        [ids, muted] as const,
+      );
+    expect(await group(panel, true)).toEqual([false, true]);
+    await alloy.hear({ 440: null, 1000: null });
+    // A stopped worker still knows which one was its own.
+    await alloy.stopWorker();
+    expect(await group(panel, false)).toEqual([false, true]);
+    await alloy.hear({ 440: null, 1000: NORMAL });
+    expect(await group(panel, true)).toEqual([false, true]);
+
+    await updateExtension(alloy, panel);
+    const after = await alloy.panel('Mixer');
+    expect((await alloy.state()).mutedTogether).toEqual([]);
+    expect(await alloy.sessions()).toEqual([]);
+    // Chrome lifts every mute an extension made when that extension goes away. The user's stays.
+    await alloy.hear({ 440: null, 1000: NORMAL });
+    expect(await group(after, false)).toEqual([false, false]);
+    await alloy.hear({ 440: null, 1000: NORMAL });
+  });
 });
 
 /** Puts a newer version in place and lets Chrome load it, as an update does. */
