@@ -20,7 +20,7 @@ await send('media.command', {
 
 In the worker use `tabs.navigate(target, seconds, beforeDispatch?)`. It samples the exact current player, requires a finite timestamp in a currently seekable range, and uses document-scoped delivery. The page agent rechecks the media instance and the range and confirms seek completion within Alloy's seek tolerance. The ordinary scrubber uses `seek`, which may clamp to a nearby reachable position. Use `seek-exact` for timestamps that must be refused when unreachable.
 
-A newer navigation request for the same tab supersedes work waiting on the previous one. Callers with multi-step discovery should also keep an operation token and check it in `beforeDispatch` after any asynchronous revalidation. A command already dispatched cannot be undone by cancellation. Handle `cancelled`, `stale-target` and `seek-failed` through the existing structured error contract. Read availability from `player.can` and preserve permission and activation explanations. The frame-step result separately distinguishes exact evidence from an approximate step.
+A newer navigation request for the same tab supersedes work waiting on the previous one. Callers with multi-step discovery should also keep an operation token and have `beforeDispatch` return a synchronous check after asynchronous revalidation. The registry invokes that check immediately before issuing the command. A command already dispatched cannot be undone by cancellation. Handle `cancelled`, `stale-target` and `seek-failed` through the existing structured error contract. Read availability from `player.can` and preserve permission and activation explanations. The frame-step result separately distinguishes exact evidence from an approximate step.
 
 ## Data and trust boundaries
 

@@ -1,7 +1,7 @@
 import { expect, test } from './support/alloy.ts';
-import { command, film, get, player, send } from './support/film.ts';
+import { command, film, get, send } from './support/film.ts';
 
-test.use({ allSites: true });
+test.use({ grantedSites: ['https://developer.mozilla.org/*'] });
 
 test('MDN direct flower video supports ordinary playback and picture controls', async ({ alloy }) => {
   const page = await alloy.context.newPage();
@@ -12,7 +12,22 @@ test('MDN direct flower video supports ordinary playback and picture controls', 
     v.muted = true;
     v.pause();
   });
-  const { target } = await player(alloy, page);
+  const panel = await alloy.panel();
+  const tabId = await panel.evaluate(
+    async (address) => (await chrome.tabs.query({ url: address }))[0]?.id,
+    url,
+  );
+  if (tabId === undefined) throw new Error('Chrome did not expose the granted MDN tab');
+  const lookup = async () => {
+    const tab = (await alloy.state()).tabs.find((entry) => entry.tabId === tabId);
+    const frame = tab?.frames.find((entry) => entry.frameId === 0);
+    const media = frame?.elements.find((entry) => entry.seekable.length > 0);
+    return frame && media ? { tabId, documentId: frame.documentId, mediaId: media.mediaId } : null;
+  };
+  await expect.poll(lookup).not.toBeNull();
+  const target = await lookup();
+  if (!target) throw new Error('MDN player became unavailable');
+
   expect(await command(alloy, target, 'seek-exact', 1)).toBe(true);
   expect(await command(alloy, target, 'rate', 1.5)).toBe(true);
   expect(await get(page, 'playbackRate')).toBe(1.5);

@@ -342,6 +342,8 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 
 ### ADR-029 — A frame step is proven, or called approximate
 
+**M5.5 amendment.** See [ADR-033](#adr-033--verify-live-targets-before-timestamp-navigation) for the current contract. The original decision follows for context.
+
 - **Status** Accepted for M5. Chosen by the implementing agent, open to maintainer review
 - **Date** 2026-12-26
 - **Context** Chrome has no frame command and does not tell the frame rate. Adding 1/30 of a second skips or repeats frames in most files.
@@ -354,6 +356,8 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 
 ### ADR-030 — The site owns its picture
 
+**M5.5 amendment.** See [ADR-033](#adr-033--verify-live-targets-before-timestamp-navigation) for the current contract. The original decision follows for context.
+
 - **Status** Accepted for M5. Chosen by the implementing agent, open to maintainer review
 - **Date** 2026-12-26
 - **Options considered** A style sheet, a wrapper element, the separate `rotate` and `scale` properties, or inline `filter` and `transform`.
@@ -364,6 +368,8 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Reconsider when** Real sites show that letting go is too eager
 
 ### ADR-031 — A bookmark names a page and proves the player
+
+**M5.5 amendment.** See [ADR-033](#adr-033--verify-live-targets-before-timestamp-navigation) for the current contract. The original decision follows for context.
 
 - **Status** Accepted for M5. Chosen by the implementing agent, open to maintainer review
 - **Date** 2026-12-26

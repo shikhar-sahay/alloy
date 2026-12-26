@@ -172,7 +172,7 @@ export class TabRegistry {
   async navigate(
     target: MediaTarget,
     time: number,
-    beforeDispatch: () => Promise<void> = async () => {},
+    beforeDispatch?: () => Promise<() => void>,
   ): Promise<void> {
     const operation = Symbol();
     this.navigation.set(target.tabId, operation);
@@ -180,8 +180,9 @@ export class TabRegistry {
       const { element } = await this.sample(target);
       if (!Number.isFinite(time) || !element.seekable.some(({ start, end }) => time >= start && time <= end))
         throw new AlloyError('seek-failed');
-      await beforeDispatch();
+      const validate = await beforeDispatch?.();
       if (this.navigation.get(target.tabId) !== operation) throw new AlloyError('cancelled');
+      validate?.();
       await this.command(target, 'seek-exact', time);
       if (this.navigation.get(target.tabId) !== operation) throw new AlloyError('cancelled');
     } finally {

@@ -259,6 +259,69 @@ test('a replacement with the same duration requires selection, and a stale choic
   expect(asked.filter((args) => args.includes('seek-exact'))).toHaveLength(1);
 });
 
+test('timestamp navigation discards a request superseded while sampling the player', async () => {
+  await open();
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sampled = false;
+  fake.answer(async (_, args) => {
+    if (!args.length) {
+      if (!sampled) {
+        sampled = true;
+        await delayed;
+      }
+      return report();
+    }
+    asked.push(args);
+    return { ok: true, changed: true, report: report() };
+  });
+  const earlier = fake.send('media.command', { target, action: 'seek-exact', value: 3 });
+  await vi.waitFor(() => expect(sampled).toBe(true));
+  try {
+    expect(await fake.send('media.command', { target, action: 'seek-exact', value: 5 })).toMatchObject({
+      ok: true,
+    });
+  } finally {
+    release();
+  }
+  expect(await earlier).toMatchObject({ code: 'cancelled' });
+  expect(asked).toEqual([['m1', 'seek-exact', 5]]);
+});
+
+test('reset invalidates a remembered profile while its storage read is delayed', async () => {
+  fake.local.data.playback = {
+    version: 2,
+    sites: [{ origin: 'https://a.test', rate: 1.5, pitch: true, look: null }],
+    bookmarks: [],
+  };
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let reading = false;
+  const get = fake.local.get;
+  vi.spyOn(fake.local, 'get').mockImplementation(async (key) => {
+    const snapshot = await get(key);
+    if (key === 'playback' && !reading) {
+      reading = true;
+      await delayed;
+    }
+    return snapshot;
+  });
+  await open();
+  await vi.waitFor(() => expect(reading).toBe(true));
+  try {
+    expect(await fake.send('settings.reset')).toMatchObject({ ok: true });
+  } finally {
+    release();
+  }
+  await quiet();
+  expect(kept()?.sites).toEqual([]);
+  expect(asked).toEqual([]);
+});
+
 test('installation migration rewrites legacy addresses without dropping useful records', async () => {
   fake.local.data.playback = {
     version: 1,

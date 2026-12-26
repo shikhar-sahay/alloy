@@ -188,6 +188,7 @@ export const play = (page: Page) =>
 interface Options {
   /** Loads a copy of the build that already holds site access, because Chrome's own prompt cannot be automated. */
   allSites: boolean;
+  grantedSites: string[];
   /** The same for Chrome's download manager. permission.spec.ts answers the real prompt instead. */
   mayDownload: boolean;
 }
@@ -213,16 +214,17 @@ export const launch = (profile: string, extension: string) =>
 
 export const test = base.extend<Options & { alloy: Alloy }>({
   allSites: [false, { option: true }],
+  grantedSites: [[], { option: true }],
   mayDownload: [false, { option: true }],
-  alloy: async ({ allSites, mayDownload }, provide) => {
+  alloy: async ({ allSites, grantedSites, mayDownload }, provide) => {
     const dir = mkdtempSync(join(tmpdir(), 'alloy-'));
     const extension = join(dir, 'extension');
     cpSync(DIST, extension, { recursive: true });
-    if (allSites || mayDownload) {
+    if (allSites || grantedSites.length || mayDownload) {
       const file = join(extension, 'manifest.json');
       const manifest = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-      if (allSites) {
-        manifest.host_permissions = manifest.optional_host_permissions;
+      if (allSites || grantedSites.length) {
+        manifest.host_permissions = allSites ? manifest.optional_host_permissions : grantedSites;
         delete manifest.optional_host_permissions;
       }
       if (mayDownload) {

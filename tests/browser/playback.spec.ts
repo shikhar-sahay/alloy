@@ -200,6 +200,16 @@ test('when the site sets the picture itself, the site wins', async ({ alloy }) =
   expect(await film(tab).getAttribute('style')).toBe('transform: scale(0.5);');
   const plain = { brightness: 1, contrast: 1, saturation: 1, rotation: 0, mirror: false } as const;
   expect(await send(alloy, 'media.look', { target, look: { ...plain, brightness: 1.5 } })).toBe(true);
+  await film(tab).evaluate((video) => {
+    const rule = document.createElement('style');
+    rule.textContent = '.fixture-recolored { filter: grayscale(0.25); }';
+    document.head.append(rule);
+    video.classList.add('fixture-recolored');
+  });
+  await expect
+    .poll(() => film(tab).evaluate((video) => getComputedStyle(video).filter))
+    .toBe('grayscale(0.25) brightness(1.5)');
+
   const siteFilter = await film(tab).evaluate((video) => {
     const value = video.style.getPropertyValue('filter');
     video.style.setProperty('filter', value, '');

@@ -25,6 +25,16 @@ The Linux recorded-output job remains the reference for physical-output-style as
 
 The prior Windows audit exercised MDN's direct HTML5 flower sample. Only this one external player is covered by the optional smoke test. YouTube, Shorts, playlists, custom players, hardware keys, actual screen readers, and macOS require separate acceptance. M4-02's latency and capture-start measurements still apply. There are no changes to gain limits, capture ownership, processor recovery, group mute, manifest permissions or direct-download transport.
 
+## Validation record
+
+- Environment: Windows 11 Home Single Language build 26300, Node 22.24.0, npm 10.9.9, Chromium 153.0.8010.12 and Chrome for Testing 116.0.5845.96. No PulseAudio recorder or Windows native compiler toolchain was available. The installed .NET launcher reported no SDK.
+- At the implementation checkpoint, the Windows allocation grew from 11 portable tests to 46 and the full 46 passed. An earlier run exposed a live-build copy race and a character-encoding regression in speed labels. The test runner now snapshots the built extension once, and the corrected label assertions passed. The follow-up adds a real tab-zoom check and raises the Windows allocation to 47.
+- `npm ci` and `npm run check` passed. The follow-up checks cover 309 unit and integration tests, documentation links, all 171 feature IDs, and the 0.5.1 production build. No feature status promotion was made; 83 Tested, five Implemented with gaps, and 83 Planned remain.
+- Chrome for Testing 116.0.5845.96 passed all three minimum-suite cases and two portable cases. These cover observed frame stepping, native PiP, window reuse across a worker restart, real Incognito refusals including download, actual 200% zoom and focus return, applied speed and stale-target/live-seek handling. The earlier stale-target teardown timeout did not recur in this run. Chromium 153 also passed the actual zoom and focus check.
+- Windows Chromium 153 loaded [MDN's direct WebM sample](https://developer.mozilla.org/shared-assets/videos/flower.webm) in the optional suite. It confirmed observed seek, 1.5x, play, pause, picture change, explicit bookmark save and native PiP. The first attempt timed out identifying a tab by title; the rerun identified the actual Chrome tab by its granted URL and passed.
+- Ready to integrate M6 against the documented contracts after the delivered revision's hosted regression checks pass. Broad compatibility and owner acceptance remain open.
+- The Linux benchmark now includes idle and ordinary-media observations and reports browser, OS, sample interval and fixture alongside its existing process measurements. The stall timer and callback cleanup have deterministic checks. No comparative Windows CPU or recorded-audio result is claimed.
+
 ## Owner acceptance
 
 Review the retained address and try opening a bookmark after a playlist or source change. Verify explicit player selection, announcing success or refusal, and focus return after closing the save dialog. Verify native toolbar and docked-panel activation on supported Chrome versions. Check focus, zoom and speech output with the owner's screen reader. Use the Linux recorded suite and the procedure in [Testing](../TESTING.md) for comparable audio and performance evidence.

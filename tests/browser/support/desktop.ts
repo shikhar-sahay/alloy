@@ -41,6 +41,7 @@ export default async function setup(): Promise<() => void> {
 }
 
 async function setupPlatform(): Promise<() => void> {
+  if (process.env.ALLOY_BROWSER_SUITE === 'real') return () => undefined;
   if (process.platform !== 'linux' || (process.env.ALLOY_BROWSER_SUITE ?? 'linux') !== 'linux') {
     const servers = await startFixtures();
     return () => {

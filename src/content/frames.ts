@@ -61,12 +61,12 @@ export class FrameStepper {
     const present = (time: number) => this.present(el, time, signal);
     const from = await present(el.currentTime);
     if (!valid()) return 'cancelled';
-    if (from === null) return this.guess(el, direction);
+    if (from === null) return this.guess(el, direction, signal);
     if (direction < 0) {
       if (from < BEFORE) return null;
       const reached = await present(from - BEFORE);
       if (!valid()) return 'cancelled';
-      return reached === null ? this.guess(el, direction) : reached < from ? 'exact' : null;
+      return reached === null ? this.guess(el, direction, signal) : reached < from ? 'exact' : null;
     }
     const known = this.spacing.get(el);
     let checks = 0;
@@ -99,11 +99,33 @@ export class FrameStepper {
     return null;
   }
 
-  private guess(el: HTMLVideoElement, direction: 1 | -1): StepResult {
+  private async guess(el: HTMLVideoElement, direction: 1 | -1, signal: AbortSignal): Promise<StepResult> {
     const wanted = el.currentTime + direction * (this.spacing.get(el) ?? USUAL_FRAME);
-    if (wanted < 0 || wanted > el.duration) return null;
-    el.currentTime = wanted;
-    return Math.abs(el.currentTime - wanted) <= SEEK_TOLERANCE ? 'approximate' : null;
+    const ranges = el.seekable;
+    if (
+      !Array.from({ length: ranges.length }, (_, i) => i).some(
+        (i) => wanted >= ranges.start(i) && wanted <= ranges.end(i),
+      )
+    )
+      return null;
+
+    let finish: () => void = () => undefined;
+    const settled = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const timer = setTimeout(finish, SHOW_WAIT);
+    el.addEventListener('seeked', finish, { once: true });
+    signal.addEventListener('abort', finish, { once: true });
+    try {
+      if (signal.aborted) return 'cancelled';
+      el.currentTime = wanted;
+      if (el.seeking) await settled;
+      return !el.seeking && Math.abs(el.currentTime - wanted) <= SEEK_TOLERANCE ? 'approximate' : 'failed';
+    } finally {
+      clearTimeout(timer);
+      el.removeEventListener('seeked', finish);
+      signal.removeEventListener('abort', finish);
+    }
   }
 
   /** Seeks, and answers with the time of the frame Chrome then puts on the screen. */

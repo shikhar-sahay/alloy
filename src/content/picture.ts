@@ -31,8 +31,14 @@ interface Held {
 export class Pictures {
   private readonly held = new Map<HTMLVideoElement, Held>();
   private readonly styles = new MutationObserver((records) => {
-    for (const el of new Set(records.map((r) => r.target)))
-      if (el instanceof HTMLVideoElement) this.checkOwner(el);
+    const restyled = new Set(
+      records.filter((record) => record.attributeName === 'class').map((record) => record.target),
+    );
+    for (const el of new Set(records.map((r) => r.target))) {
+      if (!(el instanceof HTMLVideoElement)) continue;
+      if (restyled.has(el)) this.rebase(el);
+      else this.checkOwner(el);
+    }
   });
   // A picture on its side has to fit again when its room changes.
   private readonly sizes = new ResizeObserver((entries) => {
@@ -69,15 +75,10 @@ export class Pictures {
         hadStyle: el.hasAttribute('style'),
         written: { ...original },
       });
-      this.styles.observe(el, { attributeFilter: ['style'] });
+      this.styles.observe(el, { attributeFilter: ['style', 'class'] });
       this.sizes.observe(el);
     }
-    const expected = this.write(el);
-    const computed = getComputedStyle(el);
-    const shown =
-      expected !== null &&
-      (expected.filter === null || canonicalFilter(expected.filter) === canonicalFilter(computed.filter)) &&
-      (expected.transform === null || sameTransform(expected.transform, computed.transform));
+    const shown = this.writeAndVerify(el);
     if (!shown) this.reset(el);
     return shown;
   }
@@ -96,6 +97,32 @@ export class Pictures {
 
   resetAll(): void {
     this.sweep(() => false);
+  }
+
+  private rebase(el: HTMLVideoElement): void {
+    this.checkOwner(el);
+    const held = this.held.get(el);
+    if (!held) return;
+    for (const property of PROPERTIES) {
+      restore(el, property, held);
+      held.written[property] = inline(el, property);
+    }
+    const computed = getComputedStyle(el);
+    held.site = { filter: computed.filter, transform: computed.transform };
+    if (!this.writeAndVerify(el)) {
+      this.reset(el);
+      this.changed();
+    }
+  }
+
+  private writeAndVerify(el: HTMLVideoElement): boolean {
+    const expected = this.write(el);
+    if (!expected) return false;
+    const computed = getComputedStyle(el);
+    return (
+      (expected.filter === null || canonicalFilter(expected.filter) === canonicalFilter(computed.filter)) &&
+      (expected.transform === null || sameTransform(expected.transform, computed.transform))
+    );
   }
 
   private write(el: HTMLVideoElement): ReturnType<typeof lookStyle> | null {
@@ -129,7 +156,7 @@ export class Pictures {
     // An observer cannot stop watching a single element.
     const pending = this.styles.takeRecords();
     this.styles.disconnect();
-    for (const other of this.held.keys()) this.styles.observe(other, { attributeFilter: ['style'] });
+    for (const other of this.held.keys()) this.styles.observe(other, { attributeFilter: ['style', 'class'] });
     for (const { target } of pending) if (target instanceof HTMLVideoElement) this.checkOwner(target);
   }
 }

@@ -1,14 +1,31 @@
 // What volume control costs, read from the processes themselves. Measurements, not targets: the limits only
 // catch a serious regression, because the numbers depend on the machine. docs/findings/ALLOY-M4.md keeps them.
 import { readdirSync, readFileSync } from 'node:fs';
+import { availableParallelism, release } from 'node:os';
+import type { TestInfo } from '@playwright/test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Processing } from '../../src/core/sound.ts';
-import { expect, test } from './support/alloy.ts';
+import { expect, test, type Alloy } from './support/alloy.ts';
 import { command, player, play, send } from './support/film.ts';
 
 const SECONDS = 6;
 /** Linux counts processor time in hundredths of a second. */
 const TICKS = 100;
+
+function recordRun(alloy: Alloy, info: TestInfo, fixture: string, seconds: number): void {
+  info.annotations.push({
+    type: 'measurement-environment',
+    description: JSON.stringify({
+      browser: alloy.context.browser()?.version(),
+      platform: process.platform,
+      kernel: release(),
+      logicalCpus: availableParallelism(),
+      fixture,
+      seconds,
+      method: '/proc process ticks and anonymous resident memory; dedicated test browser',
+    }),
+  });
+}
 
 /** The process that holds Alloy's pages, sound included, and the one that plays Chrome's sound. */
 const KINDS = { alloy: '--extension-process', output: 'audio.mojom.AudioService' } as const;
@@ -46,10 +63,13 @@ async function cost() {
 test('processor time and memory, by number of tabs and by feature', async ({ alloy }, info) => {
   test.setTimeout(240_000);
   const results: Record<string, Awaited<ReturnType<typeof cost>>> = {};
-  const tabs = [];
-  for (const hz of [440, 1000, 1700, 3000]) tabs.push(await alloy.tone(hz));
+  recordRun(alloy, info, 'Local looping synthetic tones at 440, 1000, 1700 and 3000 Hz', SECONDS);
   // Settings shows no meters, so this is the sound alone.
   const panel = await alloy.panel('Settings');
+  results['idle, Settings open'] = await cost();
+  const tabs = [await alloy.tone(440)];
+  results['one ordinary media tab'] = await cost();
+  for (const hz of [1000, 1700, 3000]) tabs.push(await alloy.tone(hz));
   results['no volume control'] = await cost();
   for (const [i, tab] of tabs.entries()) {
     await alloy.capture(tab);
@@ -132,6 +152,7 @@ test.describe('playback tools', () => {
       };
     };
     const results: Record<string, unknown> = {};
+    recordRun(alloy, info, 'Local known-frame video, 160 by 90 pixels, six seconds', 10);
     await command(alloy, target, 'loop', 1);
     await play(tab);
     results['whole video, six seconds, repeated by Chrome'] = await measure();

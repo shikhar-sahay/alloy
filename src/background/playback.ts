@@ -209,6 +209,7 @@ export class PlaybackCoordinator {
   ): Promise<void> {
     await this.tabs.navigate(target, bookmark.time, async () => {
       await this.checkPage(operation, target.tabId, url);
+      return () => this.requireCurrent(operation);
     });
     this.requireCurrent(operation);
   }

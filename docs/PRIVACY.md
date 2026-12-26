@@ -109,12 +109,12 @@ Reviewed on 2026-12-26.
 | --- | --- |
 | What is new in permanent storage? | Bookmarks and remembered playback, in one versioned record. Up to eight speeds and a switch for playback keys join the settings. |
 | What is in a bookmark? | The reviewed web origin and path, page title, media kind, timestamp, length and time saved. Alloy removes credentials, queries and fragments. A path or title can still contain private information. Older records are migrated to this address policy. |
-| What is left out of the address? | The fragment, user name and password, tracking parameters, parameters whose name suggests a sign-in, a person or a secret, and any value longer than 64 characters or with unusual ones. A secret inside the path itself would be kept. The list shows the address, so the user can see it. |
+| What is left out of the address? | All query parameters, fragments and embedded URL credentials. A private identifier in a path can remain. The save review shows the retained address. |
 | What is in remembered playback? | The origin of the site, a speed, a pitch setting and the picture values. No titles, pages, times or visits. |
 | Can either be written by accident? | No. Each needs its own press. The worker reads the player and asks Chrome for the page at that moment, and refuses if the page changed in between. |
 | Is this a history? | No. Nothing is recorded by playing, seeking or visiting. Positions are not remembered on their own. |
 | How long is it kept? | Until the user deletes it: 200 bookmarks and 100 sites at most. A full list refuses and never drops an old entry. Deletion is immediate. Reset forgets the sites and keeps bookmarks, and says so. |
-| Incognito? | Nothing is saved from there. What was remembered for a site in a normal window does apply, as with sound since M4, and leaves no record. |
+| Incognito? | Bookmark and remembered playback writes are refused. Remembered speed and picture profiles apply only in ordinary top-level documents. |
 | What can a site notice? | Its video's inline style, speed and position, as with any change. A site could tell that something changed the picture. |
 | What does opening a bookmark do? | It opens the kept address in a tab, like a link the user presses. Alloy can seek the original live media instance when it can verify it. Otherwise it opens the saved web address and asks you to select a player before seeking. |
 | Does the floating window leave traces? | Chrome lists extension windows in its history. The window's title is always “Alloy controls”, and its address holds a tab number that means nothing after Chrome closes. |
