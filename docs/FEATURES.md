@@ -18,7 +18,7 @@ Every entry is **Planned** unless it appears in the [implementation record](#imp
 
 ## Implementation record
 
-The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups`, `downloads` and `sound` exist in all three, `dsp` in unit and browser, and `reliability` in integration and browser. The portable M2-02 tests use local fixtures and render both production extension entry points.
+The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups`, `downloads` and `sound` exist in all three, `playback` too, `dsp` in unit and browser, and `reliability` in integration and browser. The portable M2-02 tests use local fixtures and render both production extension entry points.
 
 | State | Meaning |
 | --- | --- |
@@ -77,13 +77,28 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | EQ-013 · Per-site processing | Tested | `background/preferences.ts`, `ui/components/strip.tsx` | sound | Same record as AUD-005. Never starts capture. Saved only after Chrome confirms the tab |
 | EQ-014 · Audio visualization | Tested | `offscreen/meters.ts`, `ui/components/tone.tsx` | sound | Forty bands of one signal at a time, behind its curve |
 | EQ-015 · Profile import and export | Tested | `core/sound.ts`, `sidepanel/Mixer.tsx` | sound | Files up to 64 KB. Remembered sites are not exported |
-| VID-001 · Playback speed | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Requests 0.1×–16×. Applied speed and audible output depend on the player |
+| VID-001 · Playback speed | Tested | `content/agent.ts`, `ui/components/playback.tsx` | media, portable, playback | Requests 0.1×–16×. Applied speed and audible output depend on the player |
+| VID-002 · Remember site speed | Tested | `background/playback.ts`, `ui/components/playback.tsx` | playback, library | A start for each new media, not a rule: later changes by the page or the user stand |
+| VID-003 · Custom speed preferences | Tested | `core/settings.ts`, `ui/components/playback.tsx` | playback | Eight speeds of the user's own |
 | VID-004 · Skip forward and back | Tested | `content/agent.ts` | media | 5, 10, 15 or 30 seconds |
 | VID-005 · Video seeking | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Drag preview commits on release. Browser completion is checked within 0.35 s |
+| VID-006 · Continuous loop | Tested | `content/agent.ts` | playback | Uses the player's own repeat, which the site can change too |
+| VID-007 · A–B repeat | Tested | `content/repeat.ts`, `ui/components/playback.tsx` | playback, cost | Half a second or longer, within one stretch that can be reached. Not kept with the page |
+| VID-008 · Frame navigation | Tested | `content/frames.ts` | playback | Exact where Chrome reports the frame it shows, and says so. Otherwise about one frame, and says that. Protected and live streams were not tried |
+| VID-009 · Timestamp bookmarking | Tested | `background/playback.ts` | playback, library | See LIB-001 |
+| VID-010 · Brightness | Tested | `content/picture.ts`, `ui/components/playback.tsx` | playback | 25 to 175%. Not in Chrome's floating window |
+| VID-011 · Contrast | Tested | `content/picture.ts` | playback | As VID-010 |
+| VID-012 · Saturation | Tested | `content/picture.ts` | playback | 0 to 200%. Shown as Color |
+| VID-013 · Rotation | Tested | `content/picture.ts` | playback, together | Quarter turns, fitted to the player. Chrome ignores it when the site puts the bare video in full screen |
+| VID-014 · Mirroring | Tested | `content/picture.ts` | playback | As VID-013 |
+| VID-015 · Keyboard controls | Tested | `ui/keys.ts` | playback, floating | Work while an Alloy view has the keyboard. Can be turned off |
+| VID-016 · Per-site playback profiles | Tested | `background/playback.ts`, `background/preferences.ts` | playback, library | Speed with its pitch setting, and the picture. Each part is kept and forgotten alone. 100 sites |
 | PIP-001 · One-click Picture-in-Picture | Tested | `content/agent.ts` | media | Sites can refuse it |
-| PIP-002 · Media Centre activation | Implemented | `ui/components/source.tsx` | media | Tested from the popup, not from the docked side panel |
+| PIP-002 · Media Centre activation | Tested | `ui/components/source.tsx` | media, floating | Opened from the popup, the docked side panel and the floating controls |
+| PIP-003 · Return to source | Tested | `background/index.ts`, `floating/Floating.tsx` | floating | Focuses the tab and scrolls the player into view |
 | PIP-004 · Shortcut | Tested | `background/index.ts` | media | None known |
-| PIP-010 · Incompatible media handling | Implemented | `core/capabilities.ts` | sources, surfaces | None known |
+| PIP-006 · Floating controls | Tested | `floating/`, `background/floating.ts` | floating, surfaces, together | A window of its own for one tab at a time. Chrome does not let an extension keep it above other windows |
+| PIP-010 · Incompatible media handling | Tested | `core/capabilities.ts` | sources, floating | Covers sound, a player that turns it off, and a frame policy |
 | DLD-001 · Resource detection | Tested | `core/downloads.ts`, `content/files.ts` | downloads, portable | Discovery is passive and considers only the file the player loaded |
 | DLD-002 · Direct MP4 and WebM | Tested | `background/downloads.ts`, `content/files.ts` | downloads, portable | Same-origin files only, up to 64 MiB. The read omits credentials and refuses redirects |
 | DLD-003 · Formats and resolutions | Implemented | `content/files.ts`, `ui/components/download.tsx` | downloads, portable | The loaded file's format and resolution are verified. Selecting additional variants requires separate eligibility evidence |
@@ -92,9 +107,12 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | DLD-007 · Download history | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Kept after Chrome closes only on request. 100 entries, 30 days |
 | DLD-008 · File naming | Tested | `core/downloads.ts` | downloads | A name per file. No naming templates. Windows and macOS rules are unit-tested only |
 | DLD-013 · Unsupported explanations | Tested | `core/capabilities.ts`, `sidepanel/Downloads.tsx` | downloads | None known |
+| LIB-001 · Timestamp bookmarks | Tested | `background/playback.ts`, `core/playback.ts` | playback, library | Explicit only. 200 at most. Not in Incognito, not for live streams |
+| LIB-007 · Jump to bookmark | Tested | `background/playback.ts` | playback, library | Needs access to the page. Refuses when no player, or more than one, fits |
 | INT-001 · Toolbar popup | Tested | `popup/` | media, capture, surfaces | None known |
 | INT-002 · Side panel | Tested | `sidepanel/` | media, surfaces | The docked panel is opened in tests. Its content is tested in a window |
 | INT-004 · Browser keyboard shortcuts | Tested | `manifest.ts`, `background/index.ts` | capture, media | Chrome may leave suggested keys unassigned |
+| INT-005 · Browser media integration | Implemented | `content/agent.ts` | together | Chrome's buttons on the floating video, the site's handlers and Alloy agree. Hardware media keys are untested |
 | INT-006 · Permission flows | Tested | `ui/components/feedback.tsx`, `sidepanel/Downloads.tsx`, `background/tabs.ts` | worker, lifecycle | Chrome's prompt is answered for downloads. The site-access prompt still needs a person |
 | INT-008 · Update handling | Tested | `background/index.ts`, `core/settings.ts` | lifecycle | An unpacked build is replaced and reloaded. A Web Store update is untested |
 | INT-009 · Compatibility and error messaging | Implemented | `ui/copy.ts`, `core/errors.ts` | capture, surfaces | None known |
@@ -103,10 +121,16 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | CFG-011 · Reset all settings | Tested | `sidepanel/Settings.tsx`, `background/preferences.ts` | surfaces | Site access is removed separately |
 | CFG-013 · Permission management | Tested | `sidepanel/Settings.tsx` | worker, lifecycle | Removing site access is checked against the stand-in only |
 
-The other 101 features are Planned. Two of them belong to M4 and were looked into:
+The other 83 features are Planned. Two of them belong to M4 and were looked into:
 
 - **AUD-015 · Output device selection** Chrome shows an extension one blank device unless it holds microphone permission, and has no device picker. Alloy does not ask for the microphone, so sound follows the system's output. [ADR-026](DECISIONS.md#adr-026--no-output-device-selector-for-now)
 - **AUD-017 · Bounded gain** The limiter it waited for exists and is tested with input far above full scale. Raising the 100% ceiling also needs a decision by the maintainers. [ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)
+
+Three floating features stay M5 follow-ups. [ALLOY-M5](findings/ALLOY-M5.md#floating-players) has the evidence:
+
+- **PIP-005 · Automatic PiP** Chrome is adding this itself, for sites that register a handler since Chrome 134 and for others behind a flag since 142. Alloy would have to install a handler in the page, or duplicate the browser. By [Chrome's documentation](https://developer.chrome.com/blog/automatic-picture-in-picture-initiated-by-the-browser), not tried here.
+- **PIP-007 · Custom mini-player** Document Picture-in-Picture opens from an ordinary extension window and freezes the popup and the docked side panel.
+- **PIP-008 · Audio-only mini-player** The floating controls already work for sound. A version that stays above other windows depends on PIP-007.
 
 ## Unified Media Centre
 

@@ -35,7 +35,7 @@ Support downloads, subtitle exports, and transcript exports only for accessible 
 | `scripting` | Run the page agent where access exists | On demand, and on granted sites |
 | `tabCapture` | Take over a tab's sound for volume control | Only after the user turns it on in that tab |
 | `offscreen` | Hold the audio while no Alloy window is open | While at least one tab is captured |
-| `storage` | Settings, and the current list of media | Always |
+| `storage` | Settings, what the user asked Alloy to keep, and the current list of media | Always |
 | `sidePanel` | Show the side panel | Always |
 | Site access (`http://*/*`, `https://*/*`) | Find and control players in other tabs | **Optional.** Requested by the user with a stated reason, for one site or all, and removable in Settings |
 
@@ -100,6 +100,25 @@ Reviewed on 2026-12-25.
 M4-02 added time marks for the steps of a start. They exist only in unpacked development installs, hold step names and times, stay in memory and are cleared by the next start. Views now sign their meter requests with a random name that lives as long as the view.
 
 Output device selection was left out because Chrome lists devices only to extensions with microphone permission. [ADR-026](DECISIONS.md#adr-026--no-output-device-selector-for-now)
+
+## Review of the M5 build
+
+Reviewed on 2026-12-26.
+
+| Question | Finding |
+| --- | --- |
+| What is new in permanent storage? | Bookmarks and remembered playback, in one versioned record. Up to eight speeds and a switch for playback keys join the settings. |
+| What is in a bookmark? | The page address without personal parts, the page's title, whether it is sound or video, the time, the length and when it was saved. |
+| What is left out of the address? | The fragment, user name and password, tracking parameters, parameters whose name suggests a sign-in, a person or a secret, and any value longer than 64 characters or with unusual ones. A secret inside the path itself would be kept. The list shows the address, so the user can see it. |
+| What is in remembered playback? | The origin of the site, a speed, a pitch setting and the picture values. No titles, pages, times or visits. |
+| Can either be written by accident? | No. Each needs its own press. The worker reads the player and asks Chrome for the page at that moment, and refuses if the page changed in between. |
+| Is this a history? | No. Nothing is recorded by playing, seeking or visiting. Positions are not remembered on their own. |
+| How long is it kept? | Until the user deletes it: 200 bookmarks and 100 sites at most. A full list refuses and never drops an old entry. Deletion is immediate. Reset forgets the sites and keeps bookmarks, and says so. |
+| Incognito? | Nothing is saved from there. What was remembered for a site in a normal window does apply, as with sound since M4, and leaves no record. |
+| What can a site notice? | Its video's inline style, speed and position, as with any change. A site could tell that something changed the picture. |
+| What does opening a bookmark do? | It opens the kept address in a tab, like a link the user presses. Only web addresses that would also be kept today are opened. |
+| Does the floating window leave traces? | Chrome lists extension windows in its history. The window's title is always “Alloy controls”, and its address holds a tab number that means nothing after Chrome closes. |
+| New permissions? External requests? | None, and none. |
 
 ## Release review
 

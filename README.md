@@ -12,11 +12,15 @@
 | --- | --- |
 | ![Alloy Mixer with one tab in focus and another turned down](docs/assets/screenshots/m4-mixer.png) | ![Equalizer and compression for one tab, with its live spectrum](docs/assets/screenshots/m4-equalizer.png) |
 | ![Alloy side panel controlling two playing videos at once](docs/assets/screenshots/m3-overview.png) | ![Alloy Downloads view with verified MP4 and WebM saves](docs/assets/screenshots/m3-02-downloads.png) |
+| ![Speed, timeline and picture controls for one video](docs/assets/screenshots/m5-playback.png) | ![Floating controls for a playing video](docs/assets/screenshots/m5-floating.png) |
 
 *Browser captures of the built extension with owned media fixtures.*
 
 - **Find what is playing** in the current tab, or in every tab once you allow site access.
 - **Control it from one place.** Play, pause, seek within the source's available timeline, request a speed from 0.1× to 16×, open Picture-in-Picture, or jump to the tab.
+- **Watch it your way.** Repeat a part between two marks, step frame by frame, and adjust brightness, contrast, color, rotation and mirroring. One press brings the original back.
+- **Pick up where you were.** Bookmark a moment, and let Alloy remember a speed or picture for a site. Nothing is kept unless you ask.
+- **Keep controls at hand.** A small window holds the controls of one tab, and single keys work in every Alloy view.
 - **Act on several tabs at once.** Pause all, resume what you paused, and mute as a group. Alloy says which players did not follow, and leaves tabs you had already muted alone.
 - **Previous and next**, on sites that offer them. Off until you turn it on.
 - **Save direct files.** When a page plays a video from a single MP4 or WebM file, save it through Chrome with progress, cancel and a safe name. Streams and protected media are explained, not extracted.
@@ -37,7 +41,7 @@ Music, video, and meetings compete for attention across tabs. Each site has its 
 | --- | --- |
 | **Toolbar popup** | See what’s playing, pause or mute a source, adjust managed volume, or open Picture-in-Picture. |
 | **Persistent side panel** | Mix tabs, tune playback, work with subtitles and transcripts, manage downloads, and set site preferences. |
-| **Floating mini-player** | Keep an eligible source visible while multitasking, with focused controls and a route back to its tab. |
+| **Floating video and controls** | Keep an eligible video on top while multitasking, with compact controls in a window of their own and a route back to its tab. |
 
 Each surface starts with the current source and its common controls. Detailed controls appear when needed, and context carries into the workspace as you move from a quick action to a longer task. [Design direction](docs/DESIGN.md)
 
@@ -51,15 +55,15 @@ Each surface starts with the current source and its common controls. Detailed co
 
 ## Planned capabilities
 
-The table describes the whole product as intended. [Seventy of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
+The table describes the whole product as intended. [Eighty-eight of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
 
 | Area | Product direction |
 | --- | --- |
 | [Unified Media Centre](docs/FEATURES.md#unified-media-centre) | Discover accessible media across tabs, display metadata and playback state, control individual sources or groups, and jump to the source tab. |
 | [Advanced Audio Mixer](docs/FEATURES.md#advanced-audio-mixer) | Independent tab and master volume for managed sources, native tab mute, focus, ducking, loudness management, stereo balance, and level meters. |
 | [Equalizer and audio processing](docs/FEATURES.md#equalizer-and-audio-processing-engine) | Multi-band EQ, built-in and custom profiles, per-tab processing, compression, normalization, and clipping protection. |
-| [Advanced video playback](docs/FEATURES.md#advanced-video-playback) | Speed, seeking, loops, A–B repeat, timestamp bookmarks, and reversible appearance controls. **Exploratory:** frame navigation. |
-| [Picture-in-Picture and mini-player](docs/FEATURES.md#picture-in-picture-and-mini-player) | Native PiP with eligible controls and return to source. **Exploratory:** automatic PiP, custom floating controls, and an audio-only mini-player. |
+| [Advanced video playback](docs/FEATURES.md#advanced-video-playback) | Speed, seeking, loops, A–B repeat, frame steps, timestamp bookmarks, and reversible appearance controls. |
+| [Picture-in-Picture and mini-player](docs/FEATURES.md#picture-in-picture-and-mini-player) | Native PiP, floating controls and return to source. **Exploratory:** automatic PiP, a mini-player that stays on top, and an audio-only one. |
 | [Download manager](docs/FEATURES.md#download-manager) | Authorized direct files, discoverable formats, progress, queues, and history. **Exploratory:** eligible segmented streams, remuxing, audio export, and conversion. |
 | [Subtitle management](docs/FEATURES.md#subtitle-management) | Accessible track and language selection, authorized SRT and VTT export, conversion, timing, and appearance. **Exploratory:** dual-language and floating captions. |
 | [Transcript workspace](docs/FEATURES.md#transcript-workspace) | Search accessible transcripts, navigate segments, seek through timestamps, and link passages to bookmarks. |
@@ -108,7 +112,7 @@ flowchart TD
 | **M3-02** | Independent audit and download hardening | [Validation and open items](docs/findings/ALLOY-M3-02.md) |
 | **M4** | Audio engine, equalizer and mixer | Complete within verified scope, see [findings](docs/findings/ALLOY-M4.md) |
 | **M4-02** | Audio reliability and performance | Complete, owner acceptance pending, see [findings](docs/findings/ALLOY-M4-02.md) |
-| **M5** | Advanced playback | Planned |
+| **M5** | Advanced playback and floating players | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M5.md) |
 | **M6** | Downloads, subtitles, and transcripts | Planned |
 | **M7** | Intelligent utilities and personalization | Planned |
 | **M8** | Product refinement | Planned |

@@ -111,6 +111,10 @@ Verify group and track commands, restrict file saving to a credentialless direct
 - **Exclusions** Universal frame-accurate seeking and unvalidated floating render paths.
 - **Outstanding risks** Activation, live seekable ranges, timing precision and site layout conflicts.
 
+### ALLOY-M5 — Advanced playback and floating players
+
+**Complete within verified scope, with owner acceptance pending.** Delivered VID-002, 003 and 006 to 016, PIP-003 and 006, LIB-001 and 007, and completed PIP-002 and 010. INT-005 awaits hardware media keys. PIP-005, 007 and 008 stay follow-ups, with the reasons recorded. No real site has been tried. [Findings](findings/ALLOY-M5.md)
+
 ## M6 — Downloads, Subtitles and Transcripts
 
 - **Objective** Support authorized resource and text-track workflows.

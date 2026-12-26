@@ -1,6 +1,6 @@
 # Security
 
-Alloy is in early development and has not been released. Review these requirements before changing permissions or a runtime boundary. The [M2](docs/PRIVACY.md#review-of-the-m2-build), [M3](docs/PRIVACY.md#review-of-the-m3-build) and [M4](docs/PRIVACY.md#review-of-the-m4-build) reviews record how the current build meets them.
+Alloy is in early development and has not been released. Review these requirements before changing permissions or a runtime boundary. The [M2](docs/PRIVACY.md#review-of-the-m2-build), [M3](docs/PRIVACY.md#review-of-the-m3-build), [M4](docs/PRIVACY.md#review-of-the-m4-build) and [M5](docs/PRIVACY.md#review-of-the-m5-build) reviews record how the current build meets them.
 
 ## Vulnerability reporting
 

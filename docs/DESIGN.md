@@ -122,9 +122,15 @@ Activity uses one word per source, from reported state, with muted and volume co
 
 Loading, empty, permission needed, activation needed, starting, active, muted, interrupted, left the site, failed, live, still loading, and not responding are all designed. `tests/browser/surfaces.spec.ts` renders most of them and saves screenshots to `test-results/screens`.
 
+### Playback tools
+
+Speed, Timeline and Picture are one line each below the player, and say what is set while they are closed. The popup has the same three. Bookmarks live in the side panel, where their list has room, and the button that saves one is on every player. No new top-level view was added.
+
+The floating controls keep to identity, position, transport, speed, Picture-in-Picture and volume.
+
 ### Accessibility
 
-axe finds no violations against WCAG 2.2 A and AA in the tested popup and side-panel states, in both themes. Keyboard order, visible focus, names and reduced motion are tested. A screen reader has not been tried by a person.
+axe finds no violations against WCAG 2.2 A and AA in the tested popup, side-panel and floating states, in both themes. Keyboard order, visible focus, names and reduced motion are tested. A screen reader has not been tried by a person.
 
 ### Known design limits
 

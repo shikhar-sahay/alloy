@@ -1,12 +1,12 @@
 # Architecture
 
-How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M4-02](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
+How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M5](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
 
 ## Runtime
 
 ```mermaid
 flowchart TD
-  UI["Popup and side panel"] -->|Requests| Worker["Service worker"]
+  UI["Popup, side panel and floating controls"] -->|Requests| Worker["Service worker"]
   Worker -->|Writes| Session["Session storage: media and capture state"]
   Worker -->|Writes| Local["Local storage: settings"]
   Session -->|Change events| UI
@@ -26,10 +26,10 @@ flowchart TD
 | Context | Code | Owns | Never does |
 | --- | --- | --- | --- |
 | Service worker | `src/background/` | Shared state, settings, permission follow-up, every decision to start or end capture | Hold audio, or assume it stays alive |
-| Page agent | `src/content/agent.ts` | References to media elements in one frame | Change page markup, or act on an element it was not told to |
+| Page agent | `src/content/agent.ts` | References to media elements in one frame, the repeats running there, and the inline style of a video whose picture it changed | Change anything else on a page, or act on an element it was not told to |
 | Track script | `src/content/tracks.ts` | References to two handlers the page gave Chrome | Hold privileges, or talk to the extension |
 | Audio page | `src/offscreen/` | Streams, the audio graph, the limiter, live measurements | Decide anything, touch settings, or keep samples |
-| Popup and side panel | `src/popup/`, `src/sidepanel/`, `src/ui/` | UI-only state, such as the selected source or a slider being dragged | Keep their own copy of media state |
+| Popup, side panel and floating controls | `src/popup/`, `src/sidepanel/`, `src/floating/`, `src/ui/` | UI-only state, such as the selected source or a slider being dragged | Keep their own copy of media state |
 | Shared contracts | `src/core/` | Types, message contracts, validation, capabilities, settings schema, source ordering | Import from any other folder |
 
 The build makes two passes. Extension pages, the worker and the audio worklet are ES modules. The page agent and the track script are classic scripts, because `chrome.scripting` cannot inject modules. See `scripts/build.ts`.
@@ -46,6 +46,9 @@ The build makes two passes. Extension pages, the worker and the audio worklet ar
 | Downloads | Chrome. Worker (`DownloadCoordinator`) restates its records | `storage.session`, and `storage.local` if the user keeps the list |
 | Settings, with the tone of the mix | Worker (`Preferences`) | `storage.local`, versioned |
 | Sound profiles and remembered sites | Worker (`Preferences`) | `storage.local`, under its own versioned key |
+| Remembered speeds and pictures, bookmarks | Worker (`PlaybackCoordinator` decides, `Preferences` writes) | `storage.local`, under its own versioned key |
+| Marks of a repeated part, a changed picture | Page agent. Reports restate them | The page, until its media changes |
+| The last bookmark that was opened, and how it went | Worker (`PlaybackCoordinator`) | `storage.session` |
 | Levels and frequencies | Audio page measures, views draw | Nowhere. Each reading replaces the one before |
 | Permissions | Chrome | Read with `chrome.permissions`, mirrored for views |
 | View-only state | React components | Memory |
@@ -61,9 +64,10 @@ The build makes two passes. Extension pages, the worker and the audio worklet ar
 
 | Receiver | Requests | Accepted from |
 | --- | --- | --- |
-| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.sound`, `tab.focus`, `focus.set`, `profile.save`, `profile.delete`, `profile.import`, `site.save`, `site.forget`, `media.command`, `group.playback`, `group.mute`, `download.start`, `download.refresh`, `download.cancel`, `download.show`, `download.clear`, `settings.update`, `settings.reset` | Popup and side panel |
+| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.sound`, `tab.focus`, `focus.set`, `profile.save`, `profile.delete`, `profile.import`, `site.save`, `site.forget`, `media.command`, `media.range`, `media.look`, `media.source`, `playback.keep`, `playback.forget`, `bookmark.add`, `bookmark.open`, `bookmark.delete`, `floating.open`, `group.playback`, `group.mute`, `download.start`, `download.refresh`, `download.cancel`, `download.show`, `download.clear`, `settings.update`, `settings.reset` | Popup, side panel and floating controls |
 | Worker | `agent.report` | Page agents |
 | Worker | `audio.ended` | Audio page |
+| Page agent | `release` | Worker, over `chrome.tabs.sendMessage` |
 | Audio page | `audio.prepare`, `audio.attach`, `audio.detach`, `audio.volume`, `audio.mute`, `audio.sound`, `audio.duck`, `audio.master`, `audio.list` | Worker |
 
 Page agents carry the extension's id, so senders are identified by the URL Chrome supplies. The tab, frame and document of a report also come from Chrome, never from the report.
@@ -79,6 +83,32 @@ To add a request, add it to the contract. The compiler then requires a handler.
 - A target is a tab, a `documentId` and an element id. The agent rotates the id when the media resource changes and discards detached references. Discovery ranks playing, usable and visible players, using recent playback to break ties.
 - Commands go through `chrome.scripting.executeScript`. Chrome checks the grant again each time, and a click in Alloy counts as a user action in the page, which playback and Picture-in-Picture need.
 - The agent clamps seeks to the nearest reachable range and waits for browser completion. It reads back playback and rate outcomes. The worker applies the result snapshot before it acknowledges the command and prefers newer frame observations over older scan data.
+
+## Playback tools
+
+- **Repeat** `content/repeat.ts` aims one timer at the end mark and corrects it with the player's own events. Its seeks are not reported one by one: views know the range and work out the position. Seeking past the end on purpose leaves the range alone until playback is back inside it. After three refused moves it gives up and says so. [ADR-028](DECISIONS.md#adr-028--repeats-frames-and-pictures-live-in-the-page-agent)
+- **Frames** `content/frames.ts` seeks and reads which frame Chrome then shows. A step counts as exact only if the frame just before the new one is the one it started from. [ADR-029](DECISIONS.md#adr-029--a-frame-step-is-proven-or-called-approximate)
+- **Picture** `content/picture.ts` writes `filter` and `transform` in the inline style of one video, on top of what the site's styles come to. Reset puts the inline values back exactly. If the site writes one of the two, the site wins and Alloy lets go. [ADR-030](DECISIONS.md#adr-030--the-site-owns-its-picture)
+- **Letting go** Repeats and pictures end when the media changes, the element leaves the page, site access is withdrawn, or the extension is updated or removed. For the last case the agent checks every five seconds, only while it holds something.
+- **Remembered sites** The registry announces each player that becomes usable. The coordinator sends it the site's record, and the agent applies that once per media.
+- **Bookmarks** hold a reduced page address, title, kind, time and length. Opening one finds the page or opens it, and seeks only if exactly one player fits. [ADR-031](DECISIONS.md#adr-031--a-bookmark-names-a-page-and-proves-the-player)
+
+## Floating players
+
+The floating video is Chrome's own Picture-in-Picture. The floating controls are an ordinary extension window for one tab, `floating.html?tab=<id>`. It reads the same shared state as the other views and owns nothing. There is one, found through `chrome.runtime.getContexts`, so a restarted worker cannot open a second. [ADR-032](DECISIONS.md#adr-032--chrome-floats-the-video-and-a-window-of-alloys-own-holds-the-controls)
+
+| Event | Floating video | Floating controls |
+| --- | --- | --- |
+| Pause, end | Stays | Show it |
+| New media in the same player | Stays | Follow it |
+| Navigation | Chrome closes it | Say that no player is there, and follow the next one |
+| Tab closes | Chrome closes it | Say so, and offer to close |
+| Closed by the user | Playback goes on | Playback goes on |
+| Another one is asked for | Chrome moves to the new video | The same window turns to the new tab |
+| Worker restarts | Not affected | Not affected |
+| Extension updates | Stays | Chrome closes the window |
+| Access withdrawn | Stays | Say that no player is there |
+| Full screen | Chrome closes it | Not affected |
 
 ## Group actions
 
@@ -106,7 +136,7 @@ any active state, no record in Chrome or no permission -> unknown
 
 ## Capabilities
 
-`src/core/capabilities.ts` is the only place that decides what can be done. Each answer is `supported`, `unsupported`, `permission-required`, `activation-required`, `unavailable` or `error`, with a reason in plain words that views display. Element capabilities (play, pause, seek, rate, Picture-in-Picture, subtitles) are separate from tab capabilities (discovery, mute, capture, processing), because a tab that only uses Web Audio can be mixed but not paused.
+`src/core/capabilities.ts` is the only place that decides what can be done. Each answer is `supported`, `unsupported`, `permission-required`, `activation-required`, `unavailable` or `error`, with a reason in plain words that views display. Element capabilities (play, pause, seek, rate, repeat, frame steps, picture, Picture-in-Picture, subtitles, bookmarks) are separate from tab capabilities (discovery, mute, capture, processing), because a tab that only uses Web Audio can be mixed but not paused.
 
 ## Audio lifecycle
 
@@ -171,12 +201,11 @@ No folders exist for these yet. Add them with their first working feature.
 | Media Centre | Search, filters and pins work on the list from `listSources`. |
 | Audio mixer | Further processing goes into `Strip` in `offscreen/dsp.ts`, before the three levels. An output selector would call `setSinkId` on the one audio context. |
 | Amplification | Raise the range of volume in `core/messaging.ts` once ADR-022 is revisited. The limiter is already behind it. |
-| Advanced video | New agent actions and element capabilities. Appearance changes must be reversible and removed with the agent. |
-| Picture-in-Picture | Document Picture-in-Picture needs its own page or tab as opener. Test that before designing the mini-player. |
 | Downloads | A queue decides when `DownloadCoordinator.start` runs. Segmented streams and conversion need their own review, and must not widen `judgeFile` for direct files. |
 | Subtitles and transcripts | Agent requests that return cues on demand, and pure parsers in `core`. Cues do not belong in the shared state. |
 | Automation | A worker module reacting to `StateStore` changes, using `chrome.alarms` for time. Rules may never start capture. Audio rules can call `FocusCoordinator.set` and `setSound`. |
-| Library and sessions | IndexedDB behind one owner in the worker, opt-in, with deletion from the first version. |
+| Mini-player on top | Document Picture-in-Picture opens from the floating controls window and from nowhere else in Alloy. |
+| Library and sessions | Names, notes and groups extend the bookmark record in `core/playback.ts`, with a new version. History needs its own opt-in. |
 | Local player | An extension page that reuses the agent's element handling directly. |
 | Personalization | Separate storage keys with the same validation and migration approach. |
 | Command palette | A side-panel view over the same `call` functions the buttons use. |

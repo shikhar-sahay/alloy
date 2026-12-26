@@ -13,13 +13,18 @@
 | [ALLOY-M3-02](findings/ALLOY-M3-02.md) | Complete within verified scope | Group and track state reconciliation, credentialless direct-file saves, bounded history, Windows and Chrome 116 verification, and the M4 handoff. |
 | [ALLOY-M4](findings/ALLOY-M4.md) | Complete within verified scope | Protected audio engine, equalizer, profiles, dynamics, focus and ducking, live meters, remembered sites, and the new Mixer. |
 | [ALLOY-M4-02](findings/ALLOY-M4-02.md) | Complete within verified scope, owner acceptance pending | Audit findings corrected: recovery from failed audio processors, focus and mute ownership, remembered-site privacy, and about half the processor time. |
+| [ALLOY-M5](findings/ALLOY-M5.md) | Complete within verified scope, owner acceptance pending | Repeat, exact frame steps, picture controls, remembered speeds and pictures, bookmarks, playback keys, complete native Picture-in-Picture, and floating controls. |
 
-Version 0.4.1 builds to `dist/` and loads in Chrome. [70 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 64 Tested and six Implemented with part of the evidence or scope missing. The other 101 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
+Version 0.5.0 builds to `dist/` and loads in Chrome. [88 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 83 Tested and five Implemented with part of the evidence or scope missing. The other 83 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
 
 ## What works
 
 - Find audio and video in the current tab, or in all tabs once the user allows site access.
 - Play, pause, seek within the player's actual range, skip, request 0.1×–16× speeds, open Picture-in-Picture and jump to the tab.
+- Repeat all of a video or a marked part of it, step by single frames, and keep pitch at other speeds.
+- Change brightness, contrast, color, rotation and mirroring of one video, and get the original back exactly.
+- Bookmark a moment and return to it later, in an open tab or a new one. Remember a speed or picture for a site.
+- Control one tab from a small window of its own, and most playback from the keyboard.
 - Pause, resume, play and mute several tabs together, with an outcome for each. Previous and next where a site offers them, once turned on.
 - Save a loaded same-origin MP4 or WebM video up to 64 MiB, with progress, cancel, safe names and an optional kept list.
 - Control each tab's volume separately after turning it on there, with one mute and a master level.
@@ -45,6 +50,8 @@ These measurements use a virtual speaker. One flat managed tab takes about 3% of
 
 ## Limits of the evidence
 
+- M5 was verified on owned fixtures in Chrome 159 on Linux and hosted Chromium. **No real site was tried**, because the build environment cannot reach any. Chrome 116, Windows, macOS, hardware media keys and a screen reader are open for M5. [Details](findings/ALLOY-M5.md#limits)
+
 - M3-02 verified owned direct files on Windows Chromium 153 and group playback on two public Wikimedia media documents. YouTube, Shorts, public queues, and native macOS are still open. [Audit evidence](findings/ALLOY-M3-02.md#windows-and-public-media)
 - Public YouTube and Shorts checks in M2-02 covered play, pause and resume in one sample each. Broad site compatibility remains open.
 - Chrome 116.0.5845.96 passed a Windows smoke test in M2-02 for discovery, play, pause, seeking and rate.
@@ -58,13 +65,14 @@ These measurements use a virtual speaker. One flat managed tab takes about 3% of
 2. Review [ADR-021 to ADR-027](DECISIONS.md#adr-021--volume-mute-focus-and-capture-have-separate-owners), which the implementing agent chose. Decide whether levels above 100% are wanted at all, and up to where. The limiter is ready for it and the ceiling stays until then.
 3. Agree the release browser and hardware matrix after fuller minimum-version and manual testing.
 4. Decide what should happen to tabs muted with Alloy when it updates. Chrome lifts those mutes. Keeping them would mean storing tab numbers across the update and muting again. [Ownership](findings/ALLOY-M4-02.md#group-mute-ownership)
-5. Choose a software license and a private security contact.
+5. Review [ADR-028 to ADR-032](DECISIONS.md#adr-028--repeats-frames-and-pictures-live-in-the-page-agent), which the implementing agent chose for M5. In particular, whether floating controls that cannot stay on top are good enough until Document Picture-in-Picture is taken up.
+6. Choose a software license and a private security contact.
 
 ## Next step
 
-The owner tries the [acceptance table of M4-02](findings/ALLOY-M4-02.md#owner-acceptance) on a real computer. M5 has not been started and needs its own assignment.
+The owner tries the [acceptance table of M5](findings/ALLOY-M5.md#owner-acceptance), and that of [M4-02](findings/ALLOY-M4-02.md#owner-acceptance) if it is still open, on a real computer. M5-02 is an independent audit and needs its own assignment. M6 has not been started.
 
-1. Read [AGENTS.md](../AGENTS.md), the [M4-02 findings](findings/ALLOY-M4-02.md) and the [signal path](ARCHITECTURE.md#signal-path).
-2. Listening, native Windows and macOS capture, and Chrome 116 are still missing for all of M4.
-3. Keep the limiter in the only path to the output, and keep volume, mute and focus separate.
-4. Keep the [direct-file boundary](DECISIONS.md#adr-019--save-direct-files-through-chrome-and-check-what-arrives) unchanged until M6 reviews wider eligibility.
+1. Read [AGENTS.md](../AGENTS.md), the [M5 findings](findings/ALLOY-M5.md) and its [audit handoff](findings/ALLOY-M5.md#audit-handoff).
+2. Try real sites first. That is the largest gap in the evidence.
+3. Keep repeats and picture changes in the page agent, and every record behind `Preferences`.
+4. Keep the limiter in the only path to the output, and the [direct-file boundary](DECISIONS.md#adr-019--save-direct-files-through-chrome-and-check-what-arrives) unchanged until M6 reviews wider eligibility.

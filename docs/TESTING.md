@@ -38,6 +38,10 @@ On Windows and macOS, run `npx playwright install chromium`, `npm run check`, th
 | `lifecycle.spec.ts` | Chrome's own permission prompt dismissed, denied, allowed and revoked. The Save As dialog. An extension update, also with sound changes, focus and mutes active. A browser restart |
 | `surfaces.spec.ts` | Every state at several sizes, overflow, accessibility audit, keyboard, settings, agreement between views |
 | `timing.spec.ts` | Records the start gap, the added delay, and when each step of a cold and a warm start happens. Its limits only catch a serious regression. |
+| `playback.spec.ts` | Repeats at six speeds, watched at every screen refresh. Frame steps, read from the number drawn into each frame. The picture, compared with the page and a screenshot before and after. Real withdrawal of site access, a reload, speed, and the keyboard |
+| `library.spec.ts` | Bookmarks saved, found, opened, refused and deleted. Speeds and pictures remembered for one site only, and forgotten apart. Without site access |
+| `floating.spec.ts` | Picture-in-Picture from the docked side panel. The floating controls through end, replacement, navigation, closing and a worker restart. What cannot float, and why |
+| `together.spec.ts` | Chrome's own buttons on the floating video, pressed on the desktop. Full screen. Captured sound during repeats, a changed picture, floating and speed changes |
 | `portable.spec.ts` | Group and track controls, owned file verification, held-input seek reconciliation at a 0.35-second tolerance, play/pause/resume and feed replacement, speed and reset, artwork with opt-out, responsive layouts, axe accessibility, and synthetic graph peaks |
 
 Two things are arranged for the tests and differ from normal use. Shortcuts are assigned through Chrome's settings page, because Chrome does not assign them to extensions loaded from the command line. Tests that need site or download access load a copy of the build that already has it. Only `lifecycle.spec.ts` answers Chrome's real prompt, with key presses through the X server.
@@ -45,6 +49,8 @@ Two things are arranged for the tests and differ from normal use. Shortcuts are 
 Playwright takes over downloads by default, names included. The fixture hands them back to Chrome, so names and folders are the ones a person would get. The addresses `/moved`, `/liar`, `/gone`, `/refused`, `/cut`, `/slow` and `/endless` on the fixture server play normally and misbehave only when saved.
 
 The portable suite uses temporary profiles and verifies saved-file hashes and Windows filenames. A synthetic Strict cookie lets the owned fixture play before Save, and the isolated save request is refused without that cookie. To test a specific Chrome build against these fixtures, run `npm run test:browser -- tests/browser/portable.spec.ts` with `ALLOY_FIXTURE_CHROME` set to its executable. The supplied browser is run with external DNS disabled.
+
+`tests/fixtures/frames.html` shows videos whose frames carry their own number as eight black or white bars. `shown()` on that page reads it back. The three files were made with ffmpeg from nothing but bars and a tone: 24 and 29.97 frames a second, and one with frames taken out.
 
 The slow-file fixtures now exercise progress and cancellation during the isolated read, before a Chrome download ID exists. The integration test still covers a browser-owned item becoming paused during the later disk-save phase.
 
@@ -63,7 +69,8 @@ The slow-file fixtures now exercise progress and cancellation during the isolate
 - Native permission and Save As prompts on Windows and macOS, saving on macOS, and positive previous and next on a real site.
 - Appearance on Windows and macOS, and use with a screen reader.
 - A few real sites the tester is allowed to use.
-- The [acceptance table of M4-02](findings/ALLOY-M4-02.md#owner-acceptance).
+- Hardware media keys, and Chrome's media hub in the toolbar.
+- The acceptance tables of [M5](findings/ALLOY-M5.md#owner-acceptance) and [M4-02](findings/ALLOY-M4-02.md#owner-acceptance).
 
 Lessons for later harnesses:
 
@@ -76,6 +83,10 @@ Lessons for later harnesses:
 - Test restoration with several sessions. With one, closing the audio document hides a missing track stop.
 - Break the behavior on purpose once and confirm the check fails. To check a corrected defect, also run its test on the commit before.
 - A stand-in for Chrome repeats its author's beliefs. The simulated update kept mutes that the real one lifts.
+
+- Playwright presents every page as visible and focused. What Chrome does in a truly hidden tab cannot be seen through it.
+- A seek to the position a player already has does nothing in Chrome, and announces no frame.
+- Chrome reports the new time of a player before it reports the end of the seek.
 
 ## Validation throughout development
 

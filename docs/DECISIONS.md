@@ -327,3 +327,67 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Consequences** The user has to turn volume control on again. The tab says that it was interrupted.
 - **Evidence** `tests/browser/reliability.spec.ts` throws real exceptions on the audio thread. `tests/integration/reliability.test.ts` covers repeated, late and overlapping reports.
 - **Reconsider when** Failures are seen in real use often enough to justify one automatic retry.
+
+### ADR-028 — Repeats, frames and pictures live in the page agent
+
+- **Status** Accepted for M5. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-26
+- **Context** A repeat has to act within milliseconds of a mark. The worker sleeps, and every message wakes it.
+- **Options considered** The worker watches the position, a view does while it is open, or the agent does next to the player.
+- **Decision** The agent. One timer aims at the end mark and the player's own events correct it. Turns are not reported one by one.
+- **Rationale** It works with every view closed and the worker asleep. In the test a part of 0.6 seconds caused one state change in ten seconds. Reporting each turn caused fifteen.
+- **Consequences** Marks live as long as the media in that player. They are not kept across a reload.
+- **Evidence** `playback.spec.ts` at six speeds, `cost.spec.ts`
+- **Reconsider when** Marks should be saved with a bookmark
+
+### ADR-029 — A frame step is proven, or called approximate
+
+- **Status** Accepted for M5. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-26
+- **Context** Chrome has no frame command and does not tell the frame rate. Adding 1/30 of a second skips or repeats frames in most files.
+- **Options considered** A fixed step, a frame rate learned while playing, or the timestamp Chrome gives for each frame it shows.
+- **Decision** The timestamp. Backward is the frame shown just before the present one begins. Forward searches outward, then walks back until the frame before the new one is the one it started from. If Chrome does not say what it shows, the step is a guess and is called one.
+- **Rationale** It holds at any frame rate, also an uneven one, and needs no knowledge of the file.
+- **Consequences** A step takes a few seeks. The video is paused.
+- **Evidence** `playback.spec.ts` reads the frame number from the picture, for 24, 29.97 and uneven frame rates
+- **Reconsider when** Chrome offers a frame command
+
+### ADR-030 — The site owns its picture
+
+- **Status** Accepted for M5. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-26
+- **Options considered** A style sheet, a wrapper element, the separate `rotate` and `scale` properties, or inline `filter` and `transform`.
+- **Decision** Inline `filter` and `transform` on the one video, composed after the site's own computed values. The earlier inline values are put back exactly. If the site writes either property while Alloy holds it, Alloy lets go of both.
+- **Rationale** A wrapper breaks layouts and scripts. The separate properties apply before the site's `transform` and would move players that center themselves with it. Two parties rewriting one property would never end.
+- **Consequences** A site that restyles its player often ends Alloy's picture often. Chrome's floating window and a bare video in full screen show the original.
+- **Evidence** `playback.spec.ts` compares the page and a screenshot before and after
+- **Reconsider when** Real sites show that letting go is too eager
+
+### ADR-031 — A bookmark names a page and proves the player
+
+- **Status** Accepted for M5. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-26
+- **Context** Tab numbers and element ids do not outlast a session. Media addresses are often temporary and personal. A site alone is far too wide.
+- **Decision** Keep the page address without fragment, sign-in, tracking parameters, long or unusual values, and parameters whose names suggest a secret or a person. Keep title, kind, time and length with it. Open only if exactly one player on that page has the same kind, a length within a second, and can reach the time. Refuse otherwise.
+- **Rationale** What is dropped can never leak. What it might have told apart, the length check mostly does.
+- **Consequences** Two videos of equal length on one page address cannot be told apart if only one is loaded, for example on sites that keep the page in the fragment. A secret inside the path would be kept, so the list shows the address.
+- **Evidence** `library.spec.ts`, `tests/unit/playback.test.ts`, `tests/integration/playback.test.ts`
+- **Reconsider when** M7 builds the library
+
+### ADR-032 — Chrome floats the video, and a window of Alloy's own holds the controls
+
+- **Status** Accepted for M5. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-26
+- **Options considered**
+
+| | Stays on top | Shows the video | Opens from popup and side panel | Can hold Alloy's controls |
+| --- | --- | --- | --- | --- |
+| Native Picture-in-Picture | Yes | Yes | Yes | No |
+| Document Picture-in-Picture | Yes | Only by moving the site's element out of its page | **No.** It froze both pages in Chrome 159 and never opened | Yes |
+| Extension window | No | No | Yes | Yes |
+
+- **Decision** Native Picture-in-Picture for the video, an extension window for the controls.
+- **Rationale** The video stays in its page with its own playback, protection and sound. Nothing is copied, captured or sent.
+- **Consequences** The controls can end up behind other windows, and nothing Alloy can do prevents that. The window's title stays general, because Chrome writes window titles into its history.
+- **Evidence** `floating.spec.ts`, and the experiment in [ALLOY-M5](findings/ALLOY-M5.md#floating-players)
+- **Reconsider when** PIP-007 is approved, or Chrome lets a side panel open such a window
