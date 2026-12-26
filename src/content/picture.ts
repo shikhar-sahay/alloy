@@ -7,6 +7,15 @@ import { isPlain, lookStyle, type Look } from '../core/playback.ts';
 
 const PROPERTIES = ['filter', 'transform'] as const;
 type Property = (typeof PROPERTIES)[number];
+type Inline = { value: string; priority: string };
+const inline = (el: HTMLVideoElement, p: Property): Inline => ({
+  value: el.style.getPropertyValue(p),
+  priority: el.style.getPropertyPriority(p),
+});
+function owns(el: HTMLVideoElement, p: Property, held: Held): boolean {
+  const now = inline(el, p);
+  return now.value === held.written[p].value && now.priority === held.written[p].priority;
+}
 
 interface Held {
   look: Look;
@@ -16,7 +25,7 @@ interface Held {
   site: Record<Property, string>;
   hadStyle: boolean;
   /** What Alloy wrote, as the browser reads it back. */
-  written: Record<Property, string>;
+  written: Record<Property, Inline>;
 }
 
 export class Pictures {
@@ -52,27 +61,23 @@ export class Pictures {
     if (known) known.look = look;
     else {
       const computed = getComputedStyle(el);
-      const inline = (p: Property) => ({
-        value: el.style.getPropertyValue(p),
-        priority: el.style.getPropertyPriority(p),
-      });
+      const original = { filter: inline(el, 'filter'), transform: inline(el, 'transform') };
       this.held.set(el, {
         look,
-        inline: { filter: inline('filter'), transform: inline('transform') },
+        inline: original,
         site: { filter: computed.filter, transform: computed.transform },
         hadStyle: el.hasAttribute('style'),
-        written: { filter: '', transform: '' },
+        written: { ...original },
       });
       this.styles.observe(el, { attributeFilter: ['style'] });
       this.sizes.observe(el);
     }
-    this.write(el);
-    const { filter, transform } = lookStyle(look, { filter: 'none', transform: 'none' }, sizeOf(el));
+    const expected = this.write(el);
     const computed = getComputedStyle(el);
-    // A site can still win, with an animation or a rule of its own. Then this is not a success.
     const shown =
-      (filter === null || computed.filter !== 'none') &&
-      (transform === null || computed.transform !== 'none');
+      expected !== null &&
+      (expected.filter === null || canonicalFilter(expected.filter) === canonicalFilter(computed.filter)) &&
+      (expected.transform === null || sameTransform(expected.transform, computed.transform));
     if (!shown) this.reset(el);
     return shown;
   }
@@ -81,7 +86,7 @@ export class Pictures {
     const held = this.held.get(el);
     if (!held) return;
     this.release(el);
-    for (const p of PROPERTIES) restore(el, p, held);
+    for (const p of PROPERTIES) if (owns(el, p, held)) restore(el, p, held);
     if (!held.hadStyle && el.style.length === 0) el.removeAttribute('style');
   }
 
@@ -93,24 +98,24 @@ export class Pictures {
     this.sweep(() => false);
   }
 
-  private write(el: HTMLVideoElement): void {
+  private write(el: HTMLVideoElement): ReturnType<typeof lookStyle> | null {
+    this.checkOwner(el);
     const held = this.held.get(el);
-    if (!held) return;
+    if (!held) return null;
     const style = lookStyle(held.look, held.site, sizeOf(el));
     for (const p of PROPERTIES) {
       const value = style[p];
       if (value === null) restore(el, p, held);
       else el.style.setProperty(p, value, 'important');
-      held.written[p] = el.style.getPropertyValue(p);
+      held.written[p] = inline(el, p);
     }
-    // These changes are Alloy's own.
-    this.styles.takeRecords();
+    return style;
   }
 
   private checkOwner(el: HTMLVideoElement): void {
     const held = this.held.get(el);
     if (!held) return;
-    const taken = PROPERTIES.filter((p) => el.style.getPropertyValue(p) !== held.written[p]);
+    const taken = PROPERTIES.filter((p) => !owns(el, p, held));
     if (taken.length === 0) return;
     this.release(el);
     // What the site just wrote is the site's. The other property goes back to what it was.
@@ -122,8 +127,10 @@ export class Pictures {
     this.held.delete(el);
     this.sizes.unobserve(el);
     // An observer cannot stop watching a single element.
+    const pending = this.styles.takeRecords();
     this.styles.disconnect();
     for (const other of this.held.keys()) this.styles.observe(other, { attributeFilter: ['style'] });
+    for (const { target } of pending) if (target instanceof HTMLVideoElement) this.checkOwner(target);
   }
 }
 
@@ -133,4 +140,16 @@ function restore(el: HTMLVideoElement, property: Property, held: Held): void {
   const { value, priority } = held.inline[property];
   if (value === '') el.style.removeProperty(property);
   else el.style.setProperty(property, value, priority);
+}
+
+const canonicalFilter = (value: string): string => value.replace(/\s+/g, '');
+
+function sameTransform(expected: string, actual: string): boolean {
+  try {
+    const a = new DOMMatrix(expected).toFloat64Array();
+    const b = new DOMMatrix(actual === 'none' ? '' : actual).toFloat64Array();
+    return a.every((value, i) => Math.abs(value - (b[i] ?? Infinity)) < 0.0001);
+  } catch {
+    return false;
+  }
 }

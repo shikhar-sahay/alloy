@@ -84,7 +84,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | VID-005 · Video seeking | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Drag preview commits on release. Browser completion is checked within 0.35 s |
 | VID-006 · Continuous loop | Tested | `content/agent.ts` | playback | Uses the player's own repeat, which the site can change too |
 | VID-007 · A–B repeat | Tested | `content/repeat.ts`, `ui/components/playback.tsx` | playback, cost | Half a second or longer, within one stretch that can be reached. Not kept with the page |
-| VID-008 · Frame navigation | Tested | `content/frames.ts` | playback | Exact where Chrome reports the frame it shows, and says so. Otherwise about one frame, and says that. Protected and live streams were not tried |
+| VID-008 · Frame navigation | Tested | `content/frames.ts` | playback | Exact requires the final observed adjacent frame. Approximate and unconfirmed outcomes have distinct explanations. Protected and live streams were not tried |
 | VID-009 · Timestamp bookmarking | Tested | `background/playback.ts` | playback, library | See LIB-001 |
 | VID-010 · Brightness | Tested | `content/picture.ts`, `ui/components/playback.tsx` | playback | 25 to 175%. Not in Chrome's floating window |
 | VID-011 · Contrast | Tested | `content/picture.ts` | playback | As VID-010 |
@@ -107,8 +107,8 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | DLD-007 · Download history | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Kept after Chrome closes only on request. 100 entries, 30 days |
 | DLD-008 · File naming | Tested | `core/downloads.ts` | downloads | A name per file. No naming templates. Windows and macOS rules are unit-tested only |
 | DLD-013 · Unsupported explanations | Tested | `core/capabilities.ts`, `sidepanel/Downloads.tsx` | downloads | None known |
-| LIB-001 · Timestamp bookmarks | Tested | `background/playback.ts`, `core/playback.ts` | playback, library | Explicit only. 200 at most. Not in Incognito, not for live streams |
-| LIB-007 · Jump to bookmark | Tested | `background/playback.ts` | playback, library | Needs access to the page. Refuses when no player, or more than one, fits |
+| LIB-001 · Timestamp bookmarks | Tested | `background/playback.ts`, `core/playback.ts` | playback, library | Explicit save after address review. Up to 200. Queries and fragments are removed. Unavailable for Incognito and live streams |
+| LIB-007 · Jump to bookmark | Tested | `background/playback.ts` | playback, library | Needs page access. Seeks the original verified live player; asks for player selection on reopen or replacement |
 | INT-001 · Toolbar popup | Tested | `popup/` | media, capture, surfaces | None known |
 | INT-002 · Side panel | Tested | `sidepanel/` | media, surfaces | The docked panel is opened in tests. Its content is tested in a window |
 | INT-004 · Browser keyboard shortcuts | Tested | `manifest.ts`, `background/index.ts` | capture, media | Chrome may leave suggested keys unassigned |

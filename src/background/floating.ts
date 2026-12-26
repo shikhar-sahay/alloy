@@ -16,8 +16,9 @@ export class FloatingWindow {
       if (!source) throw new AlloyError('stale-target');
       const url = `${chrome.runtime.getURL(PAGE)}?tab=${tabId}`;
       const open = await this.find();
+      if (!(await chrome.tabs.get(tabId).catch(() => null))) throw new AlloyError('stale-target');
       if (open) {
-        await chrome.tabs.update(open.tabId, { url });
+        if (open.url !== url) await chrome.tabs.update(open.tabId, { url });
         await chrome.windows.update(open.windowId, { focused: true });
       } else await chrome.windows.create({ url, type: 'popup', ...SIZE });
     });
@@ -25,9 +26,9 @@ export class FloatingWindow {
     return run;
   }
 
-  private async find(): Promise<{ tabId: number; windowId: number } | null> {
+  private async find(): Promise<{ tabId: number; windowId: number; url: string | undefined } | null> {
     const pages = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] });
     const page = pages.find((c) => c.documentUrl?.split('?')[0] === chrome.runtime.getURL(PAGE));
-    return page ? { tabId: page.tabId, windowId: page.windowId } : null;
+    return page ? { tabId: page.tabId, windowId: page.windowId, url: page.documentUrl } : null;
   }
 }

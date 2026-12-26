@@ -109,7 +109,7 @@ export const PROFILE_PARTS = ['speed', 'look'] as const;
 export type ProfilePart = (typeof PROFILE_PARTS)[number];
 
 const MAX_ADDRESS = 1000;
-/** A moment the user chose to keep. The address is where the page was, without anything personal in it. */
+/** A moment the user chose to keep. The address is where the page was, with credentials, query and fragment removed. */
 export const isBookmark = object({
   id: text(40),
   address: text(MAX_ADDRESS),
@@ -122,27 +122,15 @@ export const isBookmark = object({
 export type Bookmark = Checked<typeof isBookmark>;
 export const MAX_BOOKMARKS = 200;
 
-/** Names that carry sign-ins, people or tracking rather than say which page this is. */
-const PRIVATE_NAME =
-  /(token|secret|passw|pwd|auth|session|signature|credential|api_?key|e-?mail|phone|otp|nonce|invite)|^(sig|sign|hmac|jwt|sid|ssid|key|code|state|ticket|user|user_?id|uid|login|policy|expires?|exp|key-pair-id|x-(amz|goog|ms|oss)-.*|hdnts|hdnea|utm_.*|fbclid|gclid|dclid|msclkid|yclid|igshid|mc_[ce]id|si|ref|referrer|t|start|time_continue)$/i;
-const PLAIN_VALUE = /^[\w.~-]{1,64}$/;
-
-/** The address of a page, cut down to what says which page it is. Null for anything but a web page. */
+/** Keep only the web origin and path. A path can still be private. */
 export function pageAddress(value: string | undefined): string | null {
   const url = value ? parseUrl(value) : null;
   if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) return null;
-  const kept = [...url.searchParams].filter(([k, v]) => !PRIVATE_NAME.test(k) && PLAIN_VALUE.test(v));
-  // The order of parameters says nothing, so it must not make two addresses out of one page.
-  kept.sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : 1));
-  const query = new URLSearchParams(kept).toString();
-  const address = url.origin + url.pathname + (query && `?${query}`);
+  const address = url.origin + url.pathname;
   return address.length <= MAX_ADDRESS ? address : null;
 }
 
-/** Lengths a second apart are the same video: a site may serve it in another format on the next visit. */
-export const LENGTH_TOLERANCE = 1;
-
-/** Whether a player on the bookmark's page is the one it was made in, as far as that can be told. */
+/** Eligibility for user selection, never proof of the player's identity. */
 export const fitsBookmark = (
   b: Bookmark,
   e: {
@@ -150,14 +138,10 @@ export const fitsBookmark = (
     duration: number | null;
     seekable: readonly { start: number; end: number }[];
   },
-) =>
-  e.kind === b.kind &&
-  e.duration !== null &&
-  Math.abs(e.duration - b.duration) <= LENGTH_TOLERANCE &&
-  e.seekable.some((s) => b.time >= s.start - 0.01 && b.time <= s.end + 0.01);
+) => e.kind === b.kind && e.duration !== null && e.seekable.some((s) => b.time >= s.start && b.time <= s.end);
 
 export const PLAYBACK_KEY = 'playback';
-export const PLAYBACK_VERSION = 1;
+export const PLAYBACK_VERSION = 2;
 export interface PlaybackLibrary {
   sites: SitePlayback[];
   bookmarks: Bookmark[];
@@ -176,15 +160,15 @@ export const isNewerPlayback = (raw: unknown) =>
 
 /** Keeps every record that is whole, and only those. */
 export function parsePlayback(raw: unknown): PlaybackLibrary {
-  if (!isRecord(raw) || raw.version !== PLAYBACK_VERSION) return EMPTY_PLAYBACK;
+  if (!isRecord(raw) || (raw.version !== 1 && raw.version !== PLAYBACK_VERSION)) return EMPTY_PLAYBACK;
   return {
     sites: unique(raw.sites, isSitePlayback, (s) => s.origin, MAX_PLAYBACK_SITES).filter(
       (s) => s.rate !== null || s.look !== null,
     ),
-    // An address that would not be written today, because a rule became stricter, is not read either.
-    bookmarks: unique(raw.bookmarks, isBookmark, (b) => b.id, MAX_BOOKMARKS).filter(
-      (b) => pageAddress(b.address) === b.address && b.time <= b.duration,
-    ),
+    bookmarks: unique(raw.bookmarks, isBookmark, (b) => b.id, MAX_BOOKMARKS).flatMap((b) => {
+      const address = pageAddress(b.address);
+      return address !== null && b.time <= b.duration ? [{ ...b, address }] : [];
+    }),
   };
 }
 

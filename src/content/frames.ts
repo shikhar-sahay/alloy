@@ -3,7 +3,7 @@
 // reached has to be the one the step began with.
 import { SEEK_TOLERANCE } from '../core/model.ts';
 
-export type StepResult = 'exact' | 'approximate' | null;
+export type StepResult = 'exact' | 'approximate' | 'unsupported' | 'cancelled' | 'failed' | null;
 
 /** Longest wait for Chrome to say which frame it shows. It says nothing while the tab is hidden. */
 const SHOW_WAIT = 600;
@@ -22,42 +22,80 @@ export class FrameStepper {
   /** The spacing last proven for a video, tried first. */
   private readonly spacing = new WeakMap<HTMLVideoElement, number>();
 
-  /** Null if there is no further frame. The video may not be replaced or resumed meanwhile. */
+  private readonly pending = new WeakMap<HTMLVideoElement, AbortController>();
+
+  cancel(el: HTMLVideoElement): void {
+    this.pending.get(el)?.abort();
+    this.shown.delete(el);
+    this.spacing.delete(el);
+  }
+
   async step(el: HTMLVideoElement, direction: 1 | -1, still: () => boolean): Promise<StepResult> {
-    el.pause();
-    const from = await this.present(el, el.currentTime);
+    this.pending.get(el)?.abort();
+    if (
+      typeof (el.requestVideoFrameCallback as unknown) !== 'function' ||
+      typeof (el.cancelVideoFrameCallback as unknown) !== 'function'
+    )
+      return 'unsupported';
+    const operation = new AbortController();
+    this.pending.set(el, operation);
+    const resume = () => operation.abort();
+    el.addEventListener('play', resume, { once: true });
+    try {
+      el.pause();
+      const valid = () => !operation.signal.aborted && still();
+      const result = await this.find(el, direction, valid, operation.signal);
+      return valid() ? result : 'cancelled';
+    } finally {
+      el.removeEventListener('play', resume);
+      if (this.pending.get(el) === operation) this.pending.delete(el);
+    }
+  }
+
+  private async find(
+    el: HTMLVideoElement,
+    direction: 1 | -1,
+    valid: () => boolean,
+    signal: AbortSignal,
+  ): Promise<StepResult> {
+    const present = (time: number) => this.present(el, time, signal);
+    const from = await present(el.currentTime);
+    if (!valid()) return 'cancelled';
     if (from === null) return this.guess(el, direction);
     if (direction < 0) {
       if (from < BEFORE) return null;
-      // Whatever is shown just before this frame begins is the previous one, at any frame rate.
-      const reached = await this.present(el, from - BEFORE);
+      const reached = await present(from - BEFORE);
+      if (!valid()) return 'cancelled';
       return reached === null ? this.guess(el, direction) : reached < from ? 'exact' : null;
     }
     const known = this.spacing.get(el);
     let checks = 0;
     for (const reach of known === undefined ? REACH : [known + BEFORE, ...REACH]) {
       const wanted = Math.min(from + reach, el.duration);
-      let reached = await this.present(el, wanted);
-      if (reached === null || !still()) return null;
+      let reached = await present(wanted);
+      if (!valid()) return 'cancelled';
+      if (reached === null) return 'failed';
       if (reached <= from) {
         if (wanted >= el.duration) break;
         continue;
       }
-      // Walk back until the frame before the one reached is the one this began with.
       while (checks++ < MAX_CHECKS) {
-        const before = await this.present(el, reached - BEFORE);
-        if (before === null || !still()) return null;
-        if (before <= from) {
+        const before = await present(reached - BEFORE);
+        if (!valid()) return 'cancelled';
+        if (before === null) return 'failed';
+        if (before === from) {
+          const final = await present(reached + BEFORE / 2);
+          if (!valid()) return 'cancelled';
+          if (final !== reached) return 'failed';
           this.spacing.set(el, reached - from);
-          await this.present(el, reached + BEFORE / 2);
           return 'exact';
         }
+        if (before < from || before >= reached) return 'failed';
         reached = before;
       }
-      return 'approximate';
+      return 'failed';
     }
-    // Nothing further. Go back to the frame that was showing.
-    await this.present(el, from + BEFORE / 2);
+    await present(from + BEFORE / 2);
     return null;
   }
 
@@ -69,7 +107,8 @@ export class FrameStepper {
   }
 
   /** Seeks, and answers with the time of the frame Chrome then puts on the screen. */
-  private async present(el: HTMLVideoElement, wanted: number): Promise<number | null> {
+  private async present(el: HTMLVideoElement, wanted: number, signal: AbortSignal): Promise<number | null> {
+    if (signal.aborted) return null;
     const last = this.shown.get(el);
     if (el.currentTime === wanted && last?.at === wanted) return last.frame;
     // A seek to where the player already is does nothing, and then no frame is announced.
@@ -77,13 +116,17 @@ export class FrameStepper {
     const frame = await new Promise<number | null>((resolve) => {
       const finish = (value: number | null) => {
         clearTimeout(timer);
+        signal.removeEventListener('abort', cancel);
         el.cancelVideoFrameCallback(id);
         resolve(value);
       };
+      const cancel = () => finish(null);
       const timer = setTimeout(() => finish(null), SHOW_WAIT);
       const id = el.requestVideoFrameCallback((_, { mediaTime }) => finish(mediaTime));
+      signal.addEventListener('abort', cancel, { once: true });
       el.currentTime = time;
     });
+    if (this.pending.get(el)?.signal !== signal) return null;
     if (frame === null) this.shown.delete(el);
     else this.shown.set(el, { at: el.currentTime, frame });
     return frame;

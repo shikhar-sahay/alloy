@@ -78,7 +78,8 @@ serve('worker', {
   'media.command': async ({ target, action, value }) => {
     if ((action === 'previous' || action === 'next') && !(await preferences.read()).trackButtons)
       throw new AlloyError('unsupported');
-    await tabs.command(target, action, value);
+    if (action === 'seek-exact' && value !== null) await tabs.navigate(target, value);
+    else await tabs.command(target, action, value);
   },
   'media.range': async ({ target, range }) => {
     await tabs.adjust(target, { action: 'range', range });
@@ -92,9 +93,11 @@ serve('worker', {
   },
   'playback.keep': ({ target, part }) => playback.keep(target, part),
   'playback.forget': ({ origin, part }) => preferences.forgetPlayback(origin, part),
-  'bookmark.add': ({ target }) => playback.bookmark(target),
+  'bookmark.preview': ({ target }) => playback.preview(target),
+  'bookmark.add': ({ target, address }) => playback.bookmark(target, address),
+  'bookmark.select': ({ operation, target }) => playback.select(operation, target),
   'bookmark.open': ({ id }) => playback.open(id),
-  'bookmark.delete': ({ id }) => preferences.deleteBookmark(id),
+  'bookmark.delete': ({ id }) => playback.delete(id),
   'floating.open': ({ tabId }) => floating.open(tabId),
   'group.playback': ({ action, targets }) => groups.playback(action, targets),
   'group.mute': ({ tabIds, muted }) => groups.mute(tabIds, muted),
@@ -192,5 +195,8 @@ chrome.permissions.onRemoved.addListener(() => {
     })(),
   );
 });
-chrome.runtime.onInstalled.addListener(accessChanged);
+chrome.runtime.onInstalled.addListener(() => {
+  inBackground(preferences.migratePlayback());
+  accessChanged();
+});
 chrome.runtime.onStartup.addListener(accessChanged);

@@ -173,7 +173,7 @@ const STATES: Record<string, AlloyState> = {
       }),
     ],
     sessions: [session(1, 0.65)],
-    jump: { bookmarkId: 'b1', status: 'failed', code: 'bookmark-mismatch', at: 1 },
+    jump: { bookmarkId: 'b1', operation: 'fixture', status: 'failed', code: 'bookmark-mismatch', at: 1 },
   }),
   busy,
   'long-title': state({ tabs: [video(1, LONG)], sessions: [session(1, 1)] }),
@@ -493,7 +493,7 @@ test('the floating controls fit their window, also when it is made small', async
   }
 });
 
-test('an equalizer can be set from the keyboard alone', async ({ alloy }) => {
+test('an equalizer can be set from the keyboard alone', { tag: '@linux-desktop' }, async ({ alloy }) => {
   await alloy.capture(await alloy.tone(1000));
   const panel = await alloy.panel('Mixer');
   await panel.getByRole('button', { name: /^Sound Unchanged/ }).press('Enter');
@@ -554,7 +554,7 @@ test('settings take effect, persist, and stay in step between two views', async 
   await expect(first.getByRole('switch', { name: 'Show artwork' })).toBeChecked();
 });
 
-test('a popup and a side panel show the same volume', async ({ alloy }) => {
+test('a popup and a side panel show the same volume', { tag: '@linux-desktop' }, async ({ alloy }) => {
   const page = await alloy.tone(440);
   await alloy.capture(page);
   const panel = await alloy.panel('Mixer');

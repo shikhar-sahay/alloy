@@ -4,6 +4,7 @@ import { listSources } from '../core/sources.ts';
 import { Button, Fader } from '../ui/components/controls.tsx';
 import { Broken, Empty, ErrorBanner, Loading } from '../ui/components/feedback.tsx';
 import { FloatingPlayer, MuteButton } from '../ui/components/source.tsx';
+import { playerKey } from '../ui/components/playback.tsx';
 import { usePlaybackKeys } from '../ui/keys.ts';
 import { useAlloy } from '../ui/store.ts';
 
@@ -60,7 +61,8 @@ export function Floating({ tabId }: { tabId: number }) {
       <ErrorBanner />
       {source && source.players.length > 0 ? (
         <>
-          <FloatingPlayer source={source} />
+          <p className="small quiet">Controls follow the current player in this tab.</p>
+          <FloatingPlayer key={source.players[0] ? playerKey(source.players[0]) : tabId} source={source} />
           <div className="level">
             <MuteButton source={source} />
             {source.session ? (

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { PLAYBACK_RATE } from '../core/model.ts';
 import { roundRate } from '../core/playback.ts';
 import { isPlaying, type Player, type Source } from '../core/sources.ts';
-import { useCommand } from './components/playback.tsx';
+import { playerKey, useCommand } from './components/playback.tsx';
 import { useAlloy } from './store.ts';
 
 /** What single keys do while an Alloy view has the keyboard. Settings shows this list. */
@@ -42,7 +42,10 @@ export function usePlaybackKeys(source: Source | null | undefined): void {
     };
     const skip = (by: number) => allowed('seek') && command('skip', by * settings.skipSeconds);
     const actions: Record<string, () => unknown> = {
-      k: () => command(isPlaying(element) ? 'pause' : 'play'),
+      k: () => {
+        const action = isPlaying(element) ? 'pause' : 'play';
+        return allowed(action) && command(action);
+      },
       j: () => skip(-1),
       l: () => skip(1),
       ',': () => allowed('frame') && command('frame', -1),
@@ -53,15 +56,20 @@ export function usePlaybackKeys(source: Source | null | undefined): void {
       a: () => allowed('range') && command('mark-start'),
       b: () => allowed('range') && command('mark-end'),
       r: () => allowed('loop') && command('loop', element.loop ? 0 : 1),
-      s: () => allowed('bookmark') && send('bookmark.add', { target: player.target }),
+      s: () => {
+        const button = document.querySelector<HTMLButtonElement>(
+          `[data-bookmark-player="${CSS.escape(playerKey(player))}"] button`,
+        );
+        if (!allowed('bookmark') || !button || button.getAttribute('aria-disabled') === 'true') return false;
+        button.click();
+      },
       m: () => send('tab.mute', { tabId: source.tabId, muted: !source.muted }),
       p: () => allowed('pip') && command('pip'),
     };
     const alias: Record<string, string> = { ' ': 'k', ArrowLeft: 'j', ArrowRight: 'l' };
     const action = actions[alias[key] ?? key.toLowerCase()];
     if (!action) return false;
-    action();
-    return true;
+    return action() !== false;
   };
   const latest = useRef(act);
   useEffect(() => {
@@ -70,7 +78,14 @@ export function usePlaybackKeys(source: Source | null | undefined): void {
   useEffect(() => {
     if (!settings.playbackKeys) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.shiftKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      )
         return;
       if (takesKey(event.target, event.key)) return;
       // Holding a key down repeats skips and frames. Anything that switches must not flicker.

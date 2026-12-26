@@ -125,7 +125,9 @@ export interface AlloyState {
 
 export interface Jump {
   bookmarkId: string;
-  status: 'opening' | 'done' | 'failed';
+  status: 'opening' | 'choose' | 'done' | 'failed';
+  operation: string;
+  choices?: MediaTarget[];
   code: ErrorCode | null;
   at: number;
 }
@@ -152,6 +154,7 @@ export const MEDIA_ACTIONS = [
   'play',
   'pause',
   'seek',
+  'seek-exact',
   'skip',
   'rate',
   'pip',

@@ -390,6 +390,18 @@ test('replaced player targets are refused and a live player exposes no seek cont
   });
   await expect(card.getByRole('slider')).toHaveCount(0);
   await expect(card.getByRole('button', { name: /Forward/ })).toHaveAttribute('aria-disabled', 'true');
+  await panel.evaluate(() => {
+    document.defaultView?.addEventListener(
+      'keydown',
+      (event) => {
+        document.body.dataset.arrowClaimed = String(event.defaultPrevented);
+      },
+      { once: true },
+    );
+  });
+  await panel.locator('body').press('ArrowRight');
+  await expect(panel.locator('body')).toHaveAttribute('data-arrow-claimed', 'false');
+
   const rejected: unknown = await panel.evaluate(
     (target) =>
       chrome.runtime.sendMessage({

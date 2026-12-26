@@ -87,11 +87,13 @@ To add a request, add it to the contract. The compiler then requires a handler.
 ## Playback tools
 
 - **Repeat** `content/repeat.ts` aims one timer at the end mark and corrects it with the player's own events. Its seeks are not reported one by one: views know the range and work out the position. Seeking past the end on purpose leaves the range alone until playback is back inside it. After three refused moves it gives up and says so. [ADR-028](DECISIONS.md#adr-028--repeats-frames-and-pictures-live-in-the-page-agent)
-- **Frames** `content/frames.ts` seeks and reads which frame Chrome then shows. A step counts as exact only if the frame just before the new one is the one it started from. [ADR-029](DECISIONS.md#adr-029--a-frame-step-is-proven-or-called-approximate)
+- **Frames** `content/frames.ts` seeks and reads which frame Chrome then shows. A step counts as exact only when the original frame immediately precedes the candidate and a final observation confirms that candidate is presented. [ADR-029](DECISIONS.md#adr-029--a-frame-step-is-proven-or-called-approximate)
 - **Picture** `content/picture.ts` writes `filter` and `transform` in the inline style of one video, on top of what the site's styles come to. Reset puts the inline values back exactly. If the site writes one of the two, the site wins and Alloy lets go. [ADR-030](DECISIONS.md#adr-030--the-site-owns-its-picture)
 - **Letting go** Repeats and pictures end when the media changes, the element leaves the page, site access is withdrawn, or the extension is updated or removed. For the last case the agent checks every five seconds, only while it holds something.
 - **Remembered sites** The registry announces each player that becomes usable. The coordinator sends it the site's record, and the agent applies that once per media.
 - **Bookmarks** hold a reduced page address, title, kind, time and length. Opening one finds the page or opens it, and seeks only if exactly one player fits. [ADR-031](DECISIONS.md#adr-031--a-bookmark-names-a-page-and-proves-the-player)
+
+Future timestamp clients use the [M6 integration contract](M6-INTEGRATION.md). A bookmark can automatically seek only a verified live instance; other candidates require explicit selection.
 
 ## Floating players
 

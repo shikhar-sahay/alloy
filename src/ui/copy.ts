@@ -20,10 +20,12 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
   'track-unchanged': 'The site did not change track. This may be the end of its list.',
   'range-invalid':
     'These marks do not work here. The second has to come at least half a second after the first, in the part of the media that can be reached.',
+  'frame-unconfirmed': 'Chrome did not confirm the final frame. Try again with the video visible.',
   'no-frame': 'There is no further frame to step to.',
   'look-rejected': 'The site sets the picture itself, so Alloy left it as it was.',
   'no-bookmark': 'That bookmark was deleted.',
   'bookmark-incognito': 'Alloy does not keep bookmarks from Incognito tabs.',
+  cancelled: 'This request was replaced or interrupted. Try again.',
   'bookmark-access':
     'The page is open, but Alloy may not look into it yet. Click the Alloy icon there, then choose the bookmark again.',
   'bookmark-mismatch':

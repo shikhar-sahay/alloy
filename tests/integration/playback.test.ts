@@ -51,11 +51,13 @@ const quiet = () => new Promise((resolve) => setTimeout(resolve, 20));
 test('a bookmark holds what the player and the browser say at that moment, and nothing personal', async () => {
   await open();
   player = { ...player, time: 42.25 };
-  expect(await fake.send('bookmark.add', { target })).toMatchObject({ ok: true });
+  expect(await fake.send('bookmark.add', { target, address: 'https://a.test/watch' })).toMatchObject({
+    ok: true,
+  });
   expect(kept()).toMatchObject({
-    version: 1,
+    version: 2,
     bookmarks: [
-      { address: 'https://a.test/watch?v=1', title: 'Film', time: 42.25, duration: 100, kind: 'video' },
+      { address: 'https://a.test/watch', title: 'Film', time: 42.25, duration: 100, kind: 'video' },
     ],
   });
   expect(JSON.stringify(kept())).not.toContain('secret');
@@ -63,20 +65,26 @@ test('a bookmark holds what the player and the browser say at that moment, and n
 
 test('nothing is kept from Incognito, a live stream, or a page that moved on in between', async () => {
   await open(undefined, { incognito: true });
-  expect(await fake.send('bookmark.add', { target })).toMatchObject({ code: 'bookmark-incognito' });
+  expect(await fake.send('bookmark.add', { target, address: 'https://a.test/watch' })).toMatchObject({
+    code: 'bookmark-incognito',
+  });
   expect(await fake.send('playback.keep', { target, part: 'speed' })).toMatchObject({
     code: 'incognito-site',
   });
   fake.tab(1).incognito = false;
   player = { ...player, duration: null };
-  expect(await fake.send('bookmark.add', { target })).toMatchObject({ code: 'unsupported' });
+  expect(await fake.send('bookmark.add', { target, address: 'https://a.test/watch' })).toMatchObject({
+    code: 'unsupported',
+  });
   player = { ...player, duration: 100 };
   fake.answer((_, args) => {
     // The site shows its next video while Alloy looks at this one.
     fake.tab(1).url = 'https://a.test/watch?v=2';
     return args.length === 0 ? report() : null;
   });
-  expect(await fake.send('bookmark.add', { target })).toMatchObject({ code: 'site-changed' });
+  expect(await fake.send('bookmark.add', { target, address: 'https://a.test/watch' })).toMatchObject({
+    code: 'site-changed',
+  });
   expect(kept()?.bookmarks ?? []).toEqual([]);
 });
 
@@ -92,24 +100,28 @@ test('a full list refuses, and never drops an old bookmark to make room', async 
     savedAt: 1,
   }));
   fake.local.data.playback = { version: 1, sites: [], bookmarks: old };
-  expect(await fake.send('bookmark.add', { target })).toMatchObject({ code: 'too-many' });
+  expect(await fake.send('bookmark.add', { target, address: 'https://a.test/watch' })).toMatchObject({
+    code: 'too-many',
+  });
   expect(kept()?.bookmarks).toEqual(old);
 });
 
 test('what a newer version wrote is not overwritten', async () => {
   await open();
-  const newer = { version: 2, shelves: ['mine'] };
+  const newer = { version: 3, shelves: ['mine'] };
   fake.local.data.playback = newer;
-  expect(await fake.send('bookmark.add', { target })).toMatchObject({ ok: false });
+  expect(await fake.send('bookmark.add', { target, address: 'https://a.test/watch' })).toMatchObject({
+    ok: false,
+  });
   expect(fake.local.data.playback).toEqual(newer);
 });
 
 test('requests made at once are all kept', async () => {
   await open();
   await Promise.all([
-    fake.send('bookmark.add', { target }),
+    fake.send('bookmark.add', { target, address: 'https://a.test/watch' }),
     fake.send('playback.keep', { target, part: 'speed' }),
-    fake.send('bookmark.add', { target }),
+    fake.send('bookmark.add', { target, address: 'https://a.test/watch' }),
     fake.send('settings.update', { theme: 'light' }),
   ]);
   expect(kept()?.bookmarks).toHaveLength(2);
@@ -136,7 +148,7 @@ test('speed and picture of a site are kept and forgotten apart', async () => {
 
 test('reset forgets sites and leaves bookmarks, which are the user’s own work', async () => {
   await open();
-  await fake.send('bookmark.add', { target });
+  await fake.send('bookmark.add', { target, address: 'https://a.test/watch' });
   await fake.send('playback.keep', { target, part: 'speed' });
   await fake.send('settings.reset');
   expect(kept()).toMatchObject({ sites: [], bookmarks: [{ title: 'Film' }] });
@@ -149,7 +161,11 @@ test('a new player gets its site’s settings once, also across a restart of the
     bookmarks: [],
   };
   await open();
-  const profile = ['m1', { action: 'profile', profile: { rate: 1.5, pitch: true, look: null } }];
+  const profile = [
+    'm1',
+    { action: 'profile', profile: { rate: 1.5, pitch: true, look: null } },
+    'https://a.test',
+  ];
   await vi.waitFor(() => expect(asked).toEqual([profile]));
   await fake.send('state.refresh');
   await startWorker();
@@ -203,13 +219,13 @@ test('of two bookmarks opened quickly, the late answer of the first does not rep
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => (release = resolve));
   let first = true;
-  fake.answer(async (_, args) => {
-    if (args.length === 0) return report();
-    if (first) {
+  const execute = fake.chrome.scripting.executeScript;
+  vi.spyOn(fake.chrome.scripting, 'executeScript').mockImplementation(async (request) => {
+    if (first && !request.files && !request.target.documentIds) {
       first = false;
       await held;
     }
-    return { ok: true, changed: true, report: report() };
+    return execute(request);
   });
   const slow = fake.send('bookmark.open', { id: 'b1' });
   await vi.waitFor(() => expect(first).toBe(false));
@@ -217,7 +233,58 @@ test('of two bookmarks opened quickly, the late answer of the first does not rep
   await fake.send('bookmark.open', { id: 'b2' });
   release();
   await slow;
-  expect(state().jump).toMatchObject({ bookmarkId: 'b2', status: 'done' });
+  expect(state().jump).toMatchObject({ bookmarkId: 'b2', status: 'choose' });
+});
+
+test('a replacement with the same duration requires selection, and a stale choice cannot seek', async () => {
+  await open();
+  const address = 'https://a.test/watch';
+  await fake.send('bookmark.add', { target, address });
+  const id = kept()?.bookmarks[0]?.id;
+  if (!id) throw new Error('Bookmark was not saved');
+  player = { ...player, mediaId: 'm2' };
+  fake.setReport(1, [report()]);
+  await fake.send('bookmark.open', { id });
+  const jump = state().jump;
+  expect(jump).toMatchObject({ status: 'choose', choices: [{ ...target, mediaId: 'm2' }] });
+  expect(asked.filter((args) => args.includes('seek-exact'))).toHaveLength(0);
+  const choice = jump?.choices?.[0];
+  if (!jump || !choice) throw new Error('Replacement was not offered for selection');
+  expect(await fake.send('bookmark.select', { operation: 'obsolete', target: choice })).toMatchObject({
+    code: 'cancelled',
+  });
+  expect(await fake.send('bookmark.select', { operation: jump.operation, target: choice })).toMatchObject({
+    ok: true,
+  });
+  expect(asked.filter((args) => args.includes('seek-exact'))).toHaveLength(1);
+});
+
+test('installation migration rewrites legacy addresses without dropping useful records', async () => {
+  fake.local.data.playback = {
+    version: 1,
+    sites: [],
+    bookmarks: [
+      {
+        id: 'legacy',
+        address: 'https://name:secret@a.test/private/record?grant=old&grant=next%40mail#private',
+        title: 'Keep this title',
+        kind: 'video',
+        time: 2,
+        duration: 4,
+        savedAt: 1,
+      },
+    ],
+  };
+  fake.chrome.runtime.onInstalled.emit();
+  await vi.waitFor(() =>
+    expect(kept()).toMatchObject({
+      version: 2,
+      bookmarks: [
+        { id: 'legacy', address: 'https://a.test/private/record', title: 'Keep this title', time: 2 },
+      ],
+    }),
+  );
+  expect(JSON.stringify(kept())).not.toMatch(/grant|secret|#private/);
 });
 
 test('malformed and foreign requests reach neither the page nor the store', async () => {

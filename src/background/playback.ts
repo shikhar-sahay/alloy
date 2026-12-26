@@ -1,5 +1,5 @@
 import { AlloyError } from '../core/errors.ts';
-import { webOrigin, type ElementState, type MediaTarget } from '../core/model.ts';
+import { sameTarget, webOrigin, type ElementState, type Jump, type MediaTarget } from '../core/model.ts';
 import {
   fitsBookmark,
   pageAddress,
@@ -23,6 +23,12 @@ export class PlaybackCoordinator {
   private readonly store: StateStore;
   private readonly tabs: TabRegistry;
   private readonly preferences: Preferences;
+  // Exact instances and full URLs are worker-local. No source identifier is written to storage.
+  private readonly instances = new Map<string, { target: MediaTarget; url: string }>();
+  private operation = '';
+  private selection: { operation: string; bookmark: Bookmark; url: string; choices: MediaTarget[] } | null =
+    null;
+
   constructor(store: StateStore, tabs: TabRegistry, preferences: Preferences) {
     this.store = store;
     this.tabs = tabs;
@@ -31,15 +37,28 @@ export class PlaybackCoordinator {
 
   /** Gives new players what their site was set to. The page agent makes sure that happens once per media. */
   async welcome(targets: readonly MediaTarget[]): Promise<void> {
-    const tab = targets[0] && (await this.store.tab(targets[0].tabId));
-    if (!tab?.origin) return;
-    const site = (await this.preferences.playback()).sites.find((s) => s.origin === tab.origin);
-    if (!site) return;
-    const { rate, pitch, look } = site;
+    if (!targets.length) return;
+    const revision = this.preferences.playbackRevision;
+    const library = await this.preferences.settledPlayback();
+    if (!library.sites.length) return;
     await Promise.allSettled(
-      targets.map((target) =>
-        this.tabs.adjust(target, { action: 'profile', profile: { rate, pitch, look } }),
-      ),
+      targets.map(async (target) => {
+        const tab = await chrome.tabs.get(target.tabId).catch(() => null);
+        const state = await this.store.tab(target.tabId);
+        const origin = webOrigin(tab?.url);
+        if (
+          !origin ||
+          tab?.incognito !== false ||
+          !state?.frames.some((f) => f.frameId === 0 && f.documentId === target.documentId) ||
+          revision !== this.preferences.playbackRevision
+        )
+          return;
+        const site = library.sites.find((s) => s.origin === origin);
+        if (site) {
+          const { rate, pitch, look } = site;
+          await this.tabs.adjust(target, { action: 'profile', profile: { rate, pitch, look } }, origin);
+        }
+      }),
     );
   }
 
@@ -55,14 +74,25 @@ export class PlaybackCoordinator {
     });
   }
 
-  bookmark(target: MediaTarget): Promise<void> {
-    return this.preferences.addBookmark(async () => {
+  async preview(target: MediaTarget): Promise<string> {
+    const { url } = await this.look(target, 'bookmark-incognito');
+    const address = pageAddress(url);
+    if (address === null) throw new AlloyError('unsupported');
+    return address;
+  }
+
+  async bookmark(target: MediaTarget, expectedAddress: string): Promise<void> {
+    const id = crypto.randomUUID();
+    const saved: { url?: string } = {};
+    await this.preferences.addBookmark(async () => {
       const { element, url, title } = await this.look(target, 'bookmark-incognito');
       const address = pageAddress(url);
       const { kind, duration, time } = element;
       if (address === null || duration === null || duration <= 0) throw new AlloyError('unsupported');
+      if (address !== expectedAddress) throw new AlloyError('site-changed');
+      saved.url = url;
       return {
-        id: crypto.randomUUID(),
+        id,
         address,
         title: title ?? new URL(address).host,
         kind,
@@ -71,79 +101,139 @@ export class PlaybackCoordinator {
         savedAt: Date.now(),
       } satisfies Bookmark;
     });
+    if (saved.url !== undefined) this.instances.set(id, { target, url: saved.url });
   }
 
-  /**
-   * Finds the bookmark's page among the open tabs or opens it, then moves the one player that fits. How it went
-   * is part of the shared state, because the popup closes as soon as another tab comes to the front.
-   */
+  async delete(id: string | null): Promise<void> {
+    await this.preferences.deleteBookmark(id);
+    if (id === null) this.instances.clear();
+    else this.instances.delete(id);
+    if (this.selection && (id === null || this.selection.bookmark.id === id)) this.selection = null;
+  }
+
   async open(id: string): Promise<void> {
-    const bookmark = (await this.preferences.playback()).bookmarks.find((b) => b.id === id);
-    if (!bookmark) throw new AlloyError('no-bookmark');
-    const at = Date.now();
-    const report = (status: 'opening' | 'done' | 'failed', code: AlloyError['code'] | null = null) =>
-      this.store.update((s) =>
-        // A later choice has replaced this one, and its result must stand.
-        status !== 'opening' && s.jump?.at !== at ? s : { ...s, jump: { bookmarkId: id, status, code, at } },
-      );
-    await report('opening');
+    const operation = (this.operation = crypto.randomUUID());
+    this.selection = null;
+    const jump: Jump = { bookmarkId: id, operation, status: 'opening', code: null, at: Date.now() };
+    await this.report(jump);
     try {
-      await this.goTo(bookmark, async () => (await this.store.read()).jump?.at === at);
-      await report('done');
+      const bookmark = (await this.preferences.playback()).bookmarks.find((b) => b.id === id);
+      if (!bookmark) throw new AlloyError('no-bookmark');
+      this.requireCurrent(operation);
+      const open = await chrome.tabs.query({});
+      this.requireCurrent(operation);
+      const instance = this.instances.get(id);
+      const candidates = open.filter(
+        (tab) => (tab.incognito as unknown) === false && pageAddress(tab.url) === bookmark.address,
+      );
+      const found =
+        candidates.find((tab) => tab.id === instance?.target.tabId && tab.url === instance?.url) ??
+        candidates.find((tab) => tab.active) ??
+        candidates[0];
+      const tab = found ?? (await chrome.tabs.create({ url: bookmark.address }));
+      this.requireCurrent(operation);
+      if (tab.id === undefined) throw new AlloyError('stale-target');
+      const tabId = tab.id;
+      if (found) await this.tabs.focus(tabId);
+      const deadline = Date.now() + OPEN_WAIT;
+      while (Date.now() < deadline) {
+        this.requireCurrent(operation);
+        const now = await chrome.tabs.get(tabId).catch(() => null);
+        if (!now || (now.incognito as unknown) !== false) throw new AlloyError('stale-target');
+        if (now.status === 'complete') {
+          if (now.url === undefined) throw new AlloyError('bookmark-access');
+          if (pageAddress(now.url) !== bookmark.address) throw new AlloyError('bookmark-mismatch');
+          await this.tabs.scan(tabId);
+          const state = await this.store.tab(tabId);
+          await this.checkPage(operation, tabId, now.url);
+          const choices = (state?.frames ?? []).flatMap((frame) =>
+            frame.elements
+              .filter(
+                (element) => element.ready && element.errorCode === null && fitsBookmark(bookmark, element),
+              )
+              .map((element) => ({ tabId, documentId: frame.documentId, mediaId: element.mediaId })),
+          );
+          const exact =
+            instance?.url === now.url && choices.find((candidate) => sameTarget(candidate, instance.target));
+          if (exact) {
+            await this.seekBookmark(operation, bookmark, exact, now.url);
+            await this.report({ ...jump, status: 'done' });
+            return;
+          }
+          if (choices.length) {
+            this.selection = { operation, bookmark, url: now.url, choices };
+            await this.report({ ...jump, status: 'choose', choices });
+            return;
+          }
+          if (found && state?.frames.some((frame) => frame.elements.some((element) => element.ready))) break;
+        }
+        await nap(LOOK_AGAIN);
+      }
+      throw new AlloyError('bookmark-mismatch');
     } catch (error) {
-      const code = error instanceof AlloyError ? error.code : 'internal';
-      await report('failed', code);
-      throw error;
+      await this.fail(jump, error);
     }
   }
 
-  private async goTo(bookmark: Bookmark, wanted: () => Promise<boolean>): Promise<void> {
-    const open = (await chrome.tabs.query({})).filter(
-      (t): t is chrome.tabs.Tab & { id: number } =>
-        t.id !== undefined && !t.incognito && pageAddress(t.url) === bookmark.address,
-    );
-    const found = open.find((t) => t.active) ?? open[0];
-    // Only an address that would also be written today is ever opened, which leaves no room for other schemes.
-    if (pageAddress(bookmark.address) !== bookmark.address) throw new AlloyError('no-bookmark');
-    const tab = found ?? (await chrome.tabs.create({ url: bookmark.address }));
-    if (tab.id === undefined) throw new AlloyError('stale-target');
-    const tabId = tab.id;
-    if (found) await this.tabs.focus(tabId);
-    const deadline = Date.now() + OPEN_WAIT;
-    let seen = false;
-    let ambiguous = false;
-    while (Date.now() < deadline && (await wanted())) {
-      const now = await chrome.tabs.get(tabId).catch(() => null);
-      if (!now) throw new AlloyError('stale-target');
-      if (now.status === 'complete') {
-        // Without access Chrome hides the address, and nothing in the page can be reached however long this waits.
-        if (now.url === undefined) throw new AlloyError('bookmark-access');
-        await this.tabs.scan(tabId);
-        const players = ((await this.store.tab(tabId))?.frames ?? []).flatMap((f) =>
-          f.elements.map((element) => ({
-            element,
-            target: { tabId, documentId: f.documentId, mediaId: element.mediaId },
-          })),
-        );
-        seen ||= players.some((p) => p.element.ready);
-        const matching = players.filter(
-          (p) => p.element.errorCode === null && fitsBookmark(bookmark, p.element),
-        );
-        ambiguous = matching.length > 1;
-        const [match] = matching;
-        if (match && !ambiguous) {
-          if (pageAddress(now.url) !== bookmark.address) throw new AlloyError('bookmark-mismatch');
-          await this.tabs.command(match.target, 'seek', bookmark.time);
-          return;
-        }
-        // In a tab that was open already the player had its time. There is nothing to wait for.
-        if (found && seen) break;
-      }
-      await nap(LOOK_AGAIN);
+  async select(operation: string, target: MediaTarget): Promise<void> {
+    this.requireCurrent(operation);
+    const selection = this.selection;
+    if (
+      !selection ||
+      selection.operation !== operation ||
+      !selection.choices.some((x) => sameTarget(x, target))
+    )
+      throw new AlloyError('stale-target');
+    this.selection = null;
+    const jump: Jump = {
+      bookmarkId: selection.bookmark.id,
+      operation,
+      status: 'opening',
+      code: null,
+      at: Date.now(),
+    };
+    await this.report(jump);
+    try {
+      await this.seekBookmark(operation, selection.bookmark, target, selection.url);
+      await this.report({ ...jump, status: 'done' });
+    } catch (error) {
+      await this.fail(jump, error);
     }
-    // Someone chose another bookmark meanwhile. That is no failure of this one.
-    if (!(await wanted())) return;
-    throw new AlloyError(ambiguous ? 'bookmark-ambiguous' : 'bookmark-mismatch');
+  }
+
+  private async seekBookmark(
+    operation: string,
+    bookmark: Bookmark,
+    target: MediaTarget,
+    url: string,
+  ): Promise<void> {
+    await this.tabs.navigate(target, bookmark.time, async () => {
+      await this.checkPage(operation, target.tabId, url);
+    });
+    this.requireCurrent(operation);
+  }
+
+  private async checkPage(operation: string, tabId: number, url: string): Promise<void> {
+    const current = await chrome.tabs.get(tabId).catch(() => null);
+    this.requireCurrent(operation);
+    if (!current || (current.incognito as unknown) !== false || current.url !== url)
+      throw new AlloyError('bookmark-mismatch');
+  }
+
+  private requireCurrent(operation: string): void {
+    if (this.operation !== operation) throw new AlloyError('cancelled');
+  }
+
+  private report(jump: Jump): Promise<void> {
+    return this.store.update((state) => (this.operation === jump.operation ? { ...state, jump } : state));
+  }
+
+  private async fail(jump: Jump, error: unknown): Promise<void> {
+    // Obsolete work must not replace the newer operation's status or raise a view error.
+    if (this.operation !== jump.operation) return;
+    const code = error instanceof AlloyError ? error.code : 'internal';
+    await this.report({ ...jump, status: 'failed', code });
+    if (this.operation === jump.operation) throw error;
   }
 
   /** The player and the page as they are now. Refuses unless Chrome says clearly that the tab is not Incognito. */

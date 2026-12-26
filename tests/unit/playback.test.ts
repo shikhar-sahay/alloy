@@ -20,7 +20,7 @@ import { element, tab } from '../support.ts';
 
 const bookmark = (change: Partial<Bookmark> = {}): Bookmark => ({
   id: 'b1',
-  address: 'https://a.test/watch?v=1',
+  address: 'https://a.test/watch',
   title: 'Film',
   kind: 'video',
   time: 12,
@@ -101,7 +101,7 @@ describe('the look of a picture', () => {
 describe('the address kept with a bookmark', () => {
   test('says which page it is, whatever the order and the extras', () => {
     expect(pageAddress('https://a.test/watch?v=dQw4&list=PL1&t=90s&utm_source=mail&fbclid=x#at')).toBe(
-      'https://a.test/watch?list=PL1&v=dQw4',
+      'https://a.test/watch',
     );
     expect(pageAddress('https://a.test/watch?list=PL1&v=dQw4')).toBe(
       pageAddress('https://a.test/watch?v=dQw4&list=PL1'),
@@ -139,10 +139,10 @@ describe('the address kept with a bookmark', () => {
   });
 });
 
-test('a bookmark fits the same kind and length, where its time can be reached', () => {
+test('a player can be offered for selection when its kind and seekable range fit', () => {
   const e = { kind: 'video' as const, duration: 100, seekable: [{ start: 0, end: 100 }] };
   expect(fitsBookmark(bookmark(), { ...e, duration: 100.9 })).toBe(true);
-  expect(fitsBookmark(bookmark(), { ...e, duration: 101.1 })).toBe(false);
+  expect(fitsBookmark(bookmark(), { ...e, duration: 101.1 })).toBe(true);
   expect(fitsBookmark(bookmark(), { ...e, duration: null })).toBe(false);
   expect(fitsBookmark(bookmark(), { ...e, kind: 'audio' })).toBe(false);
   expect(fitsBookmark(bookmark(), { ...e, seekable: [{ start: 20, end: 100 }] })).toBe(false);
@@ -152,7 +152,7 @@ test('stored playback keeps whole records, drops the rest, and stays within its 
   const site = { origin: 'https://a.test', rate: 1.5, pitch: true, look: null };
   const whole = { sites: [site], bookmarks: [bookmark()] };
   expect(parsePlayback(JSON.parse(JSON.stringify(serializePlayback(whole))))).toEqual(whole);
-  for (const raw of [null, 'x', [], {}, { version: 2, ...whole }])
+  for (const raw of [null, 'x', [], {}, { version: 3, ...whole }])
     expect(parsePlayback(raw)).toEqual(EMPTY_PLAYBACK);
   const damaged = parsePlayback({
     version: 1,
@@ -171,7 +171,10 @@ test('stored playback keeps whole records, drops the rest, and stays within its 
       { ...bookmark({ id: 'extra' }), history: true },
     ],
   });
-  expect(damaged).toEqual(whole);
+  expect(damaged).toEqual({
+    ...whole,
+    bookmarks: [...whole.bookmarks, bookmark({ id: 'secret', address: 'https://a.test/' })],
+  });
   const many = Array.from({ length: MAX_BOOKMARKS + 5 }, (_, i) => bookmark({ id: `b${i}` }));
   expect(parsePlayback({ version: 1, sites: [], bookmarks: many }).bookmarks).toHaveLength(MAX_BOOKMARKS);
 });

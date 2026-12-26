@@ -16,6 +16,8 @@ interface Repeat {
   /** Moves in a row that did not arrive. */
   misses: number;
   last: number;
+  stalled: boolean;
+  jumpAt: number;
 }
 
 /** The player's own signs that the time left until the end has changed. timeupdate also covers late timers. */
@@ -28,6 +30,8 @@ const EVENTS = [
   'ratechange',
   'seeked',
   'timeupdate',
+  'durationchange',
+  'progress',
   'ended',
 ];
 const LAST_CHANCE = 0.08;
@@ -44,7 +48,7 @@ export class Repeater {
   }
 
   get busy(): boolean {
-    return this.active.size > 0;
+    return [...this.active.values()].some((repeat) => repeat.range.on);
   }
 
   get(el: HTMLMediaElement): RepeatRange | null {
@@ -84,6 +88,8 @@ export class Repeater {
       landedAt: -Infinity,
       misses: 0,
       last: el.currentTime,
+      stalled: false,
+      jumpAt: 0,
     };
     this.active.set(el, repeat);
     if (!range.on || !complete(range)) return true;
@@ -116,6 +122,12 @@ export class Repeater {
     if (!(el instanceof HTMLMediaElement)) return;
     const repeat = this.active.get(el);
     if (!repeat || !complete(repeat.range)) return;
+    if (event.type === 'waiting') {
+      repeat.stalled = true;
+      if (!repeat.jumping) clearTimeout(repeat.timer);
+    }
+    if (event.type === 'playing' || (event.type === 'timeupdate' && el.currentTime !== repeat.last))
+      repeat.stalled = false;
     if (repeat.jumping) {
       if (event.type === 'seeked') this.landed(el, repeat);
       return;
@@ -129,6 +141,15 @@ export class Repeater {
   private check(el: HTMLMediaElement, repeat: Repeat): void {
     const { range } = repeat;
     if (!complete(range) || repeat.jumping || el.seeking) return;
+    const seekable = el.seekable;
+    const ranges = Array.from({ length: seekable.length }, (_, i) => ({
+      start: seekable.start(i),
+      end: seekable.end(i),
+    }));
+    if (!isUsableRange(range, ranges) || !(range.end <= el.duration)) {
+      this.disable(el, repeat);
+      return;
+    }
     const now = el.currentTime;
     // At high speed, media that also repeats as a whole can start over before the end mark is noticed.
     const wrapped =
@@ -150,15 +171,24 @@ export class Repeater {
   private aim(el: HTMLMediaElement, repeat: Repeat): void {
     clearTimeout(repeat.timer);
     repeat.timer = undefined;
-    if (el.paused || el.seeking || !complete(repeat.range) || !(el.playbackRate > 0)) return;
+    if (repeat.stalled || el.paused || el.seeking || !complete(repeat.range) || !(el.playbackRate > 0))
+      return;
     const left = ((this.limit(el, repeat.range) - el.currentTime) / el.playbackRate) * 1000;
-    repeat.timer = setTimeout(() => this.check(el, repeat), Math.min(MAX_WAIT, Math.max(4, left)));
+    const position = el.currentTime;
+    repeat.timer = setTimeout(
+      () => {
+        if (el.currentTime === position) repeat.stalled = true;
+        else this.check(el, repeat);
+      },
+      Math.min(MAX_WAIT, Math.max(4, left)),
+    );
   }
 
   private jump(el: HTMLMediaElement, repeat: Repeat): void {
     clearTimeout(repeat.timer);
     const resume = el.ended;
     repeat.jumping = true;
+    repeat.jumpAt = performance.now();
     repeat.inside = true;
     el.currentTime = repeat.range.start;
     if (resume) void el.play().catch(() => undefined);
@@ -172,7 +202,13 @@ export class Repeater {
     repeat.jumping = false;
     repeat.landedAt = performance.now();
     repeat.last = el.currentTime;
-    if (el.currentTime < repeat.range.end) {
+    const advanced = el.paused ? 0 : ((performance.now() - repeat.jumpAt) / 1000) * el.playbackRate;
+    const tolerance = Math.min((repeat.range.end - repeat.range.start) / 2, 0.06 + advanced);
+    if (
+      !el.seeking &&
+      el.currentTime >= repeat.range.start - 0.04 &&
+      el.currentTime <= repeat.range.start + tolerance
+    ) {
       repeat.misses = 0;
       this.aim(el, repeat);
       return;
@@ -181,7 +217,10 @@ export class Repeater {
       this.jump(el, repeat);
       return;
     }
-    // The site keeps moving it away. Stop trying, keep the marks, and say so.
+    this.disable(el, repeat);
+  }
+
+  private disable(el: HTMLMediaElement, repeat: Repeat): void {
     const { range } = repeat;
     this.clear(el);
     this.active.set(el, { ...repeat, range: { ...range, on: false }, timer: undefined });

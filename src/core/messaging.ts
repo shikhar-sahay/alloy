@@ -71,7 +71,9 @@ export const workerContract = {
   'playback.keep': request(UI, object({ target: isMediaTarget, part: oneOf(PROFILE_PARTS) })),
   /** Forgets one part for a site, or all of it. */
   'playback.forget': request(UI, object({ origin: text(300), part: nullable(oneOf(PROFILE_PARTS)) })),
-  'bookmark.add': request(UI, object({ target: isMediaTarget })),
+  'bookmark.preview': request(UI, object({ target: isMediaTarget })),
+  'bookmark.add': request(UI, object({ target: isMediaTarget, address: text(1000) })),
+  'bookmark.select': request(UI, object({ operation: text(40), target: isMediaTarget })),
   'bookmark.open': request(UI, object({ id: text(40) })),
   'bookmark.delete': request(UI, object({ id: nullable(text(40)) })),
   /** Opens the small window with controls for one tab, or points it at another tab. */

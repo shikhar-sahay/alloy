@@ -1,3 +1,4 @@
+import { isRecord } from '../core/validate.ts';
 import { AlloyError } from '../core/errors.ts';
 import {
   DEFAULT_SETTINGS,
@@ -39,6 +40,7 @@ type Change = (library: Library) => Library | Promise<Library>;
 
 /** The single writer of user preferences, and of everything the user chose to keep: profiles, sites, bookmarks. */
 export class Preferences {
+  playbackRevision = 0;
   private queue: Promise<unknown> = Promise.resolve();
 
   async read(): Promise<Settings> {
@@ -58,9 +60,11 @@ export class Preferences {
 
   /** Defaults for everything, and no sites. Profiles and bookmarks are the user's own work and stay. */
   async reset(): Promise<Settings> {
-    await this.update(DEFAULT_SETTINGS);
-    await this.change((l) => ({ ...l, sites: [] }));
-    await this.changePlayback((l) => ({ ...l, sites: [] }));
+    await Promise.all([
+      this.update(DEFAULT_SETTINGS),
+      this.change((l) => ({ ...l, sites: [] })),
+      this.changePlayback((l) => ({ ...l, sites: [] })),
+    ]);
     return DEFAULT_SETTINGS;
   }
 
@@ -127,6 +131,21 @@ export class Preferences {
     return parsePlayback(stored[PLAYBACK_KEY]);
   }
 
+  async settledPlayback(): Promise<PlaybackLibrary> {
+    await this.queue;
+    return this.playback();
+  }
+
+  migratePlayback(): Promise<void> {
+    const run = this.queue.then(async () => {
+      const stored = (await chrome.storage.local.get(PLAYBACK_KEY))[PLAYBACK_KEY];
+      if (isRecord(stored) && stored.version === 1)
+        await chrome.storage.local.set({ [PLAYBACK_KEY]: serializePlayback(parsePlayback(stored)) });
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
   /** Like saveSite, asks at its turn to write. Parts that are not named stay as they are. */
   keepPlayback(current: () => Promise<{ origin: string } & Partial<PlaybackProfile>>): Promise<void> {
     return this.changePlayback(async (l) => {
@@ -170,6 +189,7 @@ export class Preferences {
   private changePlayback(
     change: (library: PlaybackLibrary) => PlaybackLibrary | Promise<PlaybackLibrary>,
   ): Promise<void> {
+    this.playbackRevision++;
     const run = this.queue.then(async () => {
       const stored = (await chrome.storage.local.get(PLAYBACK_KEY))[PLAYBACK_KEY];
       // Bookmarks are the user's own work. A newer version's record is not replaced by what this one can read.

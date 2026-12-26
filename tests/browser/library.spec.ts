@@ -33,12 +33,14 @@ test.describe('with site access', () => {
     await command(alloy, target, 'seek', 2.5);
     const panel = await shelf(alloy);
     await panel.getByRole('button', { name: 'Bookmark this moment' }).click();
+    await expect(panel.getByRole('dialog')).toContainText('http://localhost:8981/frames.html');
+    await panel.getByRole('button', { name: 'Save bookmark' }).click();
     await expect(panel.getByRole('heading', { name: 'Harbour', level: 3 }).last()).toBeVisible();
     const { bookmarks, version } = await kept(alloy);
-    expect(version).toBe(1);
+    expect(version).toBe(2);
     expect(bookmarks).toHaveLength(1);
     expect(bookmarks[0]).toMatchObject({
-      address: 'http://localhost:8981/frames.html?title=Harbour',
+      address: 'http://localhost:8981/frames.html',
       title: 'Harbour',
       kind: 'video',
       time: 2.5,
@@ -56,8 +58,10 @@ test.describe('with site access', () => {
     const opened = alloy.context.waitForEvent('page');
     await panel.getByRole('button', { name: /^Open Harbour at 0:02/ }).click();
     const again = await opened;
+    expect(await get(again, 'currentTime')).toBe(0);
+    await panel.getByRole('button', { name: /^Seek player 1/ }).click();
     await expect.poll(() => get(again, 'currentTime'), { timeout: 15_000 }).toBeCloseTo(2.5, 2);
-    expect(again.url()).toBe('http://localhost:8981/frames.html?title=Harbour');
+    expect(again.url()).toBe('http://localhost:8981/frames.html');
     expect(await get(again, 'paused')).toBe(true);
     await expect(panel.getByText('At the saved moment.')).toBeAttached();
 
@@ -71,30 +75,36 @@ test.describe('with site access', () => {
     const tab = await alloy.open('frames.html');
     const { target } = await player(alloy, tab);
     await command(alloy, target, 'seek', 3);
-    expect(await send(alloy, 'bookmark.add', { target })).toBe(true);
+    expect(await send(alloy, 'bookmark.add', { target, address: 'http://localhost:8981/frames.html' })).toBe(
+      true,
+    );
     // The same address now shows another film.
-    await film(tab).evaluate((v: HTMLVideoElement) => (v.src = 'media/uneven.webm'));
-    await expect.poll(async () => (await player(alloy, tab)).e.duration ?? 0).toBeLessThan(5);
+    await film(tab).evaluate((v: HTMLVideoElement) => (v.src = 'media/frames2997.webm'));
+    await expect.poll(async () => (await player(alloy, tab)).target.mediaId).not.toBe(target.mediaId);
     const panel = await shelf(alloy);
     await panel.getByRole('button', { name: /^Open Known frames/ }).click();
-    await expect(panel.getByText(/no player there matches this bookmark/).first()).toBeVisible();
+    await expect(panel.getByText(/Choose the player you want to move/)).toBeVisible();
     expect(await get(tab, 'currentTime')).toBe(0);
-    // Two players that both fit are not told apart by guessing.
+    // Candidates from the current document and its child frame still require selection.
     await tab.evaluate(() => {
       const video = document.querySelector('video');
       if (!video) return;
       video.src = 'media/frames24.mp4';
-      video.after(video.cloneNode());
+      const frame = document.createElement('iframe');
+      frame.src = 'frames.html?src=frames2997.webm';
+      video.after(video.cloneNode(), frame);
     });
     await expect
       .poll(
         async () =>
-          (await alloy.state()).tabs.flatMap((t) => t.frames[0]?.elements ?? []).filter((e) => e.ready)
-            .length,
+          (await alloy.state()).tabs
+            .flatMap((t) => t.frames.flatMap((f) => f.elements))
+            .filter((e) => e.ready).length,
       )
-      .toBe(2);
+      .toBe(3);
     const [bookmark] = (await kept(alloy)).bookmarks;
-    expect(await send(alloy, 'bookmark.open', { id: bookmark?.id ?? '' })).toBe('bookmark-ambiguous');
+    expect(await send(alloy, 'bookmark.open', { id: bookmark?.id ?? '' })).toBe(true);
+    await expect(panel.getByRole('button', { name: /^Seek player / })).toHaveCount(3);
   });
 
   test('a remembered speed and picture come back on that site only, and each is forgotten alone', async ({
@@ -172,28 +182,36 @@ test.describe('with site access', () => {
     const tab = await alloy.open('frames.html');
     const { target } = await player(alloy, tab);
     await command(alloy, target, 'seek', 1.5);
-    await send(alloy, 'bookmark.add', { target });
+    await send(alloy, 'bookmark.add', { target, address: 'http://localhost:8981/frames.html' });
     await alloy.stopWorker();
     await command(alloy, target, 'seek', 0);
     await alloy.stopWorker();
     const [bookmark] = (await kept(alloy)).bookmarks;
     expect(await send(alloy, 'bookmark.open', { id: bookmark?.id ?? '' })).toBe(true);
-    expect(await get(tab, 'currentTime')).toBeCloseTo(1.5, 2);
+    expect(await get(tab, 'currentTime')).toBe(0);
+    const panel = await shelf(alloy);
+    await panel.getByRole('button', { name: /^Seek player 1/ }).click();
+    await expect.poll(() => get(tab, 'currentTime')).toBeCloseTo(1.5, 2);
   });
 });
 
-test('without site access a bookmark opens its page and explains what is missing', async ({ alloy }) => {
-  // The window that looks into storage has to exist first: opening it would close the popup.
-  await alloy.panel();
-  const tab = await alloy.open('frames.html');
-  const popup = await alloy.popup(tab);
-  await popup.click('Forward 10 seconds');
-  await popup.click('Bookmark this moment');
-  await expect.poll(async () => (await kept(alloy)).bookmarks.length).toBe(1);
-  await popup.close();
-  await tab.close();
-  const [bookmark] = (await kept(alloy)).bookmarks;
-  expect(await send(alloy, 'bookmark.open', { id: bookmark?.id ?? '' })).toBe('bookmark-access');
-  const panel = await shelf(alloy);
-  await expect(panel.getByText(/Click the Alloy icon there/).first()).toBeVisible();
-});
+test(
+  'without site access a bookmark opens its page and explains what is missing',
+  { tag: '@linux-desktop' },
+  async ({ alloy }) => {
+    // The window that looks into storage has to exist first: opening it would close the popup.
+    await alloy.panel();
+    const tab = await alloy.open('frames.html');
+    const popup = await alloy.popup(tab);
+    await popup.click('Forward 10 seconds');
+    await popup.click('Bookmark this moment');
+    await popup.click('Save bookmark');
+    await expect.poll(async () => (await kept(alloy)).bookmarks.length).toBe(1);
+    await popup.close();
+    await tab.close();
+    const [bookmark] = (await kept(alloy)).bookmarks;
+    expect(await send(alloy, 'bookmark.open', { id: bookmark?.id ?? '' })).toBe('bookmark-access');
+    const panel = await shelf(alloy);
+    await expect(panel.getByText(/Click the Alloy icon there/).first()).toBeVisible();
+  },
+);

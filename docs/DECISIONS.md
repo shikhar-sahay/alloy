@@ -391,3 +391,12 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 - **Consequences** The controls can end up behind other windows, and nothing Alloy can do prevents that. The window's title stays general, because Chrome writes window titles into its history.
 - **Evidence** `floating.spec.ts`, and the experiment in [ALLOY-M5](findings/ALLOY-M5.md#floating-players)
 - **Reconsider when** PIP-007 is approved, or Chrome lets a side panel open such a window
+### ADR-033 — Verify live targets before timestamp navigation
+
+M5.5 keeps Chrome document scoping and page-agent ownership. Exact timestamp navigation uses observed seekable ranges and a live media instance. A newer navigation cancels earlier work pending dispatch within the same tab. A durable bookmark can discover candidates but cannot prove identity from a page address and duration. M5.5 retains an exact association only in the worker and otherwise asks for a selection. Bookmark storage version 2 strips credentials, queries and fragments. The review dialog discloses retained paths and titles. This amends ADR-031 without changing its historical record.
+
+ADR-029 now requires the final observed presented frame to match the proven adjacent candidate. ADR-030 restoration also checks both the property's value and priority, and picture application compares the computed effect. ADR-032 remains in effect. Remembered playback applies only to eligible top-level documents on their current origin in ordinary windows. Subframe state cannot authorize automatic application.
+
+### ADR-034 — Separate portable, native and recorded browser suites
+
+Run a headed subset on Windows with an isolated profile and no system-audio capture. Keep the Linux native input and recorded-speaker suite intact. Use a focused WebM suite at the Chrome 116 floor, and run real-site fixtures explicitly outside hosted CI. Maintainer review remains open.

@@ -198,6 +198,20 @@ test('when the site sets the picture itself, the site wins', async ({ alloy }) =
   await film(tab).evaluate((v) => (v.style.transform = 'scale(0.5)'));
   await expect.poll(async () => (await player(alloy, tab)).e.look).toBeNull();
   expect(await film(tab).getAttribute('style')).toBe('transform: scale(0.5);');
+  const plain = { brightness: 1, contrast: 1, saturation: 1, rotation: 0, mirror: false } as const;
+  expect(await send(alloy, 'media.look', { target, look: { ...plain, brightness: 1.5 } })).toBe(true);
+  const siteFilter = await film(tab).evaluate((video) => {
+    const value = video.style.getPropertyValue('filter');
+    video.style.setProperty('filter', value, '');
+    return value;
+  });
+  expect(await send(alloy, 'media.look', { target, look: plain })).toBe(true);
+  expect(
+    await film(tab).evaluate((video) => ({
+      value: video.style.getPropertyValue('filter'),
+      priority: video.style.getPropertyPriority('filter'),
+    })),
+  ).toEqual({ value: siteFilter, priority: '' });
 });
 
 test('taking site access back undoes the picture and ends the repeat', async ({ alloy }) => {

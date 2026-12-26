@@ -17,7 +17,7 @@ export const at = (volume: number) => NORMAL + 20 * Math.log10(volume);
 export class Alloy {
   readonly context: BrowserContext;
   readonly id: string;
-  readonly speaker: Speaker;
+  private readonly audio: Speaker | null;
   readonly errors: string[] = [];
   /** Where Chrome puts files in this profile. */
   readonly folder: string;
@@ -27,14 +27,25 @@ export class Alloy {
   readonly profile: string;
   private panelPage: Page | null = null;
 
-  constructor(context: BrowserContext, id: string, speaker: Speaker, folder: string, extension: string) {
+  constructor(
+    context: BrowserContext,
+    id: string,
+    speaker: Speaker | null,
+    folder: string,
+    extension: string,
+  ) {
     this.folder = folder;
     this.extension = extension;
     this.profile = join(folder, '../profile');
     this.context = context;
     this.id = id;
-    this.speaker = speaker;
+    this.audio = speaker;
     context.on('page', (page) => this.collectErrors(page));
+  }
+
+  get speaker(): Speaker {
+    if (!this.audio) throw new Error('Recorded audio requires the Linux browser harness');
+    return this.audio;
   }
 
   private collectErrors(page: Page): void {
@@ -185,6 +196,7 @@ interface Options {
 export const launch = (profile: string, extension: string) =>
   chromium.launchPersistentContext(profile, {
     channel: 'chromium',
+    executablePath: process.env.ALLOY_FIXTURE_CHROME,
     headless: false,
     viewport: null,
     ignoreDefaultArgs: ['--disable-extensions'],
@@ -195,6 +207,7 @@ export const launch = (profile: string, extension: string) =>
       '--window-size=860,900',
       '--window-position=0,0',
       '--proxy-server=direct://',
+      ...(process.platform === 'win32' ? ['--mute-audio'] : []),
     ],
   });
 
@@ -253,12 +266,18 @@ export const test = base.extend<Options & { alloy: Alloy }>({
     const cdp = await context.newCDPSession(page);
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
     await page.close();
-    const speaker = new Speaker();
+    const speaker =
+      process.platform === 'linux' && (process.env.ALLOY_BROWSER_SUITE ?? 'linux') === 'linux'
+        ? new Speaker()
+        : null;
     const alloy = new Alloy(context, id, speaker, folder, extension);
-    await provide(alloy);
-    speaker.close();
-    await context.close();
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    try {
+      await provide(alloy);
+    } finally {
+      speaker?.close();
+      await context.close();
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    }
     expect(alloy.errors, 'errors in extension pages').toEqual([]);
   },
 });

@@ -92,7 +92,7 @@ const clean = (value: string | null | undefined, max: number = LIMITS.text): str
 class Agent implements AgentApi {
   private readonly ids = new WeakMap<
     HTMLMediaElement,
-    { id: string; current: string; src: string | null; stream: HTMLMediaElement['srcObject'] }
+    { id: string; page: string; current: string; src: string | null; stream: HTMLMediaElement['srcObject'] }
   >();
   private readonly starts = new WeakMap<HTMLMediaElement, number>();
   private readonly waiting = new WeakSet<HTMLMediaElement>();
@@ -110,6 +110,9 @@ class Agent implements AgentApi {
   private lastSentAt = 0;
   private tracks = '';
   private asking = false;
+  private readonly generation = crypto
+    .getRandomValues(new Uint32Array(2))
+    .reduce((id, part) => id + part.toString(36).padStart(7, '0'), '');
   private nextId = 1;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private lastSent = '';
@@ -217,7 +220,7 @@ class Agent implements AgentApi {
       const code =
         action === 'rate'
           ? 'rate-rejected'
-          : action === 'seek' || action === 'skip'
+          : action === 'seek' || action === 'seek-exact' || action === 'skip'
             ? 'seek-failed'
             : 'unsupported';
       return finish(done ? { ok: true } : { ok: false, code });
@@ -303,6 +306,8 @@ class Agent implements AgentApi {
     const result = await this.frames.step(el, value, () => this.matches(el, mediaId) && el.paused);
     if (!this.matches(el, mediaId)) return { ok: false, code: 'stale-target' };
     if (result === null) return { ok: false, code: 'no-frame' };
+    if (result === 'failed') return { ok: false, code: 'frame-unconfirmed' };
+    if (result === 'unsupported' || result === 'cancelled') return { ok: false, code: result };
     this.steps.set(el, { result, time: el.currentTime });
     return { ok: true };
   }
@@ -318,7 +323,10 @@ class Agent implements AgentApi {
     this.settled.delete(id);
     this.steps.delete(el);
     this.repeater.clear(el);
-    if (el instanceof HTMLVideoElement) this.pictures.reset(el);
+    if (el instanceof HTMLVideoElement) {
+      this.frames.cancel(el);
+      this.pictures.reset(el);
+    }
   }
 
   /** Chrome tells a page nothing when an extension is updated or removed, so look now and then. */
@@ -394,13 +402,20 @@ class Agent implements AgentApi {
     const current = el.currentSrc;
     const src = el.getAttribute('src');
     const stream = el.srcObject;
+    const page = location.href;
     const previous = this.ids.get(el);
-    if (previous && previous.current === current && previous.src === src && previous.stream === stream) {
+    if (
+      previous &&
+      previous.page === page &&
+      previous.current === current &&
+      previous.src === src &&
+      previous.stream === stream
+    ) {
       return previous.id;
     }
     if (previous) this.forget(el, previous.id);
-    const id = `m${this.nextId++}`;
-    this.ids.set(el, { id, current, src, stream });
+    const id = `${this.generation}-${(this.nextId++).toString(36)}`;
+    this.ids.set(el, { id, page, current, src, stream });
     this.elements.set(id, new WeakRef(el));
     return id;
   }
@@ -596,6 +611,13 @@ async function act(
     case 'pause':
       el.pause();
       return el.paused;
+    case 'seek-exact':
+      return (
+        value !== null &&
+        Number.isFinite(value) &&
+        seekRanges(el).some(({ start, end }) => value >= start && value <= end) &&
+        seek(el, value)
+      );
     case 'skip':
     case 'seek': {
       if (value === null) return false;

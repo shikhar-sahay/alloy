@@ -18,7 +18,7 @@ async function float(alloy: Alloy, tab: Page): Promise<Page> {
   return page;
 }
 
-test('Picture-in-Picture opens from the docked side panel', async ({ alloy }) => {
+test('Picture-in-Picture opens from the docked side panel', { tag: '@linux-desktop' }, async ({ alloy }) => {
   const tab = await alloy.open('video.html');
   const popup = await alloy.popup(tab);
   await popup.click('Open side panel');
@@ -162,24 +162,28 @@ test('Go to tab brings the player itself into view', async ({ alloy }) => {
     .toContain('Known frames');
 });
 
-test('floating controls neither start audio capture nor make a second sound', async ({ alloy }) => {
-  const tab = await alloy.tone(440);
-  const { target } = await player(alloy, tab);
-  const controls = await float(alloy, tab);
-  expect(await alloy.sessions()).toHaveLength(0);
-  await alloy.hear({ 440: NORMAL });
-  await expect(controls.getByText(/Turn on volume control/)).toBeVisible();
-  await alloy.capture(tab);
-  // One path: the captured level is what is heard, at the volume set here.
-  await controls.getByRole('slider', { name: /^Volume of/ }).fill('50');
-  await expect.poll(async () => (await alloy.sessions())[0]?.volume).toBe(0.5);
-  await controls.waitForTimeout(600);
-  await alloy.hear({ 440: at(0.5) });
-  await controls.close();
-  await alloy.hear({ 440: at(0.5) });
-  expect(await alloy.sessions()).toHaveLength(1);
-  expect(target.tabId).toBeGreaterThan(0);
-});
+test(
+  'floating controls neither start audio capture nor make a second sound',
+  { tag: '@linux-desktop' },
+  async ({ alloy }) => {
+    const tab = await alloy.tone(440);
+    const { target } = await player(alloy, tab);
+    const controls = await float(alloy, tab);
+    expect(await alloy.sessions()).toHaveLength(0);
+    await alloy.hear({ 440: NORMAL });
+    await expect(controls.getByText(/Turn on volume control/)).toBeVisible();
+    await alloy.capture(tab);
+    // One path: the captured level is what is heard, at the volume set here.
+    await controls.getByRole('slider', { name: /^Volume of/ }).fill('50');
+    await expect.poll(async () => (await alloy.sessions())[0]?.volume).toBe(0.5);
+    await controls.waitForTimeout(600);
+    await alloy.hear({ 440: at(0.5) });
+    await controls.close();
+    await alloy.hear({ 440: at(0.5) });
+    expect(await alloy.sessions()).toHaveLength(1);
+    expect(target.tabId).toBeGreaterThan(0);
+  },
+);
 
 test('sound, a policy and an unloaded video each explain why nothing can float', async ({ alloy }) => {
   const panel = await alloy.panel('Overview');

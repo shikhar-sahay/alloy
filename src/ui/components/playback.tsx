@@ -7,8 +7,8 @@ import {
   StepForward,
   Trash2,
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { PLAYBACK_RATE, type MediaAction } from '../../core/model.ts';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { PLAYBACK_RATE, sameTarget, type MediaAction } from '../../core/model.ts';
 import {
   isPlain,
   LOOK,
@@ -22,7 +22,7 @@ import {
   type ProfilePart,
   type RepeatRange,
 } from '../../core/playback.ts';
-import { isPlaying, positionAt, type Player, type Source } from '../../core/sources.ts';
+import { isPlaying, listSources, positionAt, type Player, type Source } from '../../core/sources.ts';
 import { count, ERROR_COPY, formatMoment, formatPercent, formatTime, parseMoment } from '../copy.ts';
 import { useAlloy, useDraft, useNow } from '../store.ts';
 import { Button, CenterFader, IconButton, Switch } from './controls.tsx';
@@ -504,7 +504,12 @@ export function PictureControl({ source, player }: { source: Source; player: Pla
 }
 
 export function BookmarkButton({ player }: { player: Player }) {
-  const { send } = useAlloy();
+  const { ask, send } = useAlloy();
+  const [address, setAddress] = useState<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (address !== null) dialog.current?.showModal();
+  }, [address]);
   const [saved, setSaved] = useState<number | null>(null);
   useEffect(() => {
     if (saved === null) return;
@@ -513,15 +518,49 @@ export function BookmarkButton({ player }: { player: Player }) {
   }, [saved]);
   return (
     <>
-      <IconButton
-        icon={saved === null ? Bookmark : BookmarkCheck}
-        label="Bookmark this moment"
-        tip="start up"
-        disabledReason={player.can.bookmark.reason}
-        onClick={() =>
-          void send('bookmark.add', { target: player.target }).then((ok) => setSaved(ok ? Date.now() : null))
-        }
-      />
+      <span data-bookmark-player={playerKey(player)}>
+        <IconButton
+          icon={saved === null ? Bookmark : BookmarkCheck}
+          label="Bookmark this moment"
+          tip="start up"
+          disabledReason={player.can.bookmark.reason}
+          onClick={() =>
+            void ask('bookmark.preview', { target: player.target }).then((reply) => {
+              if (typeof reply?.value === 'string') setAddress(reply.value);
+            })
+          }
+        />
+      </span>
+      {address !== null && (
+        <dialog
+          className="bookmark-review"
+          ref={dialog}
+          aria-label="Review bookmark"
+          onClose={() => setAddress(null)}
+        >
+          <p>Alloy will keep this address, the title and this moment on this computer.</p>
+          <p>
+            <code>{address}</code>
+          </p>
+          <p className="small">
+            Alloy removes the query and fragment. The path and title may still be private.
+          </p>
+          <div className="group">
+            <Button onClick={() => dialog.current?.close()}>Cancel</Button>
+            <Button
+              primary
+              onClick={() => {
+                dialog.current?.close();
+                void send('bookmark.add', { target: player.target, address }).then((ok) =>
+                  setSaved(ok ? Date.now() : null),
+                );
+              }}
+            >
+              Save bookmark
+            </Button>
+          </div>
+        </dialog>
+      )}
       <span role="status" className="visually-hidden">
         {saved !== null && 'Bookmark saved'}
       </span>
@@ -537,6 +576,7 @@ export function Bookmarks() {
   const [confirming, setConfirming] = useState(false);
   const { bookmarks } = playback;
   const jump = state?.jump ?? null;
+  const players = state ? listSources(state).flatMap((source) => source.players) : [];
   const now = useNow(jump?.status === 'opening');
   return (
     <details className="kept">
@@ -551,7 +591,8 @@ export function Bookmarks() {
             {bookmarks.map((b) => {
               const mine = jump?.bookmarkId === b.id ? jump : null;
               const opening = mine?.status === 'opening' && now - mine.at < JUMP_LIMIT;
-              const failed = mine && !opening && mine.status !== 'done';
+              const choosing = mine?.status === 'choose';
+              const failed = mine && !opening && !choosing && mine.status !== 'done';
               const place = `${b.title} at ${formatTime(b.time)}`;
               const url = new URL(b.address);
               return (
@@ -580,12 +621,37 @@ export function Bookmarks() {
                       onClick={() => void send('bookmark.delete', { id: b.id })}
                     />
                   </div>
-                  <p role="status" className={opening || failed ? 'small quiet' : 'visually-hidden'}>
+                  {choosing && (
+                    <div className="group">
+                      {mine.choices?.map((target, index) => {
+                        const player = players.find((p) => sameTarget(p.target, target));
+                        return (
+                          <Button
+                            key={index}
+                            disabledReason={player ? null : 'This player has changed'}
+                            onClick={() =>
+                              void send('bookmark.select', { operation: mine.operation, target })
+                            }
+                          >
+                            {player
+                              ? `Seek player ${index + 1} (${player.element.kind}, ${formatTime(player.element.time)})`
+                              : `Player ${index + 1} changed`}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p
+                    role="status"
+                    className={opening || failed || choosing ? 'small quiet' : 'visually-hidden'}
+                  >
                     {opening
                       ? 'Opening the page and looking for the player.'
-                      : failed
-                        ? ERROR_COPY[mine.code ?? 'timeout']
-                        : mine && 'At the saved moment.'}
+                      : choosing
+                        ? 'Choose the player you want to move. Alloy could not identify the original.'
+                        : failed
+                          ? ERROR_COPY[mine.code ?? 'timeout']
+                          : mine && 'At the saved moment.'}
                   </p>
                 </li>
               );
@@ -593,8 +659,8 @@ export function Bookmarks() {
           </ul>
         )}
         <p className="small quiet">
-          Kept on this computer until you delete them: the page’s address without personal parts, its title,
-          the time and the length.
+          Kept on this computer until you delete them. Addresses omit queries and fragments. Titles and paths
+          may still be private.
         </p>
         {bookmarks.length > 1 && (
           <div className="group">

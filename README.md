@@ -147,7 +147,7 @@ Check `chrome://extensions/shortcuts` for the shortcuts: Alt+Shift+A opens Alloy
 | --- | --- |
 | `npm run dev` | Rebuilds on change. Press reload on the extension's card to pick it up. |
 | `npm run check` | Everything that does not need a browser: types, lint, format, docs, tests, build |
-| `npm run test:browser` | The built extension in real Chrome, on Linux. [Requirements](docs/TESTING.md#browser-tests) |
+| `npm run test:browser` | The built extension in Chrome. Linux runs recorded output; Windows can select the headed native suite. [Requirements](docs/TESTING.md#browser-tests) |
 
 The [M1 experiment](experiments/mv3-media-spike/README.md) is a separate research extension. Do not load it for normal use.
 

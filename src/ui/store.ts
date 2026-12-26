@@ -118,8 +118,12 @@ export function useAlloyValue(): Alloy {
   const [ready, setReady] = useState(false);
   const [broken, setBroken] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
+  const bookmarkRequest = useRef(0);
 
   const ask: Ask = useCallback(async (type, params) => {
+    const generation =
+      type === 'bookmark.open' || type === 'bookmark.select' ? ++bookmarkRequest.current : null;
+    const current = () => generation === null || generation === bookmarkRequest.current;
     try {
       // A file may take one phase to read and a second phase to hand off to Chrome.
       const timeout =
@@ -131,12 +135,12 @@ export function useAlloyValue(): Alloy {
               ? 20_000
               : undefined;
       const value = await call('worker', type, params, timeout);
-      setError(null);
+      if (current()) setError(null);
       return { value };
     } catch (e) {
       const { code } = toAlloyError(e);
       // A refused start is explained next to the tab it belongs to.
-      if (type !== 'capture.start') setError(code);
+      if (type !== 'capture.start' && current()) setError(code);
       return null;
     }
   }, []);

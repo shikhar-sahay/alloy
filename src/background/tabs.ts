@@ -166,14 +166,39 @@ export class TabRegistry {
     throw new AlloyError('stale-target');
   }
 
+  private readonly navigation = new Map<number, symbol>();
+
+  /** Navigate to a reachable timestamp on the exact observed media instance. */
+  async navigate(
+    target: MediaTarget,
+    time: number,
+    beforeDispatch: () => Promise<void> = async () => {},
+  ): Promise<void> {
+    const operation = Symbol();
+    this.navigation.set(target.tabId, operation);
+    try {
+      const { element } = await this.sample(target);
+      if (!Number.isFinite(time) || !element.seekable.some(({ start, end }) => time >= start && time <= end))
+        throw new AlloyError('seek-failed');
+      await beforeDispatch();
+      if (this.navigation.get(target.tabId) !== operation) throw new AlloyError('cancelled');
+      await this.command(target, 'seek-exact', time);
+      if (this.navigation.get(target.tabId) !== operation) throw new AlloyError('cancelled');
+    } finally {
+      if (this.navigation.get(target.tabId) === operation) this.navigation.delete(target.tabId);
+    }
+  }
+
   /** The same path, for commands that carry more than a number. */
-  async adjust(target: MediaTarget, change: Adjustment): Promise<boolean> {
+  async adjust(target: MediaTarget, change: Adjustment, topOrigin: string | null = null): Promise<boolean> {
     const [injection] = await chrome.scripting
       .executeScript({
         target: { tabId: target.tabId, documentIds: [target.documentId] },
-        func: (mediaId: string, c: Adjustment) =>
-          (globalThis as PageGlobal).alloyAgentApi?.adjust(mediaId, c) ?? null,
-        args: [target.mediaId, change],
+        func: (mediaId: string, c: Adjustment, origin: string | null) =>
+          origin !== null && (window !== window.top || location.origin !== origin)
+            ? null
+            : ((globalThis as PageGlobal).alloyAgentApi?.adjust(mediaId, c) ?? null),
+        args: [target.mediaId, change, topOrigin],
       })
       .catch(() => []);
     const changed = await this.settle(target, injection);
