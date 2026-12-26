@@ -209,6 +209,10 @@ test('taking site access back undoes the picture and ends the repeat', async ({ 
     look: { brightness: 1.5, contrast: 1, saturation: 1, rotation: 0, mirror: false },
   });
   expect(await film(tab).getAttribute('style')).toContain('brightness(1.5)');
+  await command(alloy, target, 'pip');
+  await send(alloy, 'floating.open', { tabId: target.tabId });
+  const floating = () => alloy.context.pages().find((p) => p.url().includes('floating.html'));
+  await expect.poll(() => floating()?.getByRole('region', { name: 'Now playing' }).isVisible()).toBe(true);
   // What the user does under "Site access" on Chrome's own page for the extension.
   const settings = await alloy.context.newPage();
   await settings.goto('chrome://extensions');
@@ -221,6 +225,9 @@ test('taking site access back undoes the picture and ends the repeat', async ({ 
     await api.updateExtensionConfiguration({ extensionId, hostAccess: 'ON_CLICK' });
   }, alloy.id);
   await settings.close();
+  // The controls have nothing left to act on, and say so. The video itself is the page's and floats on.
+  await expect.poll(() => floating()?.getByText('No player in this tab').isVisible()).toBe(true);
+  expect(await tab.evaluate(() => document.pictureInPictureElement !== null)).toBe(true);
   await expect.poll(() => film(tab).getAttribute('style')).toBeNull();
   await play(tab);
   await expect.poll(() => get(tab, 'currentTime'), { timeout: 6000 }).toBeGreaterThan(2.3);

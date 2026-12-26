@@ -151,6 +151,7 @@ test.describe('with access to all sites', () => {
       look: { brightness: 0.5, contrast: 1, saturation: 1, rotation: 0, mirror: true },
     });
     await play(tab);
+    await command(alloy, target, 'pip');
     await send(alloy, 'floating.open', { tabId: target.tabId });
     const panel = await alloy.panel();
     const before = await panel.evaluate(() => chrome.storage.local.get('playback'));
@@ -161,6 +162,7 @@ test.describe('with access to all sites', () => {
     expect(await after.evaluate(() => chrome.storage.local.get('playback'))).toEqual(before);
     // Chrome closes pages of the old version, so no window is left with controls that do nothing.
     expect(alloy.context.pages().filter((p) => p.url().includes('floating.html'))).toHaveLength(0);
+    expect(await tab.evaluate(() => document.pictureInPictureElement !== null)).toBe(true);
     await expect.poll(async () => (await player(alloy, tab)).e.look).toBeNull();
   });
 

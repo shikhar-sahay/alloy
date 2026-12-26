@@ -180,3 +180,24 @@ test('floating controls neither start audio capture nor make a second sound', as
   expect(await alloy.sessions()).toHaveLength(1);
   expect(target.tabId).toBeGreaterThan(0);
 });
+
+test('sound, a policy and an unloaded video each explain why nothing can float', async ({ alloy }) => {
+  const panel = await alloy.panel('Overview');
+  const button = panel.getByRole('button', { name: 'Open Picture-in-Picture' });
+  const reason = async () => {
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    return button.locator('.tip').textContent();
+  };
+  const sound = await alloy.tone(440);
+  await player(alloy, sound);
+  expect(await reason()).toContain('needs a video');
+  await sound.close();
+  // A page can forbid it for a frame, whatever the video in it says.
+  const outer = await alloy.open('burst.html');
+  await outer.setContent(
+    `<title>Frame</title><iframe src="http://localhost:8981/frames.html" allow="picture-in-picture 'none'" width="700" height="500"></iframe>`,
+  );
+  await expect.poll(async () => (await player(alloy, outer)).e.pip).toBe('disabled');
+  expect(await reason()).toContain('turned off Picture-in-Picture');
+  expect(await command(alloy, (await player(alloy, outer)).target, 'pip')).not.toBe(true);
+});

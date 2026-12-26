@@ -110,7 +110,7 @@ function Remember({
       title={`Remember for ${site ?? ''}`}
       detail={
         kept === null
-          ? (blocked ?? `Its players start with this ${what}.`)
+          ? (blocked ?? `Turn on to start its players with this ${what}.`)
           : same
             ? `Its players start with ${kept}.`
             : `Its players start with ${kept}, not with this.`
