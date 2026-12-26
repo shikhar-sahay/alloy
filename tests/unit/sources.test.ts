@@ -43,6 +43,10 @@ describe('element capabilities', () => {
       rate: 'supported',
       pip: 'supported',
       subtitles: 'unsupported',
+      loop: 'supported',
+      range: 'supported',
+      frame: 'supported',
+      look: 'supported',
     });
   });
 

@@ -1,5 +1,6 @@
 // Runs inside web pages, in Chrome's isolated world. It watches audio and video elements, reports what it
-// sees, and acts only on the element it is told to. It never changes the page's own markup or scripts.
+// sees, and acts only on the element it is told to. The one thing it changes on a page is the inline style of a
+// video whose picture the user adjusts, which picture.ts puts back.
 import type { ErrorCode } from '../core/errors.ts';
 import {
   LIMITS,
@@ -11,17 +12,34 @@ import {
   type FrameReport,
   type MediaAction,
 } from '../core/model.ts';
+import { MIN_RANGE, type Look, type PlaybackProfile, type RepeatRange } from '../core/playback.ts';
 import { seekPosition } from '../core/sources.ts';
 import { TRACK_EVENTS } from '../core/tracks.ts';
+import { isRecord } from '../core/validate.ts';
 import { FileFinder } from './files.ts';
+import { FrameStepper } from './frames.ts';
+import { Pictures } from './picture.ts';
+import { Repeater } from './repeat.ts';
 
 type ActionResult = { ok: true } | { ok: false; code: ErrorCode };
 export type CommandResult = ActionResult & { report: FrameReport; changed: boolean };
+
+/** Commands that carry more than a number. */
+export type Adjustment =
+  | { action: 'range'; range: RepeatRange | null }
+  | { action: 'look'; look: Look }
+  /** What the user asked Alloy to remember for the site. Does nothing to a player it already met. */
+  | { action: 'profile'; profile: PlaybackProfile }
+  /** Brings the player into view. */
+  | { action: 'reveal' };
 
 export interface AgentApi {
   isAlive(): boolean;
   report(): FrameReport;
   command(mediaId: string, action: MediaAction, value: number | null): Promise<CommandResult>;
+  adjust(mediaId: string, change: Adjustment): Promise<CommandResult>;
+  /** Puts back what Alloy changed on the page and stops every repeat. */
+  letGo(): void;
   stageFile(mediaId: string, fileId: string, key: string, origin: string): ReturnType<FileFinder['stage']>;
   fileProgress(key: string): ReturnType<FileFinder['progress']>;
   confirmFile(mediaId: string, fileId: string, key: string): boolean;
@@ -55,6 +73,11 @@ const OBSERVE = {
 };
 /** Players often set their title just after playback starts, and nothing announces it. */
 const METADATA_DELAY = 1500;
+/** How soon Alloy notices, while it holds something on a page, that the extension is gone. */
+const ALIVE_CHECK = 5000;
+/** A repeated range moves the position by itself. Saying so this often is enough, since views know the range. */
+const REPEAT_REPORT = 5000;
+const JUMP_EVENTS = new Set(['seeking', 'seeked', 'waiting', 'playing', 'progress']);
 /** How long a site gets to change track, and a player to start, before Alloy reports what it sees. */
 const TRACK_WAIT = 3000;
 const PLAY_WAIT = 4000;
@@ -77,6 +100,14 @@ class Agent implements AgentApi {
   private readonly roots = new Set<Document | ShadowRoot>();
   private readonly observer = new MutationObserver((records) => this.onMutation(records));
   private readonly files = new FileFinder();
+  private readonly repeater = new Repeater(() => this.news());
+  private readonly pictures = new Pictures(() => this.news());
+  private readonly frames = new FrameStepper();
+  private readonly steps = new WeakMap<HTMLMediaElement, { result: 'exact' | 'approximate'; time: number }>();
+  /** Media whose site preferences are settled: applied, or overtaken by the user. */
+  private readonly settled = new Set<string>();
+  private aliveTimer: ReturnType<typeof setInterval> | undefined;
+  private lastSentAt = 0;
   private tracks = '';
   private asking = false;
   private nextId = 1;
@@ -91,6 +122,7 @@ class Agent implements AgentApi {
     addEventListener('pageshow', this.onEvent);
     addEventListener('pagehide', () => {
       this.files.releaseAll();
+      this.repeater.clearAll();
       this.send({
         observedAt: sampleTime(),
         title: null,
@@ -102,7 +134,13 @@ class Agent implements AgentApi {
     });
     addEventListener('scroll', this.onScroll, { capture: true, passive: true });
     document.addEventListener(TRACK_EVENTS.tell, this.onTracks);
+    chrome.runtime.onMessage.addListener(this.onMessage);
   }
+
+  /** The worker says that the user took the access to this page back. Only the extension can send this. */
+  private readonly onMessage = (message: unknown): undefined => {
+    if (isRecord(message) && message.to === 'agent' && message.type === 'release') this.letGo();
+  };
 
   /** False once the extension that injected this agent has been reloaded or removed. */
   isAlive(): boolean {
@@ -168,6 +206,9 @@ class Agent implements AgentApi {
     // command before it, so the document, which Chrome has already checked, is what has to match.
     if (action === 'previous' || action === 'next') return finish(await this.changeTrack(action));
     if (!el || !this.matches(el, mediaId)) return finish({ ok: false, code: 'stale-target' });
+    if (action === 'mark-start' || action === 'mark-end') return finish(this.mark(el, action));
+    if (action === 'frame') return finish(await this.stepFrame(el, mediaId, value));
+    if (action === 'rate' || action === 'pitch') this.settled.add(mediaId);
     const already = action === 'pause' ? el.paused || el.ended : action === 'play' && !el.paused && !el.ended;
     if (already) return finish({ ok: true }, false);
     try {
@@ -187,6 +228,115 @@ class Agent implements AgentApi {
         code: action === 'rate' ? 'rate-rejected' : blocked ? 'playback-blocked' : 'unsupported',
       });
     }
+  }
+
+  async adjust(mediaId: string, change: Adjustment): Promise<CommandResult> {
+    const el = this.elements.get(mediaId)?.deref();
+    const finish = (result: ActionResult, changed = result.ok): CommandResult => ({
+      ...result,
+      report: this.report(),
+      changed,
+    });
+    if (!el || !this.matches(el, mediaId)) return finish({ ok: false, code: 'stale-target' });
+    switch (change.action) {
+      case 'range':
+        return finish(this.setRange(el, change.range));
+      case 'look':
+        this.settled.add(mediaId);
+        return finish(this.setLook(el, change.look));
+      case 'profile': {
+        if (this.settled.has(mediaId)) return finish({ ok: true }, false);
+        this.settled.add(mediaId);
+        const { rate, pitch, look } = change.profile;
+        if (pitch !== null) el.preservesPitch = pitch;
+        const kept = rate === null || (await act(el, 'rate', rate).catch(() => false));
+        const shown = look === null || !(el instanceof HTMLVideoElement) || this.setLook(el, look).ok;
+        return finish(
+          kept && shown ? { ok: true } : { ok: false, code: kept ? 'look-rejected' : 'rate-rejected' },
+        );
+      }
+      case 'reveal':
+        if (el instanceof HTMLVideoElement) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        return finish({ ok: true });
+    }
+  }
+
+  letGo(): void {
+    this.repeater.clearAll();
+    this.pictures.resetAll();
+    clearInterval(this.aliveTimer);
+    this.aliveTimer = undefined;
+  }
+
+  /** The mark goes where the player really is, not where a view believes it to be. */
+  private mark(el: HTMLMediaElement, action: 'mark-start' | 'mark-end'): ActionResult {
+    const time = el.currentTime;
+    const old = this.repeater.get(el);
+    if (action === 'mark-end') return this.setRange(el, { start: old?.start ?? 0, end: time, on: true });
+    // A first mark behind the old second one begins a new range.
+    const end = old?.end != null && old.end - time >= MIN_RANGE ? old.end : null;
+    return this.setRange(el, { start: time, end, on: end !== null && (old?.on ?? false) });
+  }
+
+  private setRange(el: HTMLMediaElement, range: RepeatRange | null): ActionResult {
+    if (range === null) this.repeater.clear(el);
+    else if (!this.repeater.set(el, range, seekRanges(el))) return { ok: false, code: 'range-invalid' };
+    this.watchExtension();
+    return { ok: true };
+  }
+
+  private setLook(el: HTMLMediaElement, look: Look): ActionResult {
+    if (!(el instanceof HTMLVideoElement)) return { ok: false, code: 'unsupported' };
+    const shown = this.pictures.set(el, look);
+    this.watchExtension();
+    return shown ? { ok: true } : { ok: false, code: 'look-rejected' };
+  }
+
+  private async stepFrame(
+    el: HTMLMediaElement,
+    mediaId: string,
+    value: number | null,
+  ): Promise<ActionResult> {
+    if (!(el instanceof HTMLVideoElement) || (value !== 1 && value !== -1))
+      return { ok: false, code: 'unsupported' };
+    if (el.seekable.length === 0) return { ok: false, code: 'seek-failed' };
+    const result = await this.frames.step(el, value, () => this.matches(el, mediaId) && el.paused);
+    if (!this.matches(el, mediaId)) return { ok: false, code: 'stale-target' };
+    if (result === null) return { ok: false, code: 'no-frame' };
+    this.steps.set(el, { result, time: el.currentTime });
+    return { ok: true };
+  }
+
+  private stepOf(el: HTMLMediaElement): 'exact' | 'approximate' | null {
+    const step = this.steps.get(el);
+    return step && el.paused && step.time === el.currentTime ? step.result : null;
+  }
+
+  /** What was set for one media does not carry over to the next one in the same element. */
+  private forget(el: HTMLMediaElement, id: string): void {
+    this.elements.delete(id);
+    this.settled.delete(id);
+    this.steps.delete(el);
+    this.repeater.clear(el);
+    if (el instanceof HTMLVideoElement) this.pictures.reset(el);
+  }
+
+  /** Chrome tells a page nothing when an extension is updated or removed, so look now and then. */
+  private watchExtension(): void {
+    const busy = this.repeater.busy || this.pictures.busy;
+    if (busy)
+      this.aliveTimer ??= setInterval(() => {
+        if (!this.isAlive()) this.retire();
+      }, ALIVE_CHECK);
+    else {
+      clearInterval(this.aliveTimer);
+      this.aliveTimer = undefined;
+    }
+  }
+
+  private news(): void {
+    this.eventSeen = true;
+    this.schedule();
   }
 
   private players(): HTMLMediaElement[] {
@@ -248,7 +398,7 @@ class Agent implements AgentApi {
     if (previous && previous.current === current && previous.src === src && previous.stream === stream) {
       return previous.id;
     }
-    if (previous) this.elements.delete(previous.id);
+    if (previous) this.forget(el, previous.id);
     const id = `m${this.nextId++}`;
     this.ids.set(el, { id, current, src, stream });
     this.elements.set(id, new WeakRef(el));
@@ -269,6 +419,11 @@ class Agent implements AgentApi {
       ended: el.ended,
       muted: el.muted || el.volume === 0,
       rate: el.playbackRate,
+      pitch: el.preservesPitch,
+      loop: el.loop,
+      range: this.repeater.get(el),
+      look: this.pictures.get(el),
+      step: this.stepOf(el),
       visible: Boolean(
         rect &&
         rect.width > 0 &&
@@ -279,7 +434,9 @@ class Agent implements AgentApi {
         rect.left < innerWidth,
       ),
       activeAt: this.starts.get(el) ?? 0,
-      advancing: !el.seeking && !this.waiting.has(el) && el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA,
+      advancing:
+        this.repeater.isJumping(el) ||
+        (!el.seeking && !this.waiting.has(el) && el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA),
       time: el.currentTime,
       at,
       duration: Number.isFinite(el.duration) ? el.duration : null,
@@ -336,12 +493,19 @@ class Agent implements AgentApi {
       if (event.type === 'encrypted') this.files.sawEncryption(el);
       if (event.type === 'emptied') {
         const old = this.ids.get(el);
-        if (old) this.elements.delete(old.id);
+        if (old) this.forget(el, old.id);
         this.ids.delete(el);
         this.starts.delete(el);
         this.waiting.delete(el);
       }
     }
+    if (
+      event.target instanceof HTMLMediaElement &&
+      JUMP_EVENTS.has(event.type) &&
+      this.repeater.isJumping(event.target) &&
+      sampleTime() - this.lastSentAt < REPEAT_REPORT
+    )
+      return;
     if (event.type === 'progress') {
       this.schedule();
       return;
@@ -376,6 +540,10 @@ class Agent implements AgentApi {
         this.observer.disconnect();
         for (const root of this.roots) this.observer.observe(root, OBSERVE);
       }
+      const here = (el: HTMLMediaElement) => el.isConnected;
+      this.repeater.sweep(here);
+      this.pictures.sweep(here);
+      this.watchExtension();
       const report = this.report();
       // Playback moves the position all the time, and a busy page changes all the time. Neither is news.
       const summary = JSON.stringify(report, (key, value: unknown) =>
@@ -395,10 +563,12 @@ class Agent implements AgentApi {
     if (report.elements.length === 0 && !this.sentElements) return;
     this.sentElements = report.elements.length > 0;
     this.lastSent = summary;
+    this.lastSentAt = sampleTime();
     chrome.runtime.sendMessage({ to: 'worker', type: 'agent.report', params: report }).catch(() => undefined);
   }
 
   private retire(): void {
+    this.letGo();
     this.observer.disconnect();
     removeEventListener('scroll', this.onScroll, true);
     removeEventListener('pageshow', this.onEvent);
@@ -415,7 +585,7 @@ const isInPip = (video: HTMLVideoElement) =>
 /** Returns false when the element accepted the request but did not follow it, as live streams do with seeks. */
 async function act(
   el: HTMLMediaElement,
-  action: Exclude<MediaAction, 'previous' | 'next'>,
+  action: Exclude<MediaAction, 'previous' | 'next' | 'frame' | 'mark-start' | 'mark-end'>,
   value: number | null,
 ): Promise<boolean> {
   switch (action) {
@@ -437,6 +607,12 @@ async function act(
       if (value === null || value < PLAYBACK_RATE.min || value > PLAYBACK_RATE.max) return false;
       el.playbackRate = value;
       return el.playbackRate === value;
+    case 'pitch':
+      el.preservesPitch = value !== 0;
+      return el.preservesPitch === (value !== 0);
+    case 'loop':
+      el.loop = value !== 0;
+      return el.loop === (value !== 0);
     case 'pip': {
       if (!(el instanceof HTMLVideoElement)) return false;
       if (isInPip(el)) await document.exitPictureInPicture();
@@ -448,6 +624,8 @@ async function act(
 
 const page = globalThis as typeof globalThis & { alloyAgentApi?: AgentApi };
 if (!page.alloyAgentApi?.isAlive()) {
+  // Left behind by an earlier version of the extension. It may still hold a picture or a repeat.
+  (page.alloyAgentApi as Partial<AgentApi> | undefined)?.letGo?.();
   const agent = new Agent();
   page.alloyAgentApi = agent;
   // When Chrome injects this on a granted site nobody asks for the first report, so offer it.

@@ -1,6 +1,7 @@
 // The shapes shared by every context. The worker owns AlloyState; everything else reads it.
 import { isSaving, isTracks, type DownloadRecord } from './downloads.ts';
 import { ERROR_CODES, type ErrorCode } from './errors.ts';
+import { isLook, isRepeatRange } from './playback.ts';
 import type { Processing } from './sound.ts';
 import {
   bool,
@@ -15,8 +16,8 @@ import {
   type Checked,
 } from './validate.ts';
 
+export { PLAYBACK_RATE } from './limits.ts';
 export const LIMITS = { text: 300, url: 2048, elements: 50, group: 200 } as const;
-export const PLAYBACK_RATE = { min: 0.1, max: 16 } as const;
 export const SEEK_TOLERANCE = 0.35;
 export const MAX_SEEK_RANGES = 16;
 const isSeekRange = object({ start: finite, end: finite });
@@ -33,6 +34,16 @@ export const isElementState = object({
   ended: bool,
   muted: bool,
   rate: finite,
+  /** Whether voices keep their pitch at other speeds. */
+  pitch: bool,
+  /** The whole of it starts again at the end. The site's own setting, which Alloy can change. */
+  loop: bool,
+  /** Marks the user set in this player, or null. */
+  range: nullable(isRepeatRange),
+  /** How Alloy changed the picture, or null while it did not. */
+  look: nullable(isLook),
+  /** Set after a frame step, until the position changes in another way. */
+  step: nullable(oneOf(['exact', 'approximate'])),
   visible: bool,
   activeAt: finite,
   advancing: bool,
@@ -108,6 +119,15 @@ export interface AlloyState {
   canDownload: boolean;
   /** Files saved through Alloy, newest first. */
   downloads: DownloadRecord[];
+  /** The last bookmark that was opened, and how that went. */
+  jump: Jump | null;
+}
+
+export interface Jump {
+  bookmarkId: string;
+  status: 'opening' | 'done' | 'failed';
+  code: ErrorCode | null;
+  at: number;
 }
 
 export const EMPTY_STATE: AlloyState = {
@@ -119,6 +139,7 @@ export const EMPTY_STATE: AlloyState = {
   mutedTogether: [],
   canDownload: false,
   downloads: [],
+  jump: null,
 };
 
 export const isMediaTarget = object({ tabId: int, documentId: text(64), mediaId: text(20) });
@@ -127,7 +148,24 @@ export type MediaTarget = Checked<typeof isMediaTarget>;
 export const sameTarget = (a: MediaTarget, b: MediaTarget) =>
   a.tabId === b.tabId && a.documentId === b.documentId && a.mediaId === b.mediaId;
 
-export const MEDIA_ACTIONS = ['play', 'pause', 'seek', 'skip', 'rate', 'pip', 'previous', 'next'] as const;
+export const MEDIA_ACTIONS = [
+  'play',
+  'pause',
+  'seek',
+  'skip',
+  'rate',
+  'pip',
+  'previous',
+  'next',
+  /** 1 or 0. */
+  'loop',
+  'pitch',
+  /** 1 or -1. */
+  'frame',
+  /** Sets a mark where the player is at that moment. */
+  'mark-start',
+  'mark-end',
+] as const;
 export type MediaAction = (typeof MEDIA_ACTIONS)[number];
 
 /** What happened to one tab or player in a group action. */

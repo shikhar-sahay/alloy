@@ -9,7 +9,9 @@ import { followBadges, showCaptureBadge } from './badge.ts';
 import { CaptureCoordinator } from './capture.ts';
 import { DownloadCoordinator } from './downloads.ts';
 import { FocusCoordinator } from './focus.ts';
+import { FloatingWindow } from './floating.ts';
 import { GroupCoordinator } from './groups.ts';
+import { PlaybackCoordinator } from './playback.ts';
 import { Preferences } from './preferences.ts';
 import { StateStore } from './store.ts';
 import { TabRegistry } from './tabs.ts';
@@ -21,6 +23,8 @@ const capture = new CaptureCoordinator(store, preferences);
 const focus = new FocusCoordinator(store, preferences, capture);
 const groups = new GroupCoordinator(store, tabs, capture);
 const downloads = new DownloadCoordinator(store, tabs, preferences);
+const playback = new PlaybackCoordinator(store, tabs, preferences);
+const floating = new FloatingWindow();
 downloads.listen();
 
 /** For work nobody is waiting on. The outcome is already visible in the shared state. */
@@ -50,6 +54,8 @@ async function siteToKeep(tabId: number): Promise<SiteSound> {
 
 const syncScripts = () => tabs.syncScripts(async () => (await preferences.read()).trackButtons);
 
+tabs.onReady = (targets) => inBackground(playback.welcome(targets));
+
 store.onChange = (state, before) => {
   inBackground(followBadges(state, before));
   inBackground(focus.changed(state));
@@ -74,6 +80,22 @@ serve('worker', {
       throw new AlloyError('unsupported');
     await tabs.command(target, action, value);
   },
+  'media.range': async ({ target, range }) => {
+    await tabs.adjust(target, { action: 'range', range });
+  },
+  'media.look': async ({ target, look }) => {
+    await tabs.adjust(target, { action: 'look', look });
+  },
+  'media.source': async ({ target }) => {
+    await tabs.focus(target.tabId);
+    await tabs.adjust(target, { action: 'reveal' });
+  },
+  'playback.keep': ({ target, part }) => playback.keep(target, part),
+  'playback.forget': ({ origin, part }) => preferences.forgetPlayback(origin, part),
+  'bookmark.add': ({ target }) => playback.bookmark(target),
+  'bookmark.open': ({ id }) => playback.open(id),
+  'bookmark.delete': ({ id }) => preferences.deleteBookmark(id),
+  'floating.open': ({ tabId }) => floating.open(tabId),
   'group.playback': ({ action, targets }) => groups.playback(action, targets),
   'group.mute': ({ tabIds, muted }) => groups.mute(tabIds, muted),
   'download.start': ({ target, fileId, name }) => downloads.start(target, fileId, name),
@@ -156,6 +178,19 @@ const accessChanged = () => {
   inBackground(syncScripts().then(refresh));
 };
 chrome.permissions.onAdded.addListener(accessChanged);
-chrome.permissions.onRemoved.addListener(accessChanged);
+chrome.permissions.onRemoved.addListener(() => {
+  inBackground(
+    (async () => {
+      const known = (await store.read()).tabs.filter((t) => t.frames.length > 0);
+      downloads.listen();
+      await syncScripts();
+      await refresh();
+      // Scripts that run in a page outlive the permission that put them there. Have them undo their changes.
+      const now = (await store.read()).tabs;
+      const lost = known.filter((k) => !now.some((t) => t.tabId === k.tabId && t.origin === k.origin));
+      await Promise.all(lost.map((t) => tabs.release(t.tabId)));
+    })(),
+  );
+});
 chrome.runtime.onInstalled.addListener(accessChanged);
 chrome.runtime.onStartup.addListener(accessChanged);

@@ -19,7 +19,18 @@ export interface Capability {
 const yes: Capability = { status: 'supported', reason: null };
 const no = (status: Exclude<Status, 'supported'>, reason: string): Capability => ({ status, reason });
 
-export const ELEMENT_FEATURES = ['play', 'pause', 'seek', 'rate', 'pip', 'subtitles'] as const;
+export const ELEMENT_FEATURES = [
+  'play',
+  'pause',
+  'seek',
+  'rate',
+  'pip',
+  'subtitles',
+  'loop',
+  'range',
+  'frame',
+  'look',
+] as const;
 export type ElementFeature = (typeof ELEMENT_FEATURES)[number];
 
 export function elementCapabilities(e: ElementState): Record<ElementFeature, Capability> {
@@ -27,14 +38,23 @@ export function elementCapabilities(e: ElementState): Record<ElementFeature, Cap
     const broken = e.hasSource
       ? no('error', 'The site could not load this media')
       : no('unavailable', 'Nothing is loaded in this player');
-    return { play: broken, pause: broken, seek: broken, rate: broken, pip: broken, subtitles: broken };
+    return Object.fromEntries(ELEMENT_FEATURES.map((f) => [f, broken])) as Record<ElementFeature, Capability>;
   }
   const loading = no('unavailable', 'This media is still loading');
+  const seek =
+    e.seekable.length > 0 ? yes : e.ready ? no('unsupported', 'This media is not seekable') : loading;
+  const live = no('unsupported', 'A live stream has no end to repeat from');
+  const forVideo = (what: string, can: Capability) =>
+    e.kind === 'audio' ? no('unsupported', `${what} need a video`) : can;
   return {
     play: yes,
     pause: yes,
     rate: yes,
-    seek: e.seekable.length > 0 ? yes : e.ready ? no('unsupported', 'This media is not seekable') : loading,
+    seek,
+    loop: seek !== yes ? seek : e.duration === null ? live : yes,
+    range: seek,
+    frame: forVideo('Frame steps', seek),
+    look: forVideo('Picture controls', e.ready ? yes : loading),
     pip:
       e.kind === 'audio'
         ? no('unsupported', 'Picture-in-Picture needs a video')
@@ -66,6 +86,14 @@ export function saveCapability(e: ElementState, tab: TabState): Capability {
   if (tab.incognito) return no('unsupported', 'Alloy does not save from Incognito tabs');
   if (e.saving.block) return no(...SAVE_REASONS[e.saving.block]);
   return e.saving.files.length > 0 ? yes : no(...SAVE_REASONS.nothing);
+}
+
+/** Whether a moment in this player can be found again later. */
+export function bookmarkCapability(e: ElementState, tab: TabState): Capability {
+  if (tab.incognito) return no('unsupported', 'Alloy does not keep bookmarks from Incognito tabs');
+  const { seek } = elementCapabilities(e);
+  if (seek !== yes) return seek;
+  return e.duration === null ? no('unsupported', 'A live stream has no fixed times to come back to') : yes;
 }
 
 export interface TabCapabilities {

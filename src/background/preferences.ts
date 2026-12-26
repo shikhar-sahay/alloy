@@ -8,6 +8,18 @@ import {
   type SettingsPatch,
 } from '../core/settings.ts';
 import {
+  isNewerPlayback,
+  MAX_BOOKMARKS,
+  MAX_PLAYBACK_SITES,
+  parsePlayback,
+  PLAYBACK_KEY,
+  serializePlayback,
+  type Bookmark,
+  type PlaybackLibrary,
+  type PlaybackProfile,
+  type ProfilePart,
+} from '../core/playback.ts';
+import {
   cleanName,
   freeName,
   LIBRARY_KEY,
@@ -25,7 +37,7 @@ import {
 
 type Change = (library: Library) => Library | Promise<Library>;
 
-/** The single writer of user preferences, and of the profiles and site settings the user chose to keep. */
+/** The single writer of user preferences, and of everything the user chose to keep: profiles, sites, bookmarks. */
 export class Preferences {
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -44,10 +56,11 @@ export class Preferences {
     return run;
   }
 
-  /** Defaults for everything, and no sites. Profiles are the user's own work and stay. */
+  /** Defaults for everything, and no sites. Profiles and bookmarks are the user's own work and stay. */
   async reset(): Promise<Settings> {
     await this.update(DEFAULT_SETTINGS);
     await this.change((l) => ({ ...l, sites: [] }));
+    await this.changePlayback((l) => ({ ...l, sites: [] }));
     return DEFAULT_SETTINGS;
   }
 
@@ -107,6 +120,65 @@ export class Preferences {
 
   forgetSite(origin: string): Promise<void> {
     return this.change((l) => ({ ...l, sites: l.sites.filter((s) => s.origin !== origin) }));
+  }
+
+  async playback(): Promise<PlaybackLibrary> {
+    const stored = await chrome.storage.local.get(PLAYBACK_KEY);
+    return parsePlayback(stored[PLAYBACK_KEY]);
+  }
+
+  /** Like saveSite, asks at its turn to write. Parts that are not named stay as they are. */
+  keepPlayback(current: () => Promise<{ origin: string } & Partial<PlaybackProfile>>): Promise<void> {
+    return this.changePlayback(async (l) => {
+      const { origin, ...change } = await current();
+      const known = l.sites.find((s) => s.origin === origin);
+      const others = l.sites.filter((s) => s !== known);
+      if (others.length >= MAX_PLAYBACK_SITES) throw new AlloyError('too-many');
+      const site = { rate: null, pitch: null, look: null, ...known, ...change, origin };
+      return { ...l, sites: [site, ...others] };
+    });
+  }
+
+  forgetPlayback(origin: string, part: ProfilePart | null): Promise<void> {
+    return this.changePlayback((l) => ({
+      ...l,
+      sites: l.sites.flatMap((s) => {
+        if (s.origin !== origin) return [s];
+        if (part === null) return [];
+        const left = part === 'speed' ? { ...s, rate: null, pitch: null } : { ...s, look: null };
+        return left.rate === null && left.look === null ? [] : [left];
+      }),
+    }));
+  }
+
+  addBookmark(current: () => Promise<Bookmark>): Promise<void> {
+    return this.changePlayback(async (l) => {
+      // Never drops an old one to make room. The user decides what goes.
+      if (l.bookmarks.length >= MAX_BOOKMARKS) throw new AlloyError('too-many');
+      return { ...l, bookmarks: [await current(), ...l.bookmarks] };
+    });
+  }
+
+  /** One bookmark, or with null all of them. */
+  deleteBookmark(id: string | null): Promise<void> {
+    return this.changePlayback((l) => ({
+      ...l,
+      bookmarks: id === null ? [] : l.bookmarks.filter((b) => b.id !== id),
+    }));
+  }
+
+  private changePlayback(
+    change: (library: PlaybackLibrary) => PlaybackLibrary | Promise<PlaybackLibrary>,
+  ): Promise<void> {
+    const run = this.queue.then(async () => {
+      const stored = (await chrome.storage.local.get(PLAYBACK_KEY))[PLAYBACK_KEY];
+      // Bookmarks are the user's own work. A newer version's record is not replaced by what this one can read.
+      if (isNewerPlayback(stored)) throw new AlloyError('internal', 'Written by a newer version');
+      const next = await change(parsePlayback(stored));
+      await chrome.storage.local.set({ [PLAYBACK_KEY]: serializePlayback(next) });
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
   }
 
   private change(change: Change): Promise<void> {

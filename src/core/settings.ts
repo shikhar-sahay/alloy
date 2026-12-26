@@ -1,4 +1,5 @@
 // User preferences. Stored locally, versioned, and never trusted when read back.
+import { isSpeeds } from './playback.ts';
 import { FADES, isMasterSound, NEUTRAL_MASTER } from './sound.ts';
 import { bool, isRecord, oneOf, partial, range, type Check, type Checked } from './validate.ts';
 
@@ -12,6 +13,10 @@ const shape = {
   /** Applies to every tab under volume control, on top of its own level. */
   masterVolume: range(0, 1),
   skipSeconds: oneOf([5, 10, 15, 30]),
+  /** Speeds the user added to the list. */
+  speeds: isSpeeds,
+  /** Single keys control playback while an Alloy view has the keyboard. */
+  playbackKeys: bool,
   /** Show eligible artwork from the media's site. */
   loadArtwork: bool,
   /** Add the script that notices a site's own previous and next commands. */
@@ -37,6 +42,8 @@ export const DEFAULT_SETTINGS: Settings = {
   startVolume: 1,
   masterVolume: 1,
   skipSeconds: 10,
+  speeds: [],
+  playbackKeys: true,
   loadArtwork: true,
   trackButtons: false,
   askWhere: false,

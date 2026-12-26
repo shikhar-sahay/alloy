@@ -1,5 +1,6 @@
 // Turns the shared state into the ordered list both surfaces show. Pure, so they cannot disagree.
 import {
+  bookmarkCapability,
   elementCapabilities,
   saveCapability,
   tabCapabilities,
@@ -22,7 +23,7 @@ import type { ErrorCode } from './errors.ts';
 export interface Player {
   target: MediaTarget;
   element: ElementState;
-  can: Record<ElementFeature | 'save', Capability>;
+  can: Record<ElementFeature | 'save' | 'bookmark', Capability>;
   /** Track commands the site offers. They act on the page's current queue, so only the lead player has them. */
   tracks: { previous: boolean; next: boolean };
 }
@@ -30,6 +31,8 @@ export interface Player {
 export interface Source {
   tabId: number;
   title: string;
+  /** The site as Chrome names it, for what is kept per site. */
+  origin: string | null;
   artist: string | null;
   site: string | null;
   incognito: boolean;
@@ -50,6 +53,10 @@ export const isPlaying = (e: ElementState) => !e.paused && !e.ended && e.hasSour
 export function positionAt(e: ElementState, now: number): number {
   const elapsed = isPlaying(e) && e.advancing ? (Math.max(0, now - e.at) / 1000) * e.rate : 0;
   const time = Math.max(0, e.time + elapsed);
+  const { range } = e;
+  // Inside a repeated part the player goes back to the start mark on its own, and does not report every time.
+  if (range?.on && range.end !== null && e.time < range.end && time >= range.end)
+    return range.start + ((time - range.start) % (range.end - range.start));
   return e.duration === null ? time : Math.min(time, e.duration);
 }
 
@@ -82,6 +89,7 @@ function toSource(tab: TabState, session: CaptureSession | undefined, siteAccess
   return {
     tabId: tab.tabId,
     title: lead?.title ?? tab.title ?? site ?? 'Another tab',
+    origin: tab.origin,
     artist: lead?.artist ?? null,
     site,
     incognito: tab.incognito,
@@ -93,7 +101,11 @@ function toSource(tab: TabState, session: CaptureSession | undefined, siteAccess
     players: found.map(({ frame, element }, i) => ({
       target: { tabId: tab.tabId, documentId: frame.documentId, mediaId: element.mediaId },
       element,
-      can: { ...elementCapabilities(element), save: saveCapability(element, tab) },
+      can: {
+        ...elementCapabilities(element),
+        save: saveCapability(element, tab),
+        bookmark: bookmarkCapability(element, tab),
+      },
       tracks: i === 0 ? frame.tracks : { previous: false, next: false },
     })),
     can: tabCapabilities(tab, session, siteAccess),

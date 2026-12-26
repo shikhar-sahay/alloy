@@ -19,6 +19,7 @@ describe('identify', () => {
   test.each([
     ['/popup.html', 'ui'],
     ['/sidepanel.html', 'ui'],
+    ['/floating.html', 'ui'],
     ['/offscreen.html', 'offscreen'],
     ['/background.js', 'worker'],
     ['/other.html', null],

@@ -1,6 +1,7 @@
 // One protocol for every context. A contract names each request, who may send it, and what it carries.
 import { AlloyError, ERROR_CODES, toAlloyError, type ErrorCode } from './errors.ts';
 import { isFrameReport, isMediaTarget, LIMITS, MEDIA_ACTIONS } from './model.ts';
+import { isLook, isRepeatRange, PROFILE_PARTS } from './playback.ts';
 import { isSettingsPatch } from './settings.ts';
 import {
   FADES,
@@ -61,6 +62,20 @@ export const workerContract = {
     UI,
     object({ target: isMediaTarget, action: oneOf(MEDIA_ACTIONS), value: nullable(finite) }),
   ),
+  /** The marks of a repeated part, or null to clear them. */
+  'media.range': request(UI, object({ target: isMediaTarget, range: nullable(isRepeatRange) })),
+  'media.look': request(UI, object({ target: isMediaTarget, look: isLook })),
+  /** Goes to the tab that holds this player, and brings the player into view. */
+  'media.source': request(UI, object({ target: isMediaTarget })),
+  /** Keeps the player's present speed or picture for its site. */
+  'playback.keep': request(UI, object({ target: isMediaTarget, part: oneOf(PROFILE_PARTS) })),
+  /** Forgets one part for a site, or all of it. */
+  'playback.forget': request(UI, object({ origin: text(300), part: nullable(oneOf(PROFILE_PARTS)) })),
+  'bookmark.add': request(UI, object({ target: isMediaTarget })),
+  'bookmark.open': request(UI, object({ id: text(40) })),
+  'bookmark.delete': request(UI, object({ id: nullable(text(40)) })),
+  /** Opens the small window with controls for one tab, or points it at another tab. */
+  'floating.open': request(UI, tab),
   // The view names every player or tab it means, so nothing outside what the user saw is touched.
   'group.playback': request(
     UI,
@@ -155,6 +170,7 @@ export async function call<T extends Target, K extends RequestType<T>>(
 const PAGES: Record<string, Context> = {
   '/popup.html': 'ui',
   '/sidepanel.html': 'ui',
+  '/floating.html': 'ui',
   '/offscreen.html': 'offscreen',
   '/background.js': 'worker',
 };

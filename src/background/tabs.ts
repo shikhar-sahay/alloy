@@ -4,6 +4,7 @@ import {
   sameTarget,
   webOrigin,
   type AlloyState,
+  type ElementState,
   type FrameReport,
   type FrameState,
   type MediaAction,
@@ -13,7 +14,7 @@ import {
 import { isFileProgress, isStagedFile } from '../core/downloads.ts';
 import { isPlaying } from '../core/sources.ts';
 import { isRecord, oneOf, type Checked } from '../core/validate.ts';
-import type { AgentApi } from '../content/agent.ts';
+import type { Adjustment, AgentApi } from '../content/agent.ts';
 import type { StateStore } from './store.ts';
 
 export const AGENT_FILE = 'agent.js';
@@ -25,6 +26,8 @@ const TRACKS_SCRIPT_ID = 'alloy-tracks';
 type PageGlobal = typeof globalThis & { alloyAgentApi?: AgentApi };
 
 const hasPlaying = (frames: readonly FrameState[]) => frames.some((f) => f.elements.some(isPlaying));
+const readyIn = (frames: readonly FrameState[]) =>
+  frames.flatMap((f) => f.elements.filter((e) => e.ready).map((e) => `${f.documentId} ${e.mediaId}`));
 export const ownsBrowserMute = (info: chrome.tabs.MutedInfo | undefined) =>
   info?.muted === true && info.extensionId === chrome.runtime.id;
 
@@ -32,6 +35,8 @@ export const ownsBrowserMute = (info: chrome.tabs.MutedInfo | undefined) =>
 export class TabRegistry {
   private readonly store: StateStore;
   private syncing: Promise<unknown> = Promise.resolve();
+  /** Told about players that have just become usable, once each. */
+  onReady: (targets: MediaTarget[]) => void = () => undefined;
   constructor(store: StateStore) {
     this.store = store;
   }
@@ -153,24 +158,51 @@ export class TabRegistry {
     } catch {
       // The tab may have closed, navigated, or lost permission in the meantime.
     }
-    const result: unknown = injection?.result;
-    if (injection && isRecord(result) && isFrameReport(result.report)) {
-      await this.recordFrame(target.tabId, {
-        ...result.report,
-        frameId: injection.frameId,
-        documentId: injection.documentId,
-      });
-    }
-    if (isRecord(result) && result.ok === true) return result.changed !== false;
-    if (isRecord(result) && oneOf(ERROR_CODES)(result.code)) throw new AlloyError(result.code);
+    const changed = await this.settle(target, injection);
+    if (changed !== null) return changed;
     // A site may answer a track command by opening another page, which takes the agent's reply with it.
     if (frameId !== undefined && (await this.pageChanged(target, frameId))) return true;
     void this.scan(target.tabId);
     throw new AlloyError('stale-target');
   }
 
-  /** Rechecks both permission and the actual player after a group command has settled. */
-  async verifyPlayback(target: MediaTarget, action: 'play' | 'pause'): Promise<void> {
+  /** The same path, for commands that carry more than a number. */
+  async adjust(target: MediaTarget, change: Adjustment): Promise<boolean> {
+    const [injection] = await chrome.scripting
+      .executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: (mediaId: string, c: Adjustment) =>
+          (globalThis as PageGlobal).alloyAgentApi?.adjust(mediaId, c) ?? null,
+        args: [target.mediaId, change],
+      })
+      .catch(() => []);
+    const changed = await this.settle(target, injection);
+    if (changed !== null) return changed;
+    void this.scan(target.tabId);
+    throw new AlloyError('stale-target');
+  }
+
+  /** Records what the page says after a command. Null if the page did not answer at all. */
+  private async settle(
+    target: MediaTarget,
+    injection: chrome.scripting.InjectionResult | undefined,
+  ): Promise<boolean | null> {
+    const result: unknown = injection?.result;
+    if (!injection || !isRecord(result)) return null;
+    if (isFrameReport(result.report)) {
+      await this.recordFrame(target.tabId, {
+        ...result.report,
+        frameId: injection.frameId,
+        documentId: injection.documentId,
+      });
+    }
+    if (result.ok === true) return result.changed !== false;
+    if (oneOf(ERROR_CODES)(result.code)) throw new AlloyError(result.code);
+    return null;
+  }
+
+  /** What the player says right now, not what was last recorded. */
+  async sample(target: MediaTarget): Promise<{ element: ElementState; report: FrameReport }> {
     const [sample] = await chrome.scripting
       .executeScript({
         target: { tabId: target.tabId, documentIds: [target.documentId] },
@@ -185,8 +217,19 @@ export class TabRegistry {
       frameId: sample.frameId,
       documentId: sample.documentId,
     });
-    const seen = report.elements.find((e) => e.mediaId === target.mediaId);
-    if (!seen?.hasSource) throw new AlloyError('stale-target');
+    const element = report.elements.find((e) => e.mediaId === target.mediaId);
+    if (!element?.hasSource) throw new AlloyError('stale-target');
+    return { element, report };
+  }
+
+  /** Asks the page agents of a tab to put everything back. Works without access to the page. */
+  async release(tabId: number): Promise<void> {
+    await chrome.tabs.sendMessage(tabId, { to: 'agent', type: 'release' }).catch(() => undefined);
+  }
+
+  /** Rechecks both permission and the actual player after a group command has settled. */
+  async verifyPlayback(target: MediaTarget, action: 'play' | 'pause'): Promise<void> {
+    const { element: seen } = await this.sample(target);
     if (seen.errorCode !== null || isPlaying(seen) !== (action === 'play')) throw new AlloyError('not-kept');
   }
 
@@ -318,12 +361,19 @@ export class TabRegistry {
     });
   }
 
-  private setFrames(tabId: number, change: (frames: FrameState[]) => FrameState[]): Promise<void> {
-    return this.store.update((s) => {
+  private async setFrames(tabId: number, change: (frames: FrameState[]) => FrameState[]): Promise<void> {
+    let arrived: MediaTarget[] = [];
+    await this.store.update((s) => {
       const tabs = s.tabs.map((t) => {
         if (t.tabId !== tabId) return t;
         const frames = change(t.frames);
         const started = hasPlaying(frames) && !hasPlaying(t.frames);
+        const before = new Set(readyIn(t.frames));
+        arrived = frames.flatMap((f) =>
+          f.elements
+            .filter((e) => e.ready && !before.has(`${f.documentId} ${e.mediaId}`))
+            .map((e) => ({ tabId, documentId: f.documentId, mediaId: e.mediaId })),
+        );
         return { ...t, frames, activeAt: started ? Date.now() : t.activeAt };
       });
       // A player that is gone, or that someone started again, is no longer one that the group paused.
@@ -337,6 +387,7 @@ export class TabRegistry {
       );
       return { ...s, tabs, pausedTogether };
     });
+    if (arrived.length > 0) this.onReady(arrived);
   }
 
   /** Drops tabs with nothing to show, so the state never becomes a record of what the user has open. */

@@ -18,6 +18,18 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
   unsupported: 'This player did not accept that.',
   'not-kept': 'The site changed it back straight away.',
   'track-unchanged': 'The site did not change track. This may be the end of its list.',
+  'range-invalid':
+    'These marks do not work here. The second has to come at least half a second after the first, in the part of the media that can be reached.',
+  'no-frame': 'There is no further frame to step to.',
+  'look-rejected': 'The site sets the picture itself, so Alloy left it as it was.',
+  'no-bookmark': 'That bookmark was deleted.',
+  'bookmark-incognito': 'Alloy does not keep bookmarks from Incognito tabs.',
+  'bookmark-access':
+    'The page is open, but Alloy may not look into it yet. Click the Alloy icon there, then choose the bookmark again.',
+  'bookmark-mismatch':
+    'The page is open, but no player there matches this bookmark. Start the video if it has not loaded, then choose the bookmark again.',
+  'bookmark-ambiguous':
+    'Several players on that page match this bookmark, so Alloy did not guess. Its time is shown in the list.',
   'downloads-off': 'Allow downloads first. Chrome asks when you choose Allow.',
   'already-saving': 'This file is already being saved.',
   'not-eligible': 'This file can no longer be saved. Load it again, then try again.',
@@ -52,6 +64,25 @@ export function formatTime(seconds: number): string {
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/** A time with decimals, for marks and frames. */
+export function formatMoment(seconds: number, digits = 1): string {
+  // Rounded first, so that 59.96 becomes 1:00.0 and not 0:60.0.
+  const rounded = Number(Math.max(0, seconds).toFixed(digits));
+  const [, fraction = ''] = rounded.toFixed(digits).split('.');
+  return `${formatTime(rounded)}.${fraction}`;
+}
+
+/** Reads what formatMoment writes, and plain seconds. Null for anything else. */
+export function parseMoment(value: string): number | null {
+  const match = /^(?:(?:(\d{1,3}):)?(\d{1,3}):)?(\d{1,6}(?:[.,]\d{1,3})?)$/.exec(value.trim());
+  if (!match) return null;
+  const [, h = '0', m = '0', s = ''] = match;
+  const seconds = Number(s.replace(',', '.'));
+  // After a colon there are only sixty seconds, and after another only sixty minutes.
+  if ((match[2] !== undefined && seconds >= 60) || (match[1] !== undefined && Number(m) >= 60)) return null;
+  return Number(h) * 3600 + Number(m) * 60 + seconds;
 }
 
 /** With a real minus sign, which screen readers and tables both like better. */

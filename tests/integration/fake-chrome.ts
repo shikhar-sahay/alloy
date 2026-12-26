@@ -79,6 +79,8 @@ export function createChrome() {
     /** How many more requests of a type fail before one works again. */
     refuse: {} as Record<string, number | undefined>,
   };
+  /** Pages of the extension that are open in windows of their own. */
+  const pages: { documentUrl: string; tabId: number; windowId: number }[] = [];
   const badges = new Map<number, string>();
   const log: string[] = [];
   let origins: string[] = [];
@@ -113,6 +115,7 @@ export function createChrome() {
     id: t.id,
     windowId: t.windowId,
     audible: t.audible,
+    status: 'complete',
     incognito: t.incognito,
     mutedInfo: t.mutedInfo,
     url: visible(t) ? t.url : undefined,
@@ -221,11 +224,13 @@ export function createChrome() {
     },
     runtime: {
       id: ID,
-      ContextType: { OFFSCREEN_DOCUMENT: 'OFFSCREEN_DOCUMENT' },
+      ContextType: { OFFSCREEN_DOCUMENT: 'OFFSCREEN_DOCUMENT', TAB: 'TAB' },
+      getURL: (path: string) => `chrome-extension://${ID}/${path}`,
       onMessage: events.onMessage,
       onInstalled: new Event(),
       onStartup: new Event(),
-      getContexts: () => Promise.resolve(audio ? [{}] : []),
+      getContexts: ({ contextTypes }: { contextTypes: string[] }) =>
+        Promise.resolve(contextTypes.includes('TAB') ? pages : audio ? [{}] : []),
       sendMessage: (m: { to: string; type: string; params: OffscreenParams }) =>
         faults.hang
           ? new Promise(() => undefined)
@@ -261,8 +266,14 @@ export function createChrome() {
       onRemoved: events.onRemoved,
       get: (id: number) => Promise.resolve().then(() => view(need(id))),
       query: () => Promise.resolve([...tabs.values()].map(view)),
-      update: (id: number, change: { muted?: boolean }) =>
+      sendMessage: vi.fn<(tabId: number, message: unknown) => Promise<void>>(() => Promise.resolve()),
+      create: vi.fn<(tab: { url: string }) => Promise<unknown>>(() =>
+        Promise.reject(new Error('Not prepared by the test')),
+      ),
+      update: (id: number, change: { muted?: boolean; url?: string }) =>
         Promise.resolve().then(() => {
+          const page = pages.find((p) => p.tabId === id);
+          if (page && change.url) return void (page.documentUrl = change.url);
           const t = need(id);
           if (change.muted !== undefined && change.muted !== t.mutedInfo.muted) {
             t.mutedInfo = { muted: change.muted, reason: 'extension', extensionId: ID };
@@ -271,7 +282,13 @@ export function createChrome() {
           return view(t);
         }),
     },
-    windows: { update: vi.fn(() => Promise.resolve()) },
+    windows: {
+      update: vi.fn(() => Promise.resolve()),
+      create: vi.fn(({ url }: { url: string }) => {
+        pages.push({ documentUrl: url, tabId: 900, windowId: 90 });
+        return Promise.resolve();
+      }),
+    },
     scripting: {
       executeScript: ({
         target,
@@ -350,6 +367,13 @@ export function createChrome() {
       Reflect.deleteProperty(session.data, 'state');
       for (const t of tabs.values())
         if (t.mutedInfo.extensionId === ID) t.mutedInfo = { ...t.mutedInfo, muted: false };
+    },
+    pages,
+    /** What Chrome does when the user takes site access back. */
+    revoke() {
+      origins = [];
+      for (const t of tabs.values()) t.invoked = false;
+      events.onPermissionRemoved.emit();
     },
     setReport: (tabId: number, frames: unknown[]) => (reports = new Map(reports).set(tabId, frames)),
     grant: (next: string[]) => (origins = next),
