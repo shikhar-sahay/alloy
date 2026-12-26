@@ -143,10 +143,11 @@ export function Segmented<T extends string | number>({ label, options, value, on
 interface SwitchProps {
   label: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }
 
-export function Switch({ label, checked, onChange }: SwitchProps) {
+export function Switch({ label, checked, disabled = false, onChange }: SwitchProps) {
   return (
     <button
       type="button"
@@ -154,6 +155,7 @@ export function Switch({ label, checked, onChange }: SwitchProps) {
       className="switch"
       aria-label={label}
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
     />
   );

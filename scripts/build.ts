@@ -28,6 +28,7 @@ await build({
       input: {
         popup: resolve(root, 'popup.html'),
         sidepanel: resolve(root, 'sidepanel.html'),
+        floating: resolve(root, 'floating.html'),
         offscreen: resolve(root, 'offscreen.html'),
         background: resolve(root, 'background/index.ts'),
       },

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, hash, launch, NORMAL, test, type Alloy } from './support/alloy.ts';
 import { run } from './support/desktop.ts';
+import { command, film, get, play, player, send } from './support/film.ts';
 
 const MP4 = hash(join(import.meta.dirname, '../fixtures/media/clip.mp4'));
 const SHOTS = 'test-results/screens';
@@ -134,6 +135,33 @@ test.describe('with access to all sites', () => {
     await expect.poll(() => video.locator('#v').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
     await after.getByRole('button', { name: /^Pause Harbour lights/ }).click();
     await expect.poll(() => video.locator('#v').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  });
+
+  test('an update puts a changed picture back, ends a repeat, and keeps bookmarks and remembered sites', async ({
+    alloy,
+  }) => {
+    const tab = await alloy.open('frames.html');
+    const { target } = await player(alloy, tab);
+    await command(alloy, target, 'rate', 1.5);
+    await send(alloy, 'playback.keep', { target, part: 'speed' });
+    await send(alloy, 'bookmark.add', { target });
+    await send(alloy, 'media.range', { target, range: { start: 1, end: 2, on: true } });
+    await send(alloy, 'media.look', {
+      target,
+      look: { brightness: 0.5, contrast: 1, saturation: 1, rotation: 0, mirror: true },
+    });
+    await play(tab);
+    await send(alloy, 'floating.open', { tabId: target.tabId });
+    const panel = await alloy.panel();
+    const before = await panel.evaluate(() => chrome.storage.local.get('playback'));
+    await updateExtension(alloy, panel);
+    await expect.poll(() => film(tab).getAttribute('style')).toBeNull();
+    await expect.poll(() => get(tab, 'currentTime')).toBeGreaterThan(2.5);
+    const after = await alloy.panel('Overview');
+    expect(await after.evaluate(() => chrome.storage.local.get('playback'))).toEqual(before);
+    // Chrome closes pages of the old version, so no window is left with controls that do nothing.
+    expect(alloy.context.pages().filter((p) => p.url().includes('floating.html'))).toHaveLength(0);
+    await expect.poll(async () => (await player(alloy, tab)).e.look).toBeNull();
   });
 
   test('an update keeps the user’s mute, and the new version claims none', async ({ alloy }) => {

@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Processing } from '../../src/core/sound.ts';
 import { expect, test } from './support/alloy.ts';
+import { command, player, play, send } from './support/film.ts';
 
 const SECONDS = 6;
 /** Linux counts processor time in hundredths of a second. */
@@ -90,4 +91,62 @@ test('processor time and memory, by number of tabs and by feature', async ({ all
   info.annotations.push({ type: 'cost', description: JSON.stringify(results) });
   expect(results['4 managed, everything'].alloy).toBeLessThan(60);
   expect(results['after all of it'].alloy).toBeLessThan(5);
+});
+
+test.describe('playback tools', () => {
+  test.use({ allSites: true });
+
+  test('a repeated part, a changed picture and the floating controls stay cheap', async ({ alloy }, info) => {
+    test.setTimeout(120_000);
+    const tab = await alloy.open('frames.html');
+    const { target } = await player(alloy, tab);
+    const panel = await alloy.panel('Settings');
+    await panel.evaluate(() => {
+      const seen = { writes: 0 };
+      (globalThis as unknown as { seen: typeof seen }).seen = seen;
+      chrome.storage.session.onChanged.addListener((c) => (seen.writes += c.state ? 1 : 0));
+    });
+    const writes = () =>
+      panel.evaluate(() => (globalThis as unknown as { seen: { writes: number } }).seen.writes);
+    /** Every web page of this profile. Only one of them plays anything. */
+    const page = () =>
+      readdirSync('/proc')
+        .filter((n) => /^\d+$/.test(n))
+        .reduce((sum, n) => {
+          try {
+            const line = readFileSync(`/proc/${n}/cmdline`, 'utf8');
+            if (!line.includes('--type=renderer') || line.includes(KINDS.alloy)) return sum;
+            const stat = readFileSync(`/proc/${n}/stat`, 'utf8').split(') ')[1]?.split(' ') ?? [];
+            return sum + Number(stat[11]) + Number(stat[12]);
+          } catch {
+            return sum;
+          }
+        }, 0);
+    const measure = async () => {
+      await sleep(1000);
+      const [w, t] = [await writes(), page()];
+      await sleep(10_000);
+      return {
+        writes: (await writes()) - w,
+        page: Number((((page() - t) / TICKS / 10) * 100).toFixed(1)),
+      };
+    };
+    const results: Record<string, unknown> = {};
+    await command(alloy, target, 'loop', 1);
+    await play(tab);
+    results['whole video, six seconds, repeated by Chrome'] = await measure();
+    await send(alloy, 'media.range', { target, range: { start: 1, end: 1.6, on: true } });
+    const repeat = await measure();
+    results['a part of 0.6 seconds, repeated by Alloy'] = repeat;
+    await send(alloy, 'media.look', {
+      target,
+      look: { brightness: 1.2, contrast: 1.1, saturation: 0.9, rotation: 90, mirror: false },
+    });
+    results['and a changed picture'] = await measure();
+    await send(alloy, 'floating.open', { tabId: target.tabId });
+    results['and floating controls'] = await measure();
+    info.annotations.push({ type: 'cost', description: JSON.stringify(results) });
+    // About sixteen turns happen in this time. The worker hears of a few, not of each.
+    expect(repeat.writes).toBeLessThanOrEqual(4);
+  });
 });

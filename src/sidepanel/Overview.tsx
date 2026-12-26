@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { listSources, nowPlaying } from '../core/sources.ts';
 import { Empty, SiteAccessNotice, useAllSites } from '../ui/components/feedback.tsx';
 import { GroupBar } from '../ui/components/group.tsx';
+import { Bookmarks } from '../ui/components/playback.tsx';
 import { PlayerCard, PlayerList, SourceRow } from '../ui/components/source.tsx';
+import { usePlaybackKeys } from '../ui/keys.ts';
 import { useAlloy } from '../ui/store.ts';
 
 export function Overview({ onSave }: { onSave: () => void }) {
@@ -13,6 +15,7 @@ export function Overview({ onSave }: { onSave: () => void }) {
   const sources = state ? listSources(state) : [];
   const current = sources.find((s) => s.tabId === selected && s.players.length > 0) ?? nowPlaying(sources);
   const others = sources.filter((s) => s !== current);
+  usePlaybackKeys(current);
   return (
     <>
       {sources.length === 0 && (
@@ -41,6 +44,7 @@ export function Overview({ onSave }: { onSave: () => void }) {
           </ul>
         </section>
       )}
+      <Bookmarks />
       <SiteAccessNotice />
     </>
   );

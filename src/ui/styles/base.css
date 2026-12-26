@@ -30,6 +30,22 @@ body {
   scrollbar-color: var(--border-strong) transparent;
 }
 
+[data-surface='floating'] main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+  padding: var(--s3);
+}
+
+[data-surface='floating'] h1 {
+  font-size: var(--size-3);
+  font-weight: 600;
+}
+
+[data-surface='floating'] [role='alert']:not(:empty) {
+  padding: 0;
+}
+
 [data-surface='sidepanel'] main {
   overflow-x: clip;
 }

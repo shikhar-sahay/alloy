@@ -34,6 +34,11 @@ export class Popup {
     return popup;
   }
 
+  /** Any other page of the extension that Playwright does not show, such as the docked side panel. */
+  static at(url: string): Promise<Popup> {
+    return Popup.connect(url);
+  }
+
   private static async connect(url: string): Promise<Popup> {
     let address = '';
     await expect

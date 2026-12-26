@@ -277,7 +277,9 @@ test('preset, custom, rejected and external speed changes report actual rates', 
   await expect(input).toHaveValue('0.75');
   await preset.selectOption('8');
   await expect.poll(() => rate(media)).toBe(2);
-  await expect(card.getByRole('status')).toContainText('Requested 8×. Player reports 2×.');
+  await expect(card.locator('.speed-controls').getByRole('status')).toContainText(
+    'Requested 8×. Player reports 2×.',
+  );
 });
 
 test('responsive surfaces show actual controls and pass automated accessibility checks', async ({

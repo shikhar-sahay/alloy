@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   AudioLines,
   Clapperboard,
   Download,
@@ -17,7 +18,6 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PLAYBACK_RATE, type MediaAction } from '../../core/model.ts';
 import {
   activity,
   isPlaying,
@@ -31,16 +31,15 @@ import { describeSound } from '../sound.ts';
 import { useAlloy, useNow } from '../store.ts';
 import { Button, Fader, IconButton, levelStyle } from './controls.tsx';
 import { Notice } from './feedback.tsx';
-
-const RATES = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8, 16];
-const playerKey = ({ target }: Player) => `${target.tabId}:${target.documentId}:${target.mediaId}`;
-
-function useCommand(player: Player | undefined) {
-  const { send } = useAlloy();
-  const target = player?.target;
-  return (action: MediaAction, value: number | null = null) =>
-    target ? send('media.command', { target, action, value }) : Promise.resolve(false);
-}
+import {
+  BookmarkButton,
+  PictureControl,
+  playerKey,
+  SpeedControl,
+  SpeedSelect,
+  TimelineControl,
+  useCommand,
+} from './playback.tsx';
 
 export function Artwork({ source, big = false }: { source: Source; big?: boolean }) {
   const { settings } = useAlloy();
@@ -223,89 +222,12 @@ function PlayButton({
   );
 }
 
-function SpeedControl({ player }: { player: Player }) {
-  const command = useCommand(player);
-  const { element, can } = player;
-  const [edit, setEdit] = useState<string | null>(null);
-  const [requested, setRequested] = useState<number | null>(null);
-  const [pending, setPending] = useState(false);
-  const disabled = can.rate.status !== 'supported' || pending;
-  const apply = (value: number) => {
-    setRequested(value);
-    setEdit(null);
-    setPending(true);
-    void command('rate', value).finally(() => setPending(false));
-  };
-  return (
-    <details className="speed-controls">
-      <summary className="number" aria-label={`Playback speed, ${element.rate}×`}>
-        Speed <strong>{element.rate}×</strong>
-      </summary>
-      <form
-        className="speed-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          apply(Number(edit ?? element.rate));
-        }}
-      >
-        <label>
-          Speed multiplier
-          <input
-            type="number"
-            min={PLAYBACK_RATE.min}
-            max={PLAYBACK_RATE.max}
-            step="0.01"
-            required
-            value={edit ?? element.rate}
-            disabled={disabled}
-            onChange={(event) => setEdit(event.currentTarget.value)}
-          />
-        </label>
-        <button className="button" type="submit" disabled={disabled}>
-          Apply
-        </button>
-        <select
-          className="select"
-          aria-label="Speed preset"
-          value=""
-          disabled={disabled}
-          onChange={(event) => apply(Number(event.currentTarget.value))}
-        >
-          <option value="" disabled>
-            Presets
-          </option>
-          {RATES.map((rate) => (
-            <option key={rate} value={rate}>
-              {rate}×
-            </option>
-          ))}
-        </select>
-        <button className="button" type="button" disabled={disabled} onClick={() => apply(1)}>
-          Reset to 1×
-        </button>
-      </form>
-      <p className="small quiet" role="status">
-        {pending
-          ? `Applying ${requested}×`
-          : requested !== null && requested !== element.rate
-            ? `Requested ${requested}×. Player reports ${element.rate}×.`
-            : (can.rate.reason ??
-              (element.rate < 0.25 || element.rate > 4
-                ? 'The browser or site may mute audio at this speed.'
-                : 'Available speeds depend on the player.'))}
-      </p>
-    </details>
-  );
-}
-
-/** Everyday playback for one source: what it is, where it is, and the controls it supports. */
-export function PlayerCard({ source, onSave }: { source: Source; onSave: () => void }) {
-  const { settings, send } = useAlloy();
-  const player = source.players[0];
+/** Track, skip and play, in the order every media player has them. */
+function MainButtons({ source, player }: { source: Source; player: Player }) {
+  const { settings } = useAlloy();
   const command = useCommand(player);
   const [changing, setChanging] = useState(false);
-  if (!player) return null;
-  const { element, can, tracks } = player;
+  const { can, tracks } = player;
   // Shown only while the site itself offers a track command, so a missing button is the honest answer.
   const hasTracks = settings.trackButtons && (tracks.previous || tracks.next);
   const trackReason = (offered: boolean) =>
@@ -314,7 +236,106 @@ export function PlayerCard({ source, onSave }: { source: Source; onSave: () => v
     setChanging(true);
     void command(action).finally(() => setChanging(false));
   };
-  const pipActive = element.pip === 'active';
+  return (
+    <div>
+      {hasTracks && (
+        <IconButton
+          icon={SkipBack}
+          label="Previous track"
+          disabledReason={trackReason(tracks.previous)}
+          onClick={() => changeTrack('previous')}
+        />
+      )}
+      <IconButton
+        icon={RotateCcw}
+        label={`Back ${settings.skipSeconds} seconds`}
+        disabledReason={can.seek.reason}
+        onClick={() => void command('skip', -settings.skipSeconds)}
+      />
+      <PlayButton key={playerKey(player)} player={player} title={source.title} large />
+      <IconButton
+        icon={RotateCw}
+        label={`Forward ${settings.skipSeconds} seconds`}
+        disabledReason={can.seek.reason}
+        onClick={() => void command('skip', settings.skipSeconds)}
+      />
+      {hasTracks && (
+        <IconButton
+          icon={SkipForward}
+          label="Next track"
+          disabledReason={trackReason(tracks.next)}
+          onClick={() => changeTrack('next')}
+        />
+      )}
+    </div>
+  );
+}
+
+function PipButton({ player }: { player: Player }) {
+  const command = useCommand(player);
+  return (
+    <IconButton
+      icon={PictureInPicture2}
+      label={player.element.pip === 'active' ? 'Close Picture-in-Picture' : 'Open Picture-in-Picture'}
+      tip="end up"
+      disabledReason={player.can.pip.reason}
+      onClick={() => void command('pip')}
+    />
+  );
+}
+
+/** Goes to the player itself, not only to its tab. */
+function SourceButton({ player }: { player: Player }) {
+  const { send } = useAlloy();
+  return (
+    <IconButton
+      icon={ExternalLink}
+      label="Go to tab"
+      tip="end"
+      onClick={() => void send('media.source', { target: player.target })}
+    />
+  );
+}
+
+/** The player card reduced to what a small window needs. */
+export function FloatingPlayer({ source }: { source: Source }) {
+  const player = source.players[0];
+  if (!player) return null;
+  return (
+    <section className="player" aria-label="Now playing">
+      <div className="identity">
+        <Artwork source={source} />
+        <div className="identity-text">
+          <h1 className="clip" title={source.title}>
+            {source.title}
+          </h1>
+          <p className="small quiet meta">
+            <ActivityState source={source} short />
+            {source.site && <span className="row-site">{source.site}</span>}
+          </p>
+        </div>
+        <SourceButton player={player} />
+      </div>
+      <Progress key={`progress:${playerKey(player)}`} player={player} title={source.title} />
+      <div className="transport">
+        <div>
+          <SpeedSelect key={`speed:${playerKey(player)}`} player={player} />
+        </div>
+        <MainButtons source={source} player={player} />
+        <div>
+          <PipButton player={player} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Everyday playback for one source: what it is, where it is, and the controls it supports. */
+export function PlayerCard({ source, onSave }: { source: Source; onSave: () => void }) {
+  const { send } = useAlloy();
+  const player = source.players[0];
+  if (!player) return null;
+  const { can } = player;
   return (
     <section className="player" aria-label="Now playing">
       <div className="identity">
@@ -326,12 +347,7 @@ export function PlayerCard({ source, onSave }: { source: Source; onSave: () => v
           <h2 title={source.title}>{source.title}</h2>
           <p className="quiet clip">{subtitle(source)}</p>
         </div>
-        <IconButton
-          icon={ExternalLink}
-          label="Go to tab"
-          tip="end"
-          onClick={() => void send('tab.focus', { tabId: source.tabId })}
-        />
+        <SourceButton player={player} />
       </div>
       <Progress key={`progress:${playerKey(player)}`} player={player} title={source.title} />
       <div className="transport">
@@ -339,49 +355,24 @@ export function PlayerCard({ source, onSave }: { source: Source; onSave: () => v
           {can.save.status === 'supported' && (
             <IconButton icon={Download} label="Save this video" tip="start up" onClick={onSave} />
           )}
+          <BookmarkButton key={`bookmark:${playerKey(player)}`} player={player} />
         </div>
-        <div>
-          {hasTracks && (
-            <IconButton
-              icon={SkipBack}
-              label="Previous track"
-              disabledReason={trackReason(tracks.previous)}
-              onClick={() => changeTrack('previous')}
-            />
-          )}
-          <IconButton
-            icon={RotateCcw}
-            label={`Back ${settings.skipSeconds} seconds`}
-            disabledReason={can.seek.reason}
-            onClick={() => void command('skip', -settings.skipSeconds)}
-          />
-          <PlayButton key={playerKey(player)} player={player} title={source.title} large />
-          <IconButton
-            icon={RotateCw}
-            label={`Forward ${settings.skipSeconds} seconds`}
-            disabledReason={can.seek.reason}
-            onClick={() => void command('skip', settings.skipSeconds)}
-          />
-          {hasTracks && (
-            <IconButton
-              icon={SkipForward}
-              label="Next track"
-              disabledReason={trackReason(tracks.next)}
-              onClick={() => changeTrack('next')}
-            />
-          )}
-        </div>
+        <MainButtons source={source} player={player} />
         <div>
           <IconButton
-            icon={PictureInPicture2}
-            label={pipActive ? 'Close Picture-in-Picture' : 'Open Picture-in-Picture'}
+            icon={AppWindow}
+            label="Open floating controls"
             tip="end up"
-            disabledReason={can.pip.reason}
-            onClick={() => void command('pip')}
+            onClick={() => void send('floating.open', { tabId: source.tabId })}
           />
+          <PipButton player={player} />
         </div>
       </div>
-      <SpeedControl key={`speed:${playerKey(player)}`} player={player} />
+      <div className="trays">
+        <SpeedControl key={`speed:${playerKey(player)}`} source={source} player={player} />
+        <TimelineControl key={`timeline:${playerKey(player)}`} player={player} />
+        <PictureControl key={`picture:${playerKey(player)}`} source={source} player={player} />
+      </div>
     </section>
   );
 }

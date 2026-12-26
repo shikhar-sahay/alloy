@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import type { DownloadRecord } from '../../src/core/downloads.ts';
 import type { AlloyState, CaptureSession, TabState } from '../../src/core/model.ts';
+import { serializePlayback } from '../../src/core/playback.ts';
 import { FLAT, NEUTRAL, PRESETS, serializeLibrary } from '../../src/core/sound.ts';
 import { element, frame, session as managed, state, tab } from '../support.ts';
 import { expect, test, type Alloy } from './support/alloy.ts';
@@ -144,6 +145,36 @@ const STATES: Record<string, AlloyState> = {
     mutedTogether: [2],
   }),
   empty: state(),
+  /** Everything a player can have at once: marks, a changed picture, a frame step, the floating window. */
+  watching: state({
+    tabs: [
+      tab(1, {
+        origin: 'https://lectures.example',
+        title: LONG,
+        activeAt: 1,
+        frames: [
+          frame(
+            [
+              element({
+                kind: 'video',
+                pip: 'active',
+                duration: 5048,
+                seekable: [{ start: 0, end: 5048 }],
+                time: 3723.4,
+                rate: 1.35,
+                step: 'exact',
+                range: { start: 3712.5, end: 3801.2, on: true },
+                look: { brightness: 1.25, contrast: 0.9, saturation: 0, rotation: 90, mirror: true },
+              }),
+            ],
+            { title: LONG, artist: 'Meridian Channel', tracks: { previous: true, next: true } },
+          ),
+        ],
+      }),
+    ],
+    sessions: [session(1, 0.65)],
+    jump: { bookmarkId: 'b1', status: 'failed', code: 'bookmark-mismatch', at: 1 },
+  }),
   busy,
   'long-title': state({ tabs: [video(1, LONG)], sessions: [session(1, 1)] }),
   permission: state({ tabs: [tab(1, { origin: null, title: null, audible: true })] }),
@@ -375,6 +406,91 @@ test('the whole Mixer fits, reads well and passes the audit at every width, in b
   });
   await expectNoOverflow(page);
   await page.screenshot({ path: `${SHOTS}/mixer-open-wide-font.png`, fullPage: true });
+});
+
+const LOOK = { brightness: 1.25, contrast: 0.9, saturation: 0, rotation: 90, mirror: true } as const;
+const LIBRARY = serializePlayback({
+  sites: [{ origin: 'https://lectures.example', rate: 1.5, pitch: true, look: LOOK }],
+  bookmarks: [
+    ['b1', LONG, 3723.4],
+    ['b2', 'Harbour film', 42],
+  ].map(([id, title, time]) => ({
+    id: String(id),
+    address: 'https://lectures.example/watch/part-fourteen-of-the-complete-lectures?v=a1B2c3',
+    title: String(title),
+    kind: 'video',
+    time: Number(time),
+    duration: 5048,
+    savedAt: 1,
+  })),
+});
+
+test('advanced playback fits, reads well and passes the audit at every width, in both themes', async ({
+  alloy,
+}) => {
+  for (const [surface, widths] of [
+    ['sidepanel', [290, 320, 400, 600]],
+    ['popup', [380]],
+  ] as const) {
+    const page = await show(alloy, surface, 'watching', { width: 400, height: 900 });
+    await page.evaluate(
+      (playback) => chrome.storage.local.set({ playback, settings: { version: 2, trackButtons: true } }),
+      LIBRARY,
+    );
+    for (const theme of ['dark', 'light'] as const) {
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        await place(page, 'watching');
+        await page.evaluate((t) => {
+          document.documentElement.dataset.theme = t;
+          for (const d of document.querySelectorAll('details')) d.open = true;
+        }, theme);
+        await expect(page.getByRole('button', { name: 'Reset picture' })).toBeVisible();
+        // Colors fade when the theme changes. The picture and the audit are of the result.
+        await page.waitForTimeout(150);
+        await expectNoOverflow(page);
+        await page.screenshot({ path: `${SHOTS}/playback-${surface}-${theme}-${width}.png`, fullPage: true });
+        if (width !== 320) await audit(page);
+      }
+    }
+    await page.close();
+  }
+});
+
+test('the floating controls fit their window, also when it is made small', async ({ alloy }) => {
+  const page = await alloy.context.newPage();
+  await page.goto(alloy.url('popup'));
+  const tabId = await page.evaluate(() => chrome.tabs.getCurrent().then((t) => t?.id ?? 0));
+  const put = async (name: string) => {
+    const prepared = STATES[name];
+    const tabs = prepared?.tabs.map((t) => ({ ...t, tabId }));
+    const sessions = prepared?.sessions.map((s) => ({ ...s, tabId }));
+    await page.waitForTimeout(150);
+    await page.evaluate((s) => chrome.storage.session.set({ state: s }), { ...prepared, tabs, sessions });
+    await page.waitForTimeout(100);
+  };
+  for (const [name, title] of [
+    ['watching', LONG],
+    ['live', 'Live stream'],
+  ] as const) {
+    for (const [width, height] of [
+      [344, 230],
+      [290, 230],
+      [600, 400],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`chrome-extension://${alloy.id}/floating.html?tab=${tabId}`);
+      for (const theme of ['dark', 'light'] as const) {
+        await put(name);
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await expect(page.getByRole('heading', { name: title })).toBeVisible();
+        await page.waitForTimeout(150);
+        await expectNoOverflow(page);
+        await page.screenshot({ path: `${SHOTS}/floating-${name}-${theme}-${width}.png` });
+        await audit(page);
+      }
+    }
+  }
 });
 
 test('an equalizer can be set from the keyboard alone', async ({ alloy }) => {

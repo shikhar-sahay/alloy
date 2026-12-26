@@ -3,7 +3,9 @@ import { ALL_SITES, webOrigin } from '../core/model.ts';
 import type { SettingsPatch } from '../core/settings.ts';
 import { Button, Fader, Segmented, Switch } from '../ui/components/controls.tsx';
 import { useAllSites } from '../ui/components/feedback.tsx';
+import { describeLook } from '../ui/components/playback.tsx';
 import { Setting } from '../ui/components/setting.tsx';
+import { PLAYBACK_KEYS } from '../ui/keys.ts';
 import { useAlloy } from '../ui/store.ts';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
@@ -49,6 +51,7 @@ export function Settings() {
           </div>
         </Setting>
       </Group>
+      <RememberedSites />
       <Group title="Sound">
         <Setting title="Fades" detail="How long mute, unmute and focus take in tabs under volume control.">
           <Segmented
@@ -78,7 +81,7 @@ export function Settings() {
         </Setting>
         <Setting
           title="What Alloy keeps"
-          detail="Your settings and sound profiles, on this computer. The list of saved files if you turned that on in Downloads, and the sound of sites you asked the Mixer to remember. No playback history, no recordings, no tracking. The list of open media is cleared when Chrome closes."
+          detail="Your settings and sound profiles, on this computer. The list of saved files if you turned that on in Downloads, the sound, speed and picture of sites you asked it to remember, and your bookmarks. No playback history, no recordings, no tracking. The list of open media is cleared when Chrome closes."
         />
       </Group>
       <Shortcuts />
@@ -100,7 +103,7 @@ export function Settings() {
         <Setting title={`Alloy ${chrome.runtime.getManifest().version}`} detail="Early development build" />
         <Setting
           title="Reset settings"
-          detail="Returns every setting to its default, including those in Downloads, and deletes a kept download list and remembered sites. Your sound profiles, site access and download access stay."
+          detail="Returns every setting to its default, including those in Downloads, and deletes a kept download list and remembered sites. Your sound profiles, bookmarks, site access and download access stay."
         >
           <Button
             onClick={() => {
@@ -182,13 +185,62 @@ function DownloadAccess() {
   );
 }
 
+/** Sites with a speed or picture of their own. Shown once there is one to take back. */
+function RememberedSites() {
+  const { playback, send } = useAlloy();
+  if (playback.sites.length === 0) return null;
+  return (
+    <Group title="Remembered playback">
+      {playback.sites.map(({ origin, rate, look }) => {
+        const host = new URL(origin).host;
+        const parts = [rate !== null && `Speed ${rate}×`, look && describeLook(look)].filter(Boolean);
+        return (
+          <Setting key={origin} title={host} detail={parts.join('. ')}>
+            <Button
+              label={`Forget ${host}`}
+              onClick={() => void send('playback.forget', { origin, part: null })}
+            >
+              Forget
+            </Button>
+          </Setting>
+        );
+      })}
+    </Group>
+  );
+}
+
 function Shortcuts() {
+  const { settings, send } = useAlloy();
   const [commands, setCommands] = useState<chrome.commands.Command[]>([]);
   useEffect(() => {
     void chrome.commands.getAll().then(setCommands);
   }, []);
   return (
     <Group title="Keyboard shortcuts">
+      <Setting
+        title="Playback keys"
+        detail="Single keys that work while the popup, Overview or the floating controls have the keyboard."
+      >
+        <Switch
+          label="Playback keys"
+          checked={settings.playbackKeys}
+          onChange={(playbackKeys) => void send('settings.update', { playbackKeys })}
+        />
+      </Setting>
+      {settings.playbackKeys && (
+        <li className="setting">
+          <dl className="keys small">
+            {PLAYBACK_KEYS.map(({ keys, does }) => (
+              <div key={keys}>
+                <dt>{does}</dt>
+                <dd>
+                  <kbd>{keys}</kbd>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </li>
+      )}
       {commands.map((c) => (
         <Setting key={c.name} title={c.name === '_execute_action' ? 'Open Alloy' : (c.description ?? '')}>
           {c.shortcut ? <kbd>{c.shortcut}</kbd> : <span className="small quiet">Not set</span>}

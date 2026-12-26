@@ -13,6 +13,7 @@ import {
 } from '../ui/components/feedback.tsx';
 import { GroupBar } from '../ui/components/group.tsx';
 import { PlayerCard, SourceRow, VolumeRow } from '../ui/components/source.tsx';
+import { usePlaybackKeys } from '../ui/keys.ts';
 import { openPanel, type View } from '../ui/navigation.ts';
 import { useAlloy } from '../ui/store.ts';
 
@@ -67,6 +68,7 @@ function Content({ activeTabId, onSave, onMix }: ContentProps) {
     sources.find((source) => source.tabId === (selected ?? activeTabId) && source.players.length > 0) ??
     nowPlaying(sources);
   const others = sources.filter((source) => source !== playing);
+  usePlaybackKeys(playing);
   if (sources.length === 0) {
     return (
       <Empty

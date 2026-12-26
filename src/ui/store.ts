@@ -15,6 +15,7 @@ import { toAlloyError, type ErrorCode } from '../core/errors.ts';
 import { call, type Params, type RequestType } from '../core/messaging.ts';
 import type { AlloyState } from '../core/model.ts';
 import { DEFAULT_SETTINGS, parseSettings, SETTINGS_KEY, type Settings } from '../core/settings.ts';
+import { EMPTY_PLAYBACK, parsePlayback, PLAYBACK_KEY, type PlaybackLibrary } from '../core/playback.ts';
 import { EMPTY_LIBRARY, LIBRARY_KEY, parseLibrary, type Library } from '../core/sound.ts';
 
 interface Snapshot {
@@ -22,9 +23,16 @@ interface Snapshot {
   settings: Settings;
   /** Profiles and site sounds the user keeps. */
   library: Library;
+  /** Sites with a remembered speed or picture, and bookmarks. */
+  playback: PlaybackLibrary;
 }
 
-let snapshot: Snapshot = { state: null, settings: DEFAULT_SETTINGS, library: EMPTY_LIBRARY };
+let snapshot: Snapshot = {
+  state: null,
+  settings: DEFAULT_SETTINGS,
+  library: EMPTY_LIBRARY,
+  playback: EMPTY_PLAYBACK,
+};
 const listeners = new Set<() => void>();
 
 function set(change: Partial<Snapshot>): void {
@@ -34,7 +42,7 @@ function set(change: Partial<Snapshot>): void {
 
 /** Loads the first snapshot before anything renders, so the theme never flashes. */
 export async function connect(): Promise<void> {
-  const changed = { session: false, local: false, library: false };
+  const changed = { session: false, local: false, library: false, playback: false };
   chrome.storage.session.onChanged.addListener((changes) => {
     if (!changes.state) return;
     changed.session = true;
@@ -46,6 +54,11 @@ export async function connect(): Promise<void> {
       changed.library = true;
       set({ library: parseLibrary(kept.newValue) });
     }
+    const playback = changes[PLAYBACK_KEY];
+    if (playback) {
+      changed.playback = true;
+      set({ playback: parsePlayback(playback.newValue) });
+    }
     const change = changes[SETTINGS_KEY];
     if (!change) return;
     changed.local = true;
@@ -53,12 +66,13 @@ export async function connect(): Promise<void> {
   });
   const [session, local] = await Promise.all([
     chrome.storage.session.get('state'),
-    chrome.storage.local.get([SETTINGS_KEY, LIBRARY_KEY]),
+    chrome.storage.local.get([SETTINGS_KEY, LIBRARY_KEY, PLAYBACK_KEY]),
   ]);
   set({
     ...(!changed.session && { state: (session.state as AlloyState | undefined) ?? null }),
     ...(!changed.local && { settings: parseSettings(local[SETTINGS_KEY]) }),
     ...(!changed.library && { library: parseLibrary(local[LIBRARY_KEY]) }),
+    ...(!changed.playback && { playback: parsePlayback(local[PLAYBACK_KEY]) }),
   });
 }
 
@@ -100,7 +114,7 @@ export function useAlloy(): Alloy {
 }
 
 export function useAlloyValue(): Alloy {
-  const { state, settings, library } = useSnapshot();
+  const { state, settings, library, playback } = useSnapshot();
   const [ready, setReady] = useState(false);
   const [broken, setBroken] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -111,9 +125,11 @@ export function useAlloyValue(): Alloy {
       const timeout =
         type === 'download.start'
           ? 2 * FILE_PHASE_TIMEOUT_MS + 20_000
-          : /^(group|download)\./.test(type)
-            ? 20_000
-            : undefined;
+          : type === 'bookmark.open'
+            ? 30_000
+            : /^(group|download)\./.test(type)
+              ? 20_000
+              : undefined;
       const value = await call('worker', type, params, timeout);
       setError(null);
       return { value };
@@ -157,8 +173,8 @@ export function useAlloyValue(): Alloy {
   }, [settings.theme]);
 
   return useMemo(
-    () => ({ state, settings, library, ready, broken, error, send, ask, refresh }),
-    [state, settings, library, ready, broken, error, send, ask, refresh],
+    () => ({ state, settings, library, playback, ready, broken, error, send, ask, refresh }),
+    [state, settings, library, playback, ready, broken, error, send, ask, refresh],
   );
 }
 
