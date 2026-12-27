@@ -1,6 +1,7 @@
 // Known signals through the production arithmetic, read back sample by sample.
 import { expect, test } from 'vitest';
 import {
+  Booster,
   Compressor,
   Limiter,
   LoudnessMeter,
@@ -9,7 +10,7 @@ import {
   Strip,
   type StripSettings,
 } from '../../src/offscreen/dsp.ts';
-import { CEILING_DB, LOUDNESS, toDb, toGain } from '../../src/core/sound.ts';
+import { BOOST, boostDb, CEILING_DB, LOUDNESS, toDb, toGain } from '../../src/core/sound.ts';
 
 const RATE = 48_000;
 const CEILING = toGain(CEILING_DB);
@@ -59,6 +60,7 @@ const plain: StripSettings = {
   duck: 1,
   compressor: { on: false, threshold: -30, ratio: 3 },
   normalize: false,
+  lift: 0,
   balance: 0,
   mono: false,
   fade: 0.05,
@@ -417,4 +419,85 @@ test('without anyone looking nothing is counted, and the limiter works all the s
   const quiet = strip();
   quiet.process(loud, loud, new Float32Array(128), new Float32Array(128), false);
   expect(quiet.read().peak).toEqual([0, 0]);
+});
+
+/** Speech-like: bursts of noise with pauses between them, at a given loudness. */
+function talk(target: number, seconds: number): Float32Array {
+  const hiss = noise(0, 7);
+  const raw = Float32Array.from({ length: seconds * RATE }, (_, i) => {
+    const t = (i / RATE) % 0.5;
+    return t < 0.35 ? hiss(i) * Math.sin((Math.PI * t) / 0.35) : 0;
+  });
+  const gain = toGain(target - loudnessOf(raw));
+  return raw.map((x) => x * gain);
+}
+function loudnessOf(x: Float32Array, from = 0): number {
+  const meter = new LoudnessMeter(RATE);
+  for (let i = from; i < x.length; i++) meter.add(x[i] ?? 0, x[i] ?? 0);
+  return meter.value ?? -120;
+}
+const through = (level: number, x: Float32Array, change: Partial<StripSettings> = {}) => {
+  const s = strip({});
+  s.set({ ...plain, volume: level, ...change });
+  return run(s, x.length / RATE, (i) => x[i] ?? 0).outL;
+};
+
+test('a boost lifts quiet sound by what the number says, and loud sound by nothing', () => {
+  const quiet = talk(-40, 10);
+  for (const level of [2, 3, 6])
+    expect(loudnessOf(through(level, quiet), 3 * RATE)).toBeCloseTo(-40 + boostDb(level), 0);
+  const loud = talk(BOOST.loudest + 3, 10);
+  const out = through(6, loud);
+  const most = out.reduce((m, y, i) => (i < 3 * RATE ? m : Math.max(m, Math.abs(y - (loud[i] ?? 0)))), 0);
+  expect(most).toBe(0);
+});
+
+test('more boost is never less loud, and never goes past its limit', () => {
+  for (const start of [-45, -30, -23, -16, -10]) {
+    const x = talk(start, 8);
+    const levels = [1, 1.5, 2, 3, 4, 6].map((level) => loudnessOf(through(level, x), 3 * RATE));
+    levels.forEach((l, i) => expect(l).toBeGreaterThanOrEqual((levels[i - 1] ?? -120) - 0.05));
+    expect(levels.at(-1)).toBeLessThan(Math.max(start, BOOST.loudest) + 0.2);
+  }
+});
+
+test('a boost backs off within two tenths of a second when a quiet scene turns loud, and returns', () => {
+  const booster = new Booster(RATE);
+  booster.set(boostDb(6));
+  const quiet = sine(500, -45);
+  const loud = sine(500, -8);
+  const added: number[] = [];
+  for (let i = 0; i < 12 * RATE; i++) {
+    const t = i / RATE;
+    const x = (t >= 4 && t < 6 ? loud : quiet)(i);
+    booster.next(x, x);
+    if (i % 4800 === 0) added.push(booster.addedDb);
+  }
+  const at = (t: number) => added[Math.round(t * 10)] ?? NaN;
+  expect(at(3.9)).toBeCloseTo(boostDb(6), 1);
+  // What is left of it after 200 ms is less than the sound may rise above its limit for a moment.
+  expect(at(4.3)).toBeLessThan(BOOST.moment);
+  expect(at(5.9)).toBe(0);
+  expect(at(11.9)).toBeCloseTo(boostDb(6), 1);
+});
+
+test('turning a boost up, down and off makes no click, and off means untouched', () => {
+  const tone = sine(200, -30);
+  const s = strip({});
+  const { inL, outL } = run(s, 6, tone, tone, (i) => {
+    if (i === 48_000) s.set({ ...plain, volume: 6 });
+    if (i === 144_000) s.set({ ...plain, volume: 2 });
+    if (i === 192_000) s.set({ ...plain });
+  });
+  const steepest = biggestStep(inL) * toGain(boostDb(6));
+  expect(biggestStep(outL)).toBeLessThan(steepest * 1.1);
+  expect(outL.subarray(5 * RATE)).toEqual(inL.subarray(5 * RATE));
+});
+
+test('silence teaches a boost nothing, and the first sound after it is not a shock', () => {
+  const s = strip({});
+  s.set({ ...plain, volume: 6 });
+  const { outL } = run(s, 6, (i) => (i < 3 * RATE ? 0 : sine(500, -6)(i)));
+  expect(peak(outL, 0, 3 * RATE)).toBe(0);
+  expect(peak(outL)).toBeLessThan(toGain(-6) * 1.02);
 });

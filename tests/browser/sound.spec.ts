@@ -499,7 +499,9 @@ test('the popup says what is active and leads to the Mixer', async ({ alloy }) =
   const popup = await alloy.popup(tab);
   await expect.poll(() => popup.text()).toContain('In focus');
   expect(await popup.text()).toContain('At 20% for focus, Vocal');
-  expect(await popup.text()).toContain('Open Mixer');
+  expect(await popup.evaluate<boolean>(`Boolean(document.querySelector('[aria-label="Open Mixer"]'))`)).toBe(
+    true,
+  );
   await popup.screenshot(`${SHOTS}/popup-sound.png`);
   await popup.close();
 });

@@ -18,7 +18,7 @@ interface Channel {
  *   tab stream -> tone -> strip --+
  *   tab stream -> tone -> strip --+-> shared tone -> master level -> limiter -> output
  *
- * Tone is Chrome's own filters. A strip is compressor, loudness, mono, balance, then volume, mute and focus.
+ * Tone is Chrome's own filters. A strip is compressor, loudness, boost, mono, balance, then volume, mute and focus.
  * The limiter is part of the only way out, so no setting and no number of tabs can get around it.
  *
  * Capture silences the tab until its audio is routed here, and stopping the tracks hands it back. So every
@@ -204,7 +204,14 @@ export class AudioEngine {
     const channels = [...this.channels].flatMap(([tabId, { graph }]) =>
       strips
         .filter((s) => s.id === graph.id)
-        .map(({ peak, reduction, loudness, cut }) => ({ tabId, peak, reduction, loudness, cut })),
+        .map(({ peak, reduction, loudness, cut, added }) => ({
+          tabId,
+          peak,
+          reduction,
+          loudness,
+          cut,
+          added,
+        })),
     );
     // Bars need no more than half the rate of the peaks, and each one costs a Fourier transform.
     this.odd = !this.odd;

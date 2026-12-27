@@ -48,7 +48,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | MED-016 · Unavailable sources | Tested | `background/tabs.ts`, `content/agent.ts`, `core/capabilities.ts` | sources, portable | A real replacement invalidates the old target and stays paused after the rejected command |
 | MED-017 · Activity indicators | Tested | `core/sources.ts`, `ui/components/source.tsx` | groups | Describes the main player of each tab |
 | AUD-001 · Master volume | Tested | `offscreen/engine.ts`, `sidepanel/Mixer.tsx` | capture | Applies to captured tabs only, and says so |
-| AUD-002 · Independent tab volume | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker | One activation per tab. 0 to 100% |
+| AUD-002 · Independent tab volume | Tested | `background/capture.ts`, `offscreen/engine.ts`, `ui/components/level.tsx` | capture, worker, level | One activation per tab. One slider from 0 to 600%. Above 100% see AUD-017 |
 | AUD-003 · Mixer tab mute | Tested | `background/capture.ts` | capture, worker | None known |
 | AUD-004 · Mixer global mute | Tested | `background/groups.ts`, `ui/components/group.tsx` | groups, sound | Names the tabs it reaches. Focus never uses it |
 | AUD-005 · Per-site volume | Tested | `background/preferences.ts`, `ui/components/strip.tsx` | sound | Saved by a press, applied when volume control is turned on there. Not in Incognito. 100 sites |
@@ -61,16 +61,17 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | AUD-013 · Live level meters | Tested | `offscreen/meters.ts`, `ui/components/meter.tsx` | sound | Sample peaks, fifteen readings a second, only while visible |
 | AUD-014 · Audio fades | Tested | `offscreen/dsp.ts`, `sidepanel/Settings.tsx` | dsp | Mute, unmute and focus. Starting and stopping capture still has a gap |
 | AUD-016 · Capture-state indicators | Tested | `ui/components/source.tsx`, `background/badge.ts` | capture | The toolbar badge itself is not checked |
+| AUD-017 · Bounded gain | Tested | `offscreen/dsp.ts`, `core/sound.ts`, `ui/components/level.tsx` | dsp, level | 600% is the most a quiet sound is multiplied by, not what every sound gets. Stops near −11 LUFS. Says nothing about loudness in the room. [ADR-040](DECISIONS.md#adr-040--one-slider-and-a-boost-that-stops-at-a-loudness) |
 | AUD-018 · Ordinary playback restoration | Tested | `background/capture.ts`, `offscreen/engine.ts` | capture, worker, reliability | Covers failed starts, ended streams and processors that fail while playing. Physical device changes are untested |
 | EQ-001 · Multi-band equalizer | Tested | `core/sound.ts`, `offscreen/graph.ts`, `ui/components/tone.tsx` | dsp, sound | Eight bands from 63 Hz to 8 kHz, ±12 dB. Centre and width are fixed |
 | EQ-002 · Bass and treble | Tested | `core/sound.ts`, `ui/components/tone.tsx` | dsp, sound | Shelves at 120 Hz and 6 kHz, on top of the bands |
-| EQ-003 · Built-in preset selection | Tested | `core/sound.ts`, `ui/components/tone.tsx` | sound | None known |
+| EQ-003 · Built-in preset selection | Tested | `core/sound.ts`, `ui/components/level.tsx`, `ui/components/tone.tsx` | sound, level | Default, Voice Boost and Bass Boost in the popup, four more in the Mixer. Measured, not judged by listeners |
 | EQ-004 · Flat, Vocal, Classical, Warm profiles | Tested | `core/sound.ts` | sound | Curves are starting points. No listening study was made |
 | EQ-005 · Custom profiles | Tested | `background/preferences.ts`, `ui/components/tone.tsx` | sound, lifecycle | Hold tone, not dynamics. 50 at most |
 | EQ-006 · Per-tab equalization | Tested | `background/capture.ts`, `offscreen/graph.ts` | dsp, sound | None known |
 | EQ-007 · Global equalization | Tested | `offscreen/graph.ts`, `sidepanel/Mixer.tsx` | dsp, sound | Adds to each tab’s own tone, and says so |
-| EQ-008 · Gain stage | Tested | `offscreen/graph.ts`, `offscreen/dsp.ts` | dsp, sound | Attenuation and boost headroom. Never above the level that came in |
-| EQ-009 · Dynamic range compression | Tested | `offscreen/dsp.ts` | dsp, sound | Threshold and ratio are adjustable. Knee, attack and release are fixed. No make-up gain |
+| EQ-008 · Gain stage | Tested | `offscreen/graph.ts`, `offscreen/dsp.ts` | dsp, sound, level | Attenuation, boost headroom, and the bounded gain of AUD-017 before the limiter |
+| EQ-009 · Dynamic range compression | Tested | `offscreen/dsp.ts` | dsp, sound | Threshold and ratio are adjustable. Knee, attack and release are fixed. Presets give back level through the bounded gain |
 | EQ-010 · Loudness normalization engine | Tested | `offscreen/dsp.ts` | dsp, sound | Sliding estimate with the BS.1770 weighting, not an integrated programme measurement |
 | EQ-011 · Clipping protection | Tested | `offscreen/dsp.ts` | dsp, sound, reliability | A sample-peak limiter at −0.3 dBFS. Peaks between samples can be higher. Says nothing about listening level |
 | EQ-012 · Processing bypass | Tested | `offscreen/graph.ts` | dsp, sound | Volume, mute, focus and the limiter stay in effect |
@@ -136,10 +137,9 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | CFG-011 · Reset all settings | Tested | `sidepanel/Settings.tsx`, `background/preferences.ts` | surfaces | Site access is removed separately |
 | CFG-013 · Permission management | Tested | `sidepanel/Settings.tsx` | worker, lifecycle | Removing site access is checked against the stand-in only |
 
-The other 83 features are Planned. Two of them belong to M4 and were looked into:
+The other 82 features are Planned. One of them belongs to M4 and was looked into:
 
 - **AUD-015 · Output device selection** Chrome shows an extension one blank device unless it holds microphone permission, and has no device picker. Alloy does not ask for the microphone, so sound follows the system's output. [ADR-026](DECISIONS.md#adr-026--no-output-device-selector-for-now)
-- **AUD-017 · Bounded gain** The limiter it waited for exists and is tested with input far above full scale. Raising the 100% ceiling also needs a decision by the maintainers. [ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)
 
 Three floating features stay M5 follow-ups. [ALLOY-M5](findings/ALLOY-M5.md#floating-players) has the evidence:
 

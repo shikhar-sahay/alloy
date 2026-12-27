@@ -5,6 +5,7 @@ import { isLook, isRepeatRange, PROFILE_PARTS } from './playback.ts';
 import { isSettingsPatch } from './settings.ts';
 import {
   FADES,
+  isLevel,
   isMasterSound,
   isProcessing,
   isProcessingPatch,
@@ -45,7 +46,8 @@ export const workerContract = {
   'state.refresh': request(UI, object({})),
   'capture.start': request(UI, tab),
   'capture.stop': request(UI, tab),
-  'tab.volume': request(UI, object({ tabId: int, volume })),
+  /** Up to 1 a volume, above it a boost. */
+  'tab.volume': request(UI, object({ tabId: int, volume: isLevel })),
   /** Changes only what it names. */
   'tab.sound': request(UI, object({ tabId: int, change: isProcessingPatch })),
   /** Puts one managed tab in front of the others, or null for none. */
@@ -126,7 +128,7 @@ export const workerContract = {
 const channel = {
   tabId: int,
   origin: text(300),
-  volume,
+  volume: isLevel,
   muted: bool,
   duck: volume,
   processing: isProcessing,
@@ -140,7 +142,7 @@ export const offscreenContract = {
   'audio.prepare': request(['worker'], isMix),
   'audio.attach': request(['worker'], object({ ...channel, streamId: text(500) })),
   'audio.detach': request(['worker'], tab),
-  'audio.volume': request(['worker'], object({ tabId: int, volume })),
+  'audio.volume': request(['worker'], object({ tabId: int, volume: isLevel })),
   'audio.mute': request(['worker'], object({ tabId: int, muted: bool })),
   'audio.sound': request(['worker'], object({ tabId: int, processing: isProcessing })),
   'audio.duck': request(['worker'], object({ tabId: int, level: volume })),

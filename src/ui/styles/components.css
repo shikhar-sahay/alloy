@@ -187,6 +187,158 @@
   text-align: right;
 }
 
+.key-pick {
+  flex-wrap: wrap;
+}
+
+.key-pick p {
+  flex-basis: 100%;
+}
+
+.key-button {
+  min-width: 44px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r1);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.key-button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* One control for volume and boost. The mark is the original sound, and what goes past it has a color of its own. */
+.level-fader {
+  flex: 1;
+  min-width: 60px;
+}
+
+.level-fader .fader {
+  width: 100%;
+}
+
+.fader.boosts .fader-fill {
+  background: linear-gradient(90deg, var(--metal) 50%, var(--boost) 50%);
+}
+
+.fader-original {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+.level-scale {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: var(--size-1);
+  line-height: 1.2;
+}
+
+.level-scale span:last-child {
+  text-align: right;
+}
+
+.level-value {
+  flex: none;
+  align-self: flex-start;
+  width: 42px;
+  line-height: 24px;
+  text-align: right;
+}
+
+.level.main .fader {
+  height: 32px;
+}
+
+.level.main .level-value {
+  width: 56px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 32px;
+}
+
+.sound-card {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--surface);
+}
+
+.sound-head,
+.sound-foot,
+.sound-blocked {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.sound-head > span,
+.sound-foot p,
+.sound-blocked p {
+  flex: 1;
+  min-width: 0;
+}
+
+.sound-card .meter {
+  margin-inline-end: 64px;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.presets.many {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+
+.preset {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--r1);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--size-1);
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.preset:hover {
+  background: var(--raised-hover);
+}
+
+.preset svg {
+  flex: none;
+}
+
+.preset[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.preset:disabled {
+  opacity: 0.6;
+}
+
 /* The hit area extends beyond the visible track. */
 .progress {
   display: grid;
@@ -302,6 +454,10 @@
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+}
+
+.select.place {
+  width: auto;
 }
 
 .select:hover {
@@ -910,7 +1066,7 @@
   gap: var(--s1);
 }
 
-.keys > div {
+.keys > :is(div, li) {
   display: flex;
   gap: var(--s3);
   align-items: center;

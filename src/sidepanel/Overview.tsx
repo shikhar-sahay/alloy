@@ -3,12 +3,19 @@ import { useState } from 'react';
 import { listSources, nowPlaying } from '../core/sources.ts';
 import { Empty, SiteAccessNotice, useAllSites } from '../ui/components/feedback.tsx';
 import { GroupBar } from '../ui/components/group.tsx';
+import { SoundCard } from '../ui/components/level.tsx';
 import { Bookmarks } from '../ui/components/playback.tsx';
 import { PlayerCard, PlayerList, SourceRow } from '../ui/components/source.tsx';
 import { usePlaybackKeys } from '../ui/keys.ts';
 import { useAlloy } from '../ui/store.ts';
 
-export function Overview({ onSave, onText }: { onSave: () => void; onText: () => void }) {
+interface OverviewProps {
+  onSave: () => void;
+  onText: () => void;
+  onMix: () => void;
+}
+
+export function Overview({ onSave, onText, onMix }: OverviewProps) {
   const { state } = useAlloy();
   const { granted } = useAllSites();
   const [selected, setSelected] = useState<number | null>(null);
@@ -29,6 +36,7 @@ export function Overview({ onSave, onText }: { onSave: () => void; onText: () =>
         <div className="section">
           <PlayerCard source={current} onSave={onSave} onText={onText} />
           <PlayerList source={current} />
+          <SoundCard key={current.tabId} source={current} reachable onMix={onMix} />
         </div>
       )}
       <GroupBar choose />

@@ -55,6 +55,8 @@ const processing = {
   compressor: isCompressor,
   /** Turn a loud source down to the common level. */
   normalize: bool,
+  /** What a preset gives back in dB after its tone and compression took loudness away. Bounded like the boost. */
+  lift: range(0, 18),
   /** -1 is left only, 1 is right only. */
   balance: range(-1, 1),
   mono: bool,
@@ -70,6 +72,7 @@ export const NEUTRAL: Processing = {
   profile: 'flat',
   compressor: { on: false, threshold: -30, ratio: 3 },
   normalize: false,
+  lift: 0,
   balance: 0,
   mono: false,
   bypass: false,
@@ -77,7 +80,31 @@ export const NEUTRAL: Processing = {
 
 /** True if this changes the sound at all. */
 export const isActiveSound = (p: Processing) =>
-  !p.bypass && (!isFlat(p.tone) || p.compressor.on || p.normalize || p.balance !== 0 || p.mono);
+  !p.bypass &&
+  (!isFlat(p.tone) || p.compressor.on || p.normalize || p.lift !== 0 || p.balance !== 0 || p.mono);
+
+/**
+ * One number for the level of a tab. Up to 1 it is an ordinary volume. Above 1 it is a boost: the most that
+ * quiet sound may be multiplied by. How much really happens depends on the sound, see BOOST.
+ */
+export const MAX_LEVEL = 6;
+export const isLevel = range(0, MAX_LEVEL);
+/** The boost a level asks for, in dB. */
+export const boostDb = (level: number) => (level > 1 ? toDb(level) : 0);
+
+/**
+ * What keeps a boost responsible. The boost stops where the sound has reached this loudness, so it brings quiet
+ * programmes up and leaves loud ones alone. Peaks it raises are turned down by a compressor of its own before
+ * the limiter, which would distort if it had to do that work.
+ */
+export const BOOST = {
+  /** LUFS over three seconds. A little under the level of a mastered record. */
+  loudest: -11,
+  /** How far above that a moment of 400 ms, and one of 100 ms, may rise. */
+  moment: 4,
+  instant: 8,
+  tame: { on: true, threshold: -7, ratio: 5 },
+} as const;
 
 export const isMasterSound = object({ tone: isTone, profile: nullable(text(40)), bypass: bool });
 export type MasterSound = Checked<typeof isMasterSound>;
@@ -167,8 +194,97 @@ export const PRESETS: readonly Profile[] = [
   { id: 'warm', name: 'Warm', tone: curve(3, 4, 3, 1, 0, -2, -3, -4) },
 ];
 
+/** What a preset sets. Balance and mono are about the listener and the room, so presets leave them alone. */
+export type PresetSound = Pick<
+  Processing,
+  'tone' | 'profile' | 'compressor' | 'normalize' | 'lift' | 'bypass'
+>;
+export interface SoundPreset {
+  id: string;
+  name: string;
+  /** What it does, in words a listener would use. */
+  about: string;
+  sound: PresetSound;
+}
+const preset = (
+  id: string,
+  name: string,
+  about: string,
+  tone: Tone,
+  lift: number,
+  squeeze: [threshold: number, ratio: number] | null = null,
+): SoundPreset => ({
+  id,
+  name,
+  about,
+  sound: {
+    tone,
+    profile: isFlat(tone) ? 'flat' : id,
+    compressor: squeeze ? { on: true, threshold: squeeze[0], ratio: squeeze[1] } : NEUTRAL.compressor,
+    normalize: false,
+    lift,
+    bypass: false,
+  },
+});
+
+/**
+ * Chosen by measurement, see docs/findings/ALLOY-M6.5.md. A tone curve alone always makes the sound quieter,
+ * because it needs headroom, and quieter sounds worse to everyone. So each preset gives back what it took: the
+ * lift, which the boost holds under the same loudness limit as the slider.
+ */
+export const DEFAULT_PRESET = preset('default', 'Default', 'The original sound.', FLAT, 0);
+export const VOICE_BOOST = preset(
+  'voice-boost',
+  'Voice Boost',
+  'Less rumble, clearer speech, and quiet words closer to loud ones.',
+  { bass: -3, treble: 0, bands: [-9, -6, -2, 0, 1, 3, 3, 1] },
+  14,
+  [-32, 2.5],
+);
+export const BASS_BOOST = preset(
+  'bass-boost',
+  'Bass Boost',
+  'Fuller low notes, placed where small speakers can still play them.',
+  { bass: 3, treble: 0, bands: [1, 4, 3, 0, -1, 0, 0, 0] },
+  4.5,
+);
+export const QUICK_PRESETS = [DEFAULT_PRESET, VOICE_BOOST, BASS_BOOST] as const;
+export const SOUND_PRESETS: readonly SoundPreset[] = [
+  ...QUICK_PRESETS,
+  preset('balanced', 'Balanced', 'Gently evens out loud and quiet, and keeps the tone.', FLAT, 6, [-24, 2]),
+  preset('warm', 'Warm', 'Softer highs and a little more body.', findTone('warm'), 3),
+  preset(
+    'night',
+    'Night listening',
+    'Little bass, and little difference between loud and quiet.',
+    { bass: -3, treble: 0, bands: [-6, -4, -1, 0, 0, 1, 1, 0] },
+    16,
+    [-42, 4],
+  ),
+  preset('quiet', 'Quiet content', 'Lifts recordings that were made too quiet.', FLAT, 13, [-28, 2]),
+];
+function findTone(id: string): Tone {
+  return PRESETS.find((p) => p.id === id)?.tone ?? FLAT;
+}
+
+/** The preset a sound is set to, or undefined if the user has made it their own. */
+export function presetOf(p: Processing): SoundPreset | undefined {
+  if (!isActiveSound(p)) return p.bypass ? undefined : DEFAULT_PRESET;
+  return SOUND_PRESETS.find(
+    ({ sound: s }) =>
+      sameTone(s.tone, p.tone) &&
+      s.lift === p.lift &&
+      s.normalize === p.normalize &&
+      s.bypass === p.bypass &&
+      s.compressor.on === p.compressor.on &&
+      (!s.compressor.on ||
+        (s.compressor.threshold === p.compressor.threshold && s.compressor.ratio === p.compressor.ratio)),
+  );
+}
+
 export const findProfile = (profiles: readonly Profile[], id: string | null) =>
-  [...PRESETS, ...profiles].find((p) => p.id === id);
+  [...PRESETS, ...profiles].find((p) => p.id === id) ??
+  SOUND_PRESETS.filter((p) => p.id === id).map(({ sound, name }) => ({ id, name, tone: sound.tone }))[0];
 
 export const LIBRARY_KEY = 'sound';
 export const LIBRARY_VERSION = 1;
@@ -189,7 +305,7 @@ export const sameName = (a: string, b: string) => a.toLocaleLowerCase('en') === 
 
 const isProfile = object({ id: text(40), name: isName, tone: isTone });
 /** Only what the user chose to keep for a site. Applied when they turn on volume control there, never before. */
-const isSiteSound = object({ origin: text(300), volume: range(0, 1), processing: isProcessing });
+const isSiteSound = object({ origin: text(300), volume: isLevel, processing: isProcessing });
 export type SiteSound = Checked<typeof isSiteSound>;
 
 export interface Library {
@@ -209,7 +325,12 @@ export function parseLibrary(raw: unknown): Library {
     profiles.push(p);
   }
   const sites: SiteSound[] = [];
-  for (const s of items(raw.sites))
+  // Records from before 0.6.1 say nothing about a lift, because there was none.
+  const old = (s: unknown) =>
+    isRecord(s) && isRecord(s.processing) && !('lift' in s.processing)
+      ? { ...s, processing: { ...s.processing, lift: 0 } }
+      : s;
+  for (const s of items(raw.sites).map(old))
     if (isSiteSound(s) && !sites.some((x) => x.origin === s.origin)) sites.push(s);
   return { profiles: profiles.slice(0, MAX_PROFILES), sites: sites.slice(0, MAX_SITES) };
 }

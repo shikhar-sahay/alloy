@@ -27,7 +27,14 @@ export const isMeterFrame = object({
   type: oneOf(['levels']),
   output: object({ peak: isPair, before: finite, reduction: finite }),
   channels: list(
-    object({ tabId: int, peak: isPair, reduction: finite, loudness: nullable(finite), cut: finite }),
+    object({
+      tabId: int,
+      peak: isPair,
+      reduction: finite,
+      loudness: nullable(finite),
+      cut: finite,
+      added: finite,
+    }),
     100,
   ),
   /** Level in dBFS of each band, from low to high. Null when there is nothing new. */

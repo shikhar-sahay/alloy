@@ -13,7 +13,10 @@ import {
   MAX_PROFILES,
   NEUTRAL,
   parseLibrary,
+  presetOf,
   PRESETS,
+  SOUND_PRESETS,
+  VOICE_BOOST,
   readProfileFile,
   responseDb,
   serializeLibrary,
@@ -104,7 +107,7 @@ test('a library survives a round trip, and loses only its damaged entries', () =
       { ...mine, id: 'z', name: ' padded ' },
       { ...mine, id: 'b', name: 'Kept' },
     ],
-    sites: [site, site, { ...site, origin: 5 }, { ...site, origin: 'https://b.test', volume: 2 }],
+    sites: [site, site, { ...site, origin: 5 }, { ...site, origin: 'https://b.test', volume: 7 }],
   };
   expect(parseLibrary(damaged)).toEqual({
     profiles: [
@@ -149,4 +152,29 @@ test('names are cleaned, and duplicates get a number', () => {
   expect(cleanName('x'.repeat(41))).toBeNull();
   expect(freeName('Warm', ['warm', 'Warm (2)'])).toBe('Warm (3)');
   expect(freeName('x'.repeat(40), ['x'.repeat(40)])).toHaveLength(40);
+});
+
+test('presets are recognised by what they do, and leave balance and mono alone', () => {
+  expect(presetOf(NEUTRAL)?.id).toBe('default');
+  for (const p of SOUND_PRESETS) {
+    const set = { ...NEUTRAL, ...p.sound, mono: true, balance: 0.3 };
+    expect(isProcessing(set)).toBe(true);
+    if (p.id !== 'default') expect(presetOf(set)?.id).toBe(p.id);
+    expect(p.sound).not.toHaveProperty('mono');
+  }
+  expect(presetOf({ ...NEUTRAL, ...VOICE_BOOST.sound, lift: 3 })).toBeUndefined();
+  expect(presetOf({ ...NEUTRAL, bypass: true })).toBeUndefined();
+});
+
+test('sites kept by an earlier version keep their sound', () => {
+  const before: Partial<typeof NEUTRAL> = { ...NEUTRAL, mono: true };
+  delete before.lift;
+  const kept = parseLibrary({
+    version: 1,
+    profiles: [],
+    sites: [{ origin: 'https://a.test', volume: 0.5, processing: before }],
+  });
+  expect(kept.sites).toEqual([
+    { origin: 'https://a.test', volume: 0.5, processing: { ...NEUTRAL, mono: true } },
+  ]);
 });

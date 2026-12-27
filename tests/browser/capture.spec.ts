@@ -23,7 +23,7 @@ test('a tab is captured only after the user opens Alloy there', async ({ alloy }
 test('the popup turns volume control on, and closing it changes nothing', async ({ alloy }) => {
   const tab = await alloy.tone(A);
   const popup = await alloy.popup(tab);
-  await popup.click('Control volume');
+  // Moving the level is enough. There is nothing to turn on first.
   await popup.setVolume('Volume of 440 Hz tone', 50);
   await alloy.hear({ [A]: at(0.5) });
   await popup.close();

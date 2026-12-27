@@ -1,6 +1,15 @@
 // The arithmetic behind the audio worklets. Plain classes over sample arrays, with no browser API, so the
 // tests can run the exact production code on known signals and read every sample.
-import { CEILING_DB, COMPRESSOR, LOUDNESS, toDb, toGain, type CompressorSettings } from '../core/sound.ts';
+import {
+  BOOST,
+  boostDb,
+  CEILING_DB,
+  COMPRESSOR,
+  LOUDNESS,
+  toDb,
+  toGain,
+  type CompressorSettings,
+} from '../core/sound.ts';
 
 /** Moves in a straight line and lands exactly on its target, so a mute ends in real silence. */
 export class Ramp {
@@ -241,13 +250,115 @@ export class Normalizer {
   }
 }
 
+/** How fast a boost may change in dB per 100 ms: after the user asked, when the sound got loud, and on its own. */
+const ASKED_STEP = 4;
+const BACK_OFF_STEP = 12;
+const RECOVER_STEP = 0.5;
+
+/**
+ * Brings quiet sound up, by no more than asked and never past BOOST.loudest. It listens to what comes in, so it
+ * backs off within a tenth of a second when a quiet scene turns loud, and comes back over a few seconds.
+ * Without a measurement it adds nothing: the first 100 ms of a sound always pass as they are.
+ */
+export class Booster {
+  private readonly rate: number;
+  private readonly block: number;
+  private readonly gain = new Ramp(1);
+  private readonly tamer: Compressor;
+  private left: Biquad[] = [];
+  private right: Biquad[] = [];
+  private sum = 0;
+  private count = 0;
+  /** Power of the last three seconds, in blocks of 100 ms, without the silent ones. */
+  private heard: number[] = [];
+  private wanted = 0;
+  private db = 0;
+  /** The user asked for more a moment ago, and should hear it at once. */
+  private asked = false;
+
+  constructor(rate: number) {
+    this.rate = rate;
+    this.block = Math.round(rate / 10);
+    this.tamer = new Compressor(rate);
+  }
+
+  set(wanted: number): void {
+    if (wanted === this.wanted) return;
+    if (this.wanted === 0) {
+      this.left = kWeighting(this.rate).map((c) => new Biquad(c));
+      this.right = kWeighting(this.rate).map((c) => new Biquad(c));
+      this.heard = [];
+      this.sum = this.count = 0;
+    }
+    this.asked = wanted > this.wanted;
+    this.wanted = wanted;
+    this.tamer.set({ ...BOOST.tame, on: wanted > 0 });
+    if (this.db > wanted) this.move(wanted, 0.05);
+  }
+
+  private move(db: number, seconds: number): void {
+    this.db = db;
+    this.gain.to(toGain(db), seconds * this.rate);
+  }
+
+  /** The most this sound may be raised by right now, in dB. */
+  private get room(): number {
+    const { loudest, moment, instant } = BOOST;
+    const recent = this.heard.slice(-4);
+    return Math.max(
+      0,
+      Math.min(
+        loudest - lufs(mean(this.heard)),
+        loudest + moment - lufs(mean(recent)),
+        loudest + instant - lufs(recent.at(-1) ?? 0),
+      ),
+    );
+  }
+
+  private listen(l: number, r: number): void {
+    for (const f of this.left) l = f.next(l);
+    for (const f of this.right) r = f.next(r);
+    this.sum += l * l + r * r;
+    if (++this.count < this.block) return;
+    const power = this.sum / this.block;
+    this.sum = this.count = 0;
+    // In silence nothing is learned, so the boost waits where it is.
+    if (lufs(power) <= LOUDNESS.gate) return;
+    this.heard.push(power);
+    if (this.heard.length > 30) this.heard.shift();
+    const next = Math.min(this.wanted, this.room);
+    const up = this.asked ? ASKED_STEP : RECOVER_STEP;
+    this.move(this.db + Math.min(up, Math.max(-BACK_OFF_STEP, next - this.db)), 0.1);
+    if (this.db >= next) this.asked = false;
+  }
+
+  /** The factor for this pair. */
+  next(l: number, r: number): number {
+    if (this.wanted > 0) this.listen(l, r);
+    const gain = this.gain.next();
+    // The compressor may take back what the boost added, and never more: asking for more must not give less.
+    return Math.max(1, gain * this.tamer.next(Math.max(Math.abs(l), Math.abs(r)) * gain));
+  }
+
+  get idle(): boolean {
+    return this.wanted === 0 && this.gain.settled && this.gain.value === 1 && this.tamer.idle;
+  }
+
+  /** What it is adding now, in dB. */
+  get addedDb(): number {
+    return this.db;
+  }
+}
+
 export interface StripSettings {
+  /** The level of the tab, see MAX_LEVEL. */
   volume: number;
   muted: boolean;
   /** Attenuation while another tab has focus. Not a mute, and never stored as one. */
   duck: number;
   compressor: CompressorSettings;
   normalize: boolean;
+  lift: number;
   balance: number;
   mono: boolean;
   /** Seconds that mute, unmute, focus and its release take. */
@@ -261,6 +372,8 @@ export interface StripReading {
   loudness: number | null;
   /** dB the loudness correction is taking away. */
   cut: number;
+  /** dB the boost is adding to quiet sound. */
+  added: number;
 }
 
 const QUICK = 0.02;
@@ -275,11 +388,12 @@ function highest(samples: Float32Array, peak: number): number {
   return peak;
 }
 
-/** Everything after a tab's equalizer: compressor, loudness, mono, balance, and the three separate levels. */
+/** Everything after a tab's equalizer: compressor, loudness, boost, mono, balance, and the three separate levels. */
 export class Strip {
   private readonly rate: number;
   private readonly compressor: Compressor;
   private readonly normalizer: Normalizer;
+  private readonly booster: Booster;
   private readonly volume: Ramp;
   private readonly mute: Ramp;
   private readonly duck: Ramp;
@@ -294,7 +408,8 @@ export class Strip {
     this.rate = rate;
     this.compressor = new Compressor(rate);
     this.normalizer = new Normalizer(rate);
-    this.volume = new Ramp(s.volume);
+    this.booster = new Booster(rate);
+    this.volume = new Ramp(Math.min(1, s.volume));
     this.mute = new Ramp(s.muted ? 0 : 1);
     this.duck = new Ramp(s.duck);
     this.mono = new Ramp(s.mono ? 1 : 0);
@@ -308,7 +423,8 @@ export class Strip {
     const fade = s.fade * this.rate;
     this.compressor.set(s.compressor);
     this.normalizer.set(s.normalize);
-    this.volume.to(s.volume, quick);
+    this.booster.set(boostDb(s.volume) + s.lift);
+    this.volume.to(Math.min(1, s.volume), quick);
     this.mute.to(s.muted ? 0 : 1, fade);
     this.duck.to(s.duck, fade);
     this.mono.to(s.mono ? 1 : 0, quick);
@@ -321,6 +437,7 @@ export class Strip {
     return (
       this.compressor.idle &&
       this.normalizer.idle &&
+      this.booster.idle &&
       this.volume.settled &&
       this.mute.settled &&
       this.duck.settled &&
@@ -369,9 +486,10 @@ export class Strip {
       l *= squeeze;
       r *= squeeze;
       const even = this.normalizer.next(l, r);
+      const boost = this.booster.next(l * even, r * even);
       const mix = this.mono.next();
       const middle = (l + r) / 2;
-      const level = even * this.volume.next() * this.mute.next() * this.duck.next();
+      const level = even * boost * this.volume.next() * this.mute.next() * this.duck.next();
       l = (l + (middle - l) * mix) * this.left.next() * level;
       r = (r + (middle - r) * mix) * this.right.next() * level;
       outL[i] = l;
@@ -386,6 +504,7 @@ export class Strip {
       reduction: this.most,
       loudness: this.normalizer.loudness,
       cut: this.normalizer.cutDb,
+      added: this.booster.addedDb,
     };
     this.peakL = this.peakR = this.most = 0;
     return reading;

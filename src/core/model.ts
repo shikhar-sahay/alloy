@@ -102,6 +102,7 @@ export interface CaptureSession {
   /** The site the user agreed to. Capture ends when the tab leaves it. */
   origin: string;
   status: 'starting' | 'active';
+  /** Up to 1 a volume, above it a boost. See MAX_LEVEL. */
   volume: number;
   muted: boolean;
   /** Attenuation while another tab has focus, 1 for none. Owned by focus. Never a mute. */

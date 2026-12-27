@@ -12,6 +12,7 @@ import {
   useAllSites,
 } from '../ui/components/feedback.tsx';
 import { GroupBar } from '../ui/components/group.tsx';
+import { SoundCard } from '../ui/components/level.tsx';
 import { PlayerCard, SourceRow, VolumeRow } from '../ui/components/source.tsx';
 import { usePlaybackKeys } from '../ui/keys.ts';
 import { openPanel, type View } from '../ui/navigation.ts';
@@ -70,10 +71,17 @@ function Content({ activeTabId, onSave, onMix, onText }: ContentProps) {
   const { granted, request } = useAllSites();
   const sources = state ? listSources(state) : [];
   const [selected, setSelected] = useState<number | null>(null);
-  const playing =
-    sources.find((source) => source.tabId === (selected ?? activeTabId) && source.players.length > 0) ??
-    nowPlaying(sources);
-  const others = sources.filter((source) => source !== playing);
+  const chosen = sources.find((s) => s.tabId === selected);
+  // One tab at a time: its player, if it has one Alloy can see, and its sound.
+  const main =
+    chosen ??
+    sources.find((s) => s.tabId === activeTabId && s.players.length > 0) ??
+    nowPlaying(sources) ??
+    sources.find((s) => s.tabId === activeTabId) ??
+    sources[0];
+  const playing = main && main.players.length > 0 ? main : undefined;
+  const others = sources.filter((s) => s !== main);
+  const mixed = others.filter((s) => s.session !== null);
   usePlaybackKeys(playing);
   if (sources.length === 0) {
     return (
@@ -91,6 +99,9 @@ function Content({ activeTabId, onSave, onMix, onText }: ContentProps) {
   return (
     <div className="stack">
       {playing && <PlayerCard source={playing} onSave={onSave} onText={onText} />}
+      {main && (
+        <SoundCard key={main.tabId} source={main} reachable={main.tabId === activeTabId} onMix={onMix} />
+      )}
       <GroupBar />
       {others.length > 0 && (
         <section className="section" aria-label="Other media sources">
@@ -104,17 +115,18 @@ function Content({ activeTabId, onSave, onMix, onText }: ContentProps) {
           </ul>
         </section>
       )}
-      <section className="section">
-        <div className="section-head">
-          <h2>Tab volume</h2>
-          {sources.some((s) => s.session) && <Button onClick={onMix}>Open Mixer</Button>}
-        </div>
-        <ul className="rows">
-          {sources.map((s) => (
-            <VolumeRow key={s.tabId} source={s} reachable={s.tabId === activeTabId} />
-          ))}
-        </ul>
-      </section>
+      {mixed.length > 0 && (
+        <section className="section" aria-label="Volume in other tabs">
+          <div className="section-head">
+            <h2>Volume in other tabs</h2>
+          </div>
+          <ul className="rows">
+            {mixed.map((s) => (
+              <VolumeRow key={s.tabId} source={s} reachable={s.tabId === activeTabId} />
+            ))}
+          </ul>
+        </section>
+      )}
       {sources.some((s) => s.can.discovery.status === 'permission-required') && <SiteAccessNotice />}
     </div>
   );

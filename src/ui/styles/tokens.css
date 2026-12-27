@@ -16,6 +16,8 @@
   /* The fader: body and cut edge, the two metal tones of the Alloy symbol. */
   --metal: #56627a;
   --metal-edge: #d8e0ec;
+  /* The part of a level above the original sound. */
+  --boost: #96794a;
   --ok: #86c0a2;
   --warn: #dcb873;
   --error: #ee9a94;
@@ -56,6 +58,7 @@
   --on-accent: #fff;
   --metal: #a3b0c5;
   --metal-edge: #3b4a62;
+  --boost: #d3b276;
   --ok: #23694a;
   --warn: #73500c;
   --error: #a62f28;

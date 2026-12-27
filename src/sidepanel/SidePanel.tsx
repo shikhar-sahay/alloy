@@ -14,7 +14,9 @@ import { Subtitles } from './Subtitles.tsx';
 const PAGES: Record<View, { label: string; render: (go: (view: View) => void) => React.ReactNode }> = {
   overview: {
     label: 'Overview',
-    render: (go) => <Overview onSave={() => go('downloads')} onText={() => go('subtitles')} />,
+    render: (go) => (
+      <Overview onSave={() => go('downloads')} onText={() => go('subtitles')} onMix={() => go('mixer')} />
+    ),
   },
   mixer: { label: 'Mixer', render: () => <Mixer /> },
   downloads: { label: 'Downloads', render: () => <Downloads /> },

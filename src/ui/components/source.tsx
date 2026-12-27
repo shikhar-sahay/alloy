@@ -29,7 +29,7 @@ import {
 import { ERROR_COPY, formatPercent, formatTime } from '../copy.ts';
 import { describeSound } from '../sound.ts';
 import { useAlloy, useNow } from '../store.ts';
-import { Button, Fader, IconButton, levelStyle } from './controls.tsx';
+import { Button, IconButton, LevelFader, levelStyle } from './controls.tsx';
 import { Notice } from './feedback.tsx';
 import {
   BookmarkButton,
@@ -463,7 +463,7 @@ export function VolumeRow({ source, reachable }: VolumeRowProps) {
       </div>
       {session && (
         <div className="level">
-          <Fader
+          <LevelFader
             label={`Volume of ${title}`}
             value={session.volume}
             muted={session.muted}

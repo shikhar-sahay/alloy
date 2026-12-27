@@ -2,6 +2,7 @@ import {
   findProfile,
   isActiveSound,
   isFlat,
+  presetOf,
   sameTone,
   type Processing,
   type Profile,
@@ -20,10 +21,17 @@ export function nameTone(tone: Tone, id: string | null, profiles: readonly Profi
 export function describeSound(p: Processing, profiles: readonly Profile[]): string {
   if (p.bypass) return 'Bypassed';
   if (!isActiveSound(p)) return '';
+  const preset = presetOf(p);
   return [
-    !isFlat(p.tone) && nameTone(p.tone, p.profile, profiles).name,
-    p.compressor.on && 'compressed',
-    p.normalize && 'evened out',
+    preset?.name,
+    ...(preset
+      ? []
+      : [
+          !isFlat(p.tone) && nameTone(p.tone, p.profile, profiles).name,
+          p.compressor.on && 'compressed',
+          p.normalize && 'evened out',
+          p.lift > 0 && 'lifted',
+        ]),
     p.mono && 'mono',
     p.balance !== 0 && 'off center',
   ]

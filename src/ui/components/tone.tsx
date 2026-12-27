@@ -112,6 +112,8 @@ export function ToneEditor({ tone, profile, bypass, of, onChange }: ToneEditorPr
   const [draft, setDraft] = useDraft<ToneChange>({ tone, profile }, onChange);
   const selectId = useId();
   const { name, changed, profile: chosen } = nameTone(draft.tone, draft.profile, library.profiles);
+  // The curve of a sound preset has a name, but it is not a profile that can be picked here.
+  const listed = [...PRESETS, ...library.profiles].find((p) => p.id === chosen?.id);
   const edit = (change: Partial<Tone>) =>
     setDraft({ profile: draft.profile, tone: { ...draft.tone, ...change } });
   const choose = (id: string) => {
@@ -126,10 +128,10 @@ export function ToneEditor({ tone, profile, bypass, of, onChange }: ToneEditorPr
         <select
           id={selectId}
           className="select wide"
-          value={chosen && !changed ? chosen.id : ''}
+          value={listed && !changed ? listed.id : ''}
           onChange={(e) => choose(e.currentTarget.value)}
         >
-          {(!chosen || changed) && (
+          {(!listed || changed) && (
             <option value="" disabled>
               {name}
             </option>

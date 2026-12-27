@@ -264,7 +264,7 @@ Use **Proposed** for candidates, **Accepted** for reviewed choices, **Rejected**
 
 ### ADR-022 — A limiter ends the graph, and boosts bring their own headroom
 
-- **Status** Accepted for M4. Chosen by the implementing agent. The 100% ceiling stays until the maintainers decide otherwise
+- **Status** Accepted for M4. Chosen by the implementing agent. The 100% ceiling was replaced by [ADR-040](#adr-040--one-slider-and-a-boost-that-stops-at-a-loudness)
 - **Date** 2026-12-24
 - **Context** Two full-scale tabs already sum to twice full scale. Equalizer boosts add to that. The M2-02 protection plan asks for a proven ceiling before any gain.
 - **Options considered** Chrome's `DynamicsCompressorNode` as a limiter, a clipping curve, or a look-ahead limiter in an AudioWorklet.
@@ -470,3 +470,27 @@ Run a headed subset on Windows with an isolated profile and no system-audio capt
 - **Consequences** No code, dependency or permission was added. All five stay Planned. ADR-019 stays as it is.
 - **Evidence** Measurements in [ALLOY-M6](findings/ALLOY-M6.md#advanced-processing)
 - **Reconsider when** The maintainers answer the open questions in each decision
+
+### ADR-040 — One slider, and a boost that stops at a loudness
+
+- **Status** Accepted for M6.5 on the owner's request for one slider up to 600%. The limits were chosen by the implementing agent and **need maintainer approval**. Replaces the 100% ceiling of ADR-022
+- **Date** 2026-12-27
+- **Context** The owner found tab volume useful and missed an obvious way to make quiet videos louder. A plain gain of 6 is 15.6 dB. On a mastered record all of that goes into the limiter, which then works as a distortion effect.
+- **Options considered** A plain gain up to 6 before the limiter. A second slider for a boost. A slider in LUFS. Or one slider whose upper part is a most, applied as far as the sound allows.
+- **Decision** One number per tab from 0 to 6. Up to 1 it is an ordinary volume. Above 1 it is the most that quiet sound is multiplied by. The gain stops where the sound reaches −11 LUFS over three seconds, 4 dB more for 400 ms and 8 dB more for 100 ms. A compressor at −7 dBFS and 5:1 takes the peaks the gain raised, and the limiter of ADR-022 stays last. The boost never makes a sound quieter than it came in. The left half of the slider is 0 to 100% in single percent, the right half goes on in steps of 5%.
+- **Rationale** Quiet material gets the full 15.6 dB. Loud material gets little or none, so nothing jumps out when a loud scene or an advertisement follows. The number stays honest because the view says how much is being added now.
+- **Consequences** Two sounds at 300% can gain different amounts. The master level, focus and ducking stay at 100% at most. A new tab still starts at 100% or less. A tab at 100% without a preset runs the same code as before.
+- **Limits** Alloy measures the digital signal. It does not know the system volume, the speaker or the ear, and promises no safe listening level.
+- **Evidence** `dsp.test.ts`, recordings in `level.spec.ts`, and the [measurements](findings/ALLOY-M6.5.md#sound)
+- **Reconsider when** The maintainers prefer another loudness limit, or a listening study is made
+
+### ADR-041 — Presets give back the level they take
+
+- **Status** Accepted for M6.5. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-27
+- **Context** A tone curve needs headroom, so every profile of M4 made the sound quieter. By our estimate the old Vocal profile made quiet speech harder to understand, not easier.
+- **Options considered** Keep curves alone. Add make-up gain without a limit. Or let a preset ask for a lift that goes through the same bounded gain as the slider.
+- **Decision** A preset sets tone, compression and a `lift` of up to 18 dB. It leaves balance and mono alone, because those are about the listener. Default, Voice Boost and Bass Boost are in the popup. Balanced, Warm, Night listening and Quiet content are added in the Mixer. Tone profiles of M4 stay available.
+- **Consequences** `Processing` gained a field. Remembered sites from earlier versions are read with a lift of 0. Presets are not saved as profiles, which still hold tone only.
+- **Evidence** `sound.test.ts`, `level.spec.ts`, and the [comparison](findings/ALLOY-M6.5.md#presets)
+- **Reconsider when** People have listened to them on real speakers and headphones

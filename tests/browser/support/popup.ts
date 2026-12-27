@@ -30,7 +30,7 @@ export class Popup {
 
   static async find(url: string): Promise<Popup> {
     const popup = await Popup.connect(url);
-    await expect.poll(() => popup.text()).toMatch(/Tab volume|No media found/);
+    await expect.poll(() => popup.text()).toMatch(/Reset|Go to tab|No media found/);
     return popup;
   }
 
@@ -116,7 +116,8 @@ export class Popup {
       .toBe(true);
     await this.evaluate(`${this.find(name)}.focus()`);
     await this.key('End', 35);
-    for (let p = 100; p > percent; p--) await this.key('ArrowLeft', 37);
+    // The level control ends at 600%, which is 200 steps up.
+    for (let p = 200; p > percent; p--) await this.key('ArrowLeft', 37);
   }
 
   private async key(key: string, code: number): Promise<void> {

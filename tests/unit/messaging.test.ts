@@ -51,7 +51,8 @@ describe('contracts', () => {
 
   test.each([
     [{ tabId: 1, volume: 0.5 }, true],
-    [{ tabId: 1, volume: 1.01 }, false],
+    [{ tabId: 1, volume: 6 }, true],
+    [{ tabId: 1, volume: 6.01 }, false],
     [{ tabId: 1, volume: Number.NaN }, false],
     [{ tabId: '1', volume: 0.5 }, false],
     [{ tabId: 1 }, false],

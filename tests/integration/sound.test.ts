@@ -70,7 +70,7 @@ test('impossible values and unmanaged tabs are refused', async () => {
   await manage(1);
   for (const change of [{ balance: 3 }, { gain: 2 }, { tone: { ...FLAT, bass: 40 } }])
     expect(await fake.send('tab.sound', { tabId: 1, change })).toMatchObject({ code: 'invalid-message' });
-  expect(await fake.send('tab.volume', { tabId: 1, volume: 1.01 })).toMatchObject({ ok: false });
+  expect(await fake.send('tab.volume', { tabId: 1, volume: 6.01 })).toMatchObject({ ok: false });
   expect(await fake.send('tab.sound', { tabId: 9, change: { mono: true } })).toMatchObject({
     code: 'not-captured',
   });

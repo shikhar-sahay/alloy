@@ -245,6 +245,7 @@ function stripSettings({ volume, muted, duck, processing: p }: ChannelSettings, 
     fade,
     compressor: { ...p.compressor, on: p.compressor.on && !bypass },
     normalize: p.normalize && !bypass,
+    lift: bypass ? 0 : p.lift,
     balance: bypass ? 0 : p.balance,
     mono: p.mono && !bypass,
   };

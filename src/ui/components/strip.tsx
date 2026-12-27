@@ -7,10 +7,11 @@ import { ERROR_COPY, formatBalance, formatDb } from '../copy.ts';
 import { useReading } from '../meters.ts';
 import { describeSound } from '../sound.ts';
 import { useAlloy, useDraft } from '../store.ts';
-import { Button, CenterFader, Fader, IconButton, Switch } from './controls.tsx';
+import { Button, CenterFader, IconButton, LevelFader, Switch } from './controls.tsx';
 import { Notice } from './feedback.tsx';
 import { Meter } from './meter.tsx';
 import { Artwork, CaptureState, MuteButton } from './source.tsx';
+import { BoostNote, PresetPicker } from './level.tsx';
 import { ToneEditor, type ToneChange } from './tone.tsx';
 
 /** One line that opens what is behind it. Says what is set, so it need not be opened to find out. */
@@ -90,7 +91,7 @@ export function ChannelStrip({ source, session }: { source: Source; session: Cap
       </div>
       <div className="level-stack">
         <div className="level">
-          <Fader
+          <LevelFader
             label={`Volume of ${title}`}
             value={session.volume}
             muted={session.muted}
@@ -100,6 +101,7 @@ export function ChannelStrip({ source, session }: { source: Source; session: Cap
         </div>
         <Meter of={tabId} label={`Level of ${title}`} />
       </div>
+      {ready && <BoostNote source={source} session={session} />}
       {ready && (
         <Disclosure
           title="Sound"
@@ -165,6 +167,7 @@ function SoundEditor({ source, session, change }: SoundEditorProps) {
           onChange={(bypass) => change({ bypass })}
         />
       </Option>
+      <PresetPicker source={source} />
       <ToneEditor tone={p.tone} profile={p.profile} bypass={p.bypass} of={tabId} onChange={setTone} />
       <Compression value={p.compressor} tabId={tabId} onChange={(compressor) => change({ compressor })} />
       <Option title="Even out loudness" detail={<Loudness on={p.normalize && !p.bypass} tabId={tabId} />}>
