@@ -171,6 +171,14 @@ export class FileShelf {
       }
       return line.shift();
     };
+    /** Asks for the next piece. The page can close while the last one is being written. */
+    const more = () => {
+      try {
+        port.postMessage(true);
+      } catch {
+        throw new AlloyError('file-network');
+      }
+    };
     let writer: FileSystemWritableFileStream | null = null;
     try {
       const first = await next();
@@ -181,7 +189,7 @@ export class FileShelf {
       if ((total ?? 0) * COPIES > quota - usage) throw new AlloyError('disk-space');
       const file = await (await this.open()).getFileHandle(key, { create: true });
       writer = await file.createWritable();
-      port.postMessage(true);
+      more();
       for (;;) {
         const message = await next();
         if (isFail(message)) throw new AlloyError(message.fail);
@@ -198,7 +206,7 @@ export class FileShelf {
         if (held.received + bytes.length > MAX_SAVE_BYTES) throw new AlloyError('file-too-large');
         await writer.write(bytes);
         held.received += bytes.length;
-        port.postMessage(true);
+        more();
       }
       await writer.close();
       writer = null;
