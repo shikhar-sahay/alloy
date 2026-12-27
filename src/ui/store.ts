@@ -137,7 +137,9 @@ export function useAlloyValue(): Alloy {
     } catch (e) {
       const { code } = toAlloyError(e);
       // A refused start is explained next to the tab it belongs to.
-      if (type !== 'capture.start' && current()) setError(code);
+      // A step or a jump that the user replaced with the next one is no failure.
+      const replaced = type === 'media.command' && code === 'cancelled';
+      if (type !== 'capture.start' && !replaced && current()) setError(code);
       return null;
     }
   }, []);

@@ -126,7 +126,8 @@ export class TextTracks {
         const found = await this.open(el, request.layer.trackId, same);
         if (!found.ok || !found.text) return found;
         this.overlays.get(el)?.remove();
-        this.overlays.set(el, new Overlay(el, request.layer, found.text.cues));
+        const news = this.newsOf(el, request.layer.trackId);
+        this.overlays.set(el, new Overlay(el, request.layer, found.text.cues, news));
         return { ok: true, text: null };
       }
       case 'style': {
@@ -152,6 +153,25 @@ export class TextTracks {
 
   clearAll(): void {
     this.sweep(() => false);
+  }
+
+  /**
+   * Tells when the page added cues to a track that Alloy shows, or loaded others into it. A track that is off
+   * shows its cues to nobody, so there is nothing to compare then.
+   */
+  private newsOf(el: HTMLMediaElement, trackId: string): () => readonly Cue[] | null {
+    const track = [...el.textTracks].find((t) => this.ids.get(t) === trackId);
+    const mark = () => {
+      const cues = track?.cues;
+      return cues ? [cues.length, cues[0], cues[cues.length - 1]] : null;
+    };
+    let last = mark();
+    return () => {
+      const now = mark();
+      if (!track || !now || now.every((part, i) => part === last?.[i])) return null;
+      last = now;
+      return read(el, track).cues;
+    };
   }
 
   private hide(el: HTMLMediaElement): void {
@@ -183,16 +203,7 @@ export class TextTracks {
       if (!same()) return { ok: false, code: 'stale-target' };
       if (find() !== track) return { ok: false, code: 'track-gone' };
       if (state !== 'ready') return { ok: false, code: state };
-      const length = Number.isFinite(el.duration) ? el.duration : 0;
-      const { cues, dropped } = toCues(
-        [...(track.cues ?? [])].map((c) => ({
-          start: c.startTime,
-          // A cue without an end lasts until the media ends.
-          end: c.endTime === Infinity ? length : c.endTime,
-          text: c instanceof VTTCue ? c.text : '',
-          settings: c instanceof VTTCue ? settingsOf(c) : '',
-        })),
-      );
+      const { cues, dropped } = read(el, track);
       if (cues.length === 0) return { ok: false, code: dropped > 0 ? 'text-format' : 'track-empty' };
       return { ok: true, text: { trackId, revision: revisionOf(cues), cues, dropped } };
     } finally {
@@ -205,6 +216,19 @@ export class TextTracks {
       }
     }
   }
+}
+
+function read(el: HTMLMediaElement, track: TextTrack) {
+  const length = Number.isFinite(el.duration) ? el.duration : 0;
+  return toCues(
+    [...(track.cues ?? [])].map((c) => ({
+      start: c.startTime,
+      // A cue without an end lasts until the media ends.
+      end: c.endTime === Infinity ? length : c.endTime,
+      text: c instanceof VTTCue ? c.text : '',
+      settings: c instanceof VTTCue ? settingsOf(c) : '',
+    })),
+  );
 }
 
 /** Waits for Chrome to load the track. One without an element of its own is there already. */

@@ -212,6 +212,7 @@ export function Transcript({ cues, offset, player, name }: TranscriptProps) {
   const [selected, setSelected] = useState(0);
   const [follow, setFollow] = useState(true);
   const [outcome, setOutcome] = useState('');
+  const jumps = useRef(0);
   const texts = useMemo(() => cues.map((c) => plainText(c.text)), [cues]);
   const index = useMemo(() => indexCues(texts), [texts]);
   const wanted = useDeferredValue(query);
@@ -244,8 +245,11 @@ export function Transcript({ cues, offset, player, name }: TranscriptProps) {
     const time = shifted(cue.start, offset);
     setSelected(i);
     setOutcome(`Going to ${formatTime(time)}`);
+    const mine = ++jumps.current;
     // The worker answers only after the player was seen to arrive.
     void send('media.command', { target: player.target, action: 'seek-exact', value: time }).then((ok) => {
+      // Another segment was chosen meanwhile, and its outcome is the one to show.
+      if (mine !== jumps.current) return;
       setOutcome(ok ? `At ${formatTime(time)}` : '');
       // The player may still get there after Alloy stopped waiting. Show where it really is.
       if (!ok) refresh();

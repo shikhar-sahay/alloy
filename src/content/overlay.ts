@@ -26,7 +26,9 @@ const OPACITY: Record<CaptionStyle['background'], number> = { solid: 1, dim: 0.7
 export class Overlay {
   readonly video: HTMLVideoElement;
   layer: Layer;
-  private readonly cues: readonly Cue[];
+  private cues: readonly Cue[];
+  /** New cues if the page changed the track since it was last read, and null otherwise. */
+  private readonly news: () => readonly Cue[] | null;
   private readonly box = document.createElement('div');
   private readonly pin: Pin;
   private readonly hidden = new Set<TextTrack>();
@@ -34,10 +36,16 @@ export class Overlay {
   /** Which cues are drawn. Null when they have to be drawn anew. */
   private shown: string | null = null;
 
-  constructor(video: HTMLVideoElement, layer: Layer, cues: readonly Cue[]) {
+  constructor(
+    video: HTMLVideoElement,
+    layer: Layer,
+    cues: readonly Cue[],
+    news: () => readonly Cue[] | null,
+  ) {
     this.video = video;
     this.layer = layer;
     this.cues = cues;
+    this.news = news;
     this.pin = new Pin(video, CAPTIONS_TAG, (rect) => this.place(rect));
     this.pin.root.append(this.box);
     for (const type of PLAYER_EVENTS) video.addEventListener(type, this.update);
@@ -77,14 +85,20 @@ export class Overlay {
   private readonly update = (): void => {
     clearTimeout(this.timer);
     this.timer = undefined;
+    const news = this.news();
+    if (news) {
+      this.cues = news;
+      this.shown = null;
+    }
     const time = this.video.currentTime - this.layer.offset;
     const now = cuesAt(this.cues, time);
     const key = now.join();
     if (key !== this.shown) {
       this.shown = key;
       this.box.replaceChildren(...now.map((i) => this.line(this.cues[i])));
-      this.pin.place();
     }
+    // Nothing announces that a page moved its video, so this looks each time the player says something.
+    this.pin.place();
     if (this.video.paused || this.video.seeking || !(this.video.playbackRate > 0)) return;
     const next = Math.min(
       this.cues[firstAfter(this.cues, time)]?.start ?? Infinity,

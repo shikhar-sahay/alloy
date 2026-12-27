@@ -429,6 +429,62 @@ test('Alloy’s captions follow the video, fullscreen included, with the user’
   await expect.poll(() => onScreen(alloy, page)).toBeNull();
 });
 
+test('captions on the video follow a track that the page changes, and a video that the page moves', async ({
+  alloy,
+}) => {
+  const page = await alloy.open('captions.html?tracks=');
+  await page.evaluate(() => {
+    const track = document.querySelector('video')?.addTextTrack('captions', 'Live', 'en');
+    track?.addCue(new VTTCue(0, 1, 'Said first'));
+    Object.assign(globalThis, {
+      more: () => track?.addCue(new VTTCue(1, 3, 'Said later')),
+      other: () => {
+        for (const cue of [...(track?.cues ?? [])]) track?.removeCue(cue);
+        track?.addCue(new VTTCue(1, 3, 'Said instead'));
+      },
+    });
+  });
+  const panel = await alloy.panel('Subtitles');
+  await panel.getByRole('button', { name: 'Open Live' }).click();
+  await panel.getByRole('switch', { name: 'Show on the video' }).click();
+  await expect.poll(() => onScreen(alloy, page)).toBe('Said first');
+  await page.evaluate(() => (globalThis as unknown as { more: () => void }).more());
+  await seekPage(page, 1.5);
+  await expect.poll(() => onScreen(alloy, page)).toBe('Said later');
+  await page.evaluate(() => (globalThis as unknown as { other: () => void }).other());
+  await seekPage(page, 1.6);
+  await expect.poll(() => onScreen(alloy, page)).toBe('Said instead');
+  // Moved without a scroll, a new size or anything else that is announced.
+  const top = () =>
+    page.evaluate(() => document.querySelector('alloy-captions')?.getBoundingClientRect().top ?? -1);
+  expect(await top()).toBeLessThan(5);
+  await page.evaluate(() => {
+    const box = document.querySelector<HTMLElement>('#player');
+    if (box) box.style.transform = 'translateY(90px)';
+  });
+  await seekPage(page, 1.7);
+  await expect.poll(top).toBeCloseTo(90, 0);
+});
+
+test('going to another segment before the first was reached is one jump, not an error', async ({ alloy }) => {
+  const { page, panel } = await ready(alloy, '', 'English');
+  await panel.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(globalThis, { seen });
+    new MutationObserver(() => {
+      if (document.body.innerText.includes('replaced or interrupted')) seen.push('error');
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    const all = [...document.querySelectorAll<HTMLElement>('.segment')];
+    for (const i of [3, 1, 2, 0, 3]) all[i]?.click();
+  });
+  await expect(transcript(panel).getByText('At 0:03')).toBeVisible();
+  await expect.poll(() => get(page, 'currentTime')).toBeCloseTo(3.2, 1);
+  await panel.waitForTimeout(500);
+  // Not even for a moment.
+  expect(await panel.evaluate(() => (globalThis as unknown as { seen: string[] }).seen)).toEqual([]);
+  await expect(transcript(panel).getByText('At 0:03')).toBeVisible();
+});
+
 test('captions come back in the panel after it was closed, and outlive the worker', async ({ alloy }) => {
   const { page, panel } = await ready(alloy, '', 'English');
   await panel.getByRole('switch', { name: 'Show on the video' }).click();

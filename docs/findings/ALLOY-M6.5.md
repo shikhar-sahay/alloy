@@ -199,3 +199,13 @@ What M6 still lacked for long streams, writing to disk with bounded memory, exis
 | One failure | Does not hold up the others |
 
 A view that asked for a file gets its answer after 20 seconds at most. After that the record tells how it went.
+
+## Review of M6
+
+| Defect | Seen | Now |
+| --- | --- | --- |
+| Alloy's captions kept the cues they began with. A live track that grew, or one that the page filled anew, was not followed on the video | Test fails on `d4088f0` | They follow, within one update of the player |
+| Captions stayed where the video had been, if the page moved it without scrolling or resizing | Same test | They move with the next update |
+| Choosing another segment before the first was reached showed an error for a moment, and wiped the text about the new one | 3 of 3 on `d4088f0` | One jump, no error. The same for frame steps |
+
+Reviewed without finding a defect: track identity, loading, switching and removal, putting the site's captions back, full screen, withdrawn access, offsets, both parsers with their limits, export, search across segments, keyboard use, and drawing in blocks.
