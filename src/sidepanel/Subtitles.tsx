@@ -29,6 +29,7 @@ import { count, ERROR_COPY } from '../ui/copy.ts';
 import { readTextFile, saveFile } from '../ui/files.ts';
 import { usePlaybackKeys } from '../ui/keys.ts';
 import { useAlloy } from '../ui/store.ts';
+import { trackDetail, trackName } from '../ui/tracks.ts';
 
 /** Text the user opened. Lives in this view and goes with it. */
 interface Doc {
@@ -41,39 +42,6 @@ interface Doc {
   name: string;
   /** The user's own file, which may be written back in any format. */
   own: boolean;
-}
-
-const languages = new Intl.DisplayNames([navigator.language, 'en'], { type: 'language', fallback: 'none' });
-function languageName(tag: string | null): string | null {
-  try {
-    return tag === null ? null : (languages.of(tag) ?? tag);
-  } catch {
-    return tag;
-  }
-}
-const KINDS: Record<TrackInfo['kind'], string> = {
-  subtitles: 'Subtitles',
-  captions: 'Captions',
-  descriptions: 'Descriptions',
-  chapters: 'Chapters',
-  metadata: 'Page data',
-};
-const trackName = (t: TrackInfo, index: number) =>
-  t.label ?? languageName(t.language) ?? `${KINDS[t.kind]} ${index + 1}`;
-
-function trackDetail(t: TrackInfo): string {
-  const language = languageName(t.language);
-  return [
-    t.origin === 'file' ? 'Your file' : KINDS[t.kind],
-    language !== null && language !== t.label
-      ? language
-      : language === null && t.origin === 'page' && 'language not given',
-    t.cues !== null && t.cues > 0 && count(t.cues, 'segment'),
-    t.state === 'loading' && 'loading',
-    t.showing && 'on screen',
-  ]
-    .filter(Boolean)
-    .join(', ');
 }
 
 export function Subtitles() {

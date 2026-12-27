@@ -34,7 +34,7 @@ export const element = (change: Partial<ElementState> = {}): ElementState => ({
   textTracks: [],
   textBlock: null,
   layer: null,
-  saving: { block: 'stream', files: [] },
+  saving: { block: 'stream', stream: 'pieces', files: [] },
   ...change,
 });
 

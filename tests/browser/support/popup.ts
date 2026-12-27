@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { expect } from '@playwright/test';
 
 export const DEBUG_PORT = 9444;
@@ -128,6 +129,7 @@ export class Popup {
 
   async screenshot(path: string): Promise<void> {
     const { data } = (await this.send('Page.captureScreenshot')) as { data: string };
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, Buffer.from(data, 'base64'));
   }
 

@@ -10,6 +10,13 @@ const TYPES: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.m3u8': 'application/vnd.apple.mpegurl',
   '.vtt': 'text/vtt',
+  '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.ogg': 'audio/ogg',
+  '.flac': 'audio/flac',
+  '.weba': 'audio/webm',
 };
 export const SITE = 'http://localhost:8981';
 export const OTHER_SITE = 'http://127.0.0.1:8982';
@@ -46,6 +53,59 @@ async function find(path: string): Promise<{ type: string; data: Buffer } | null
     (data) => ({ type, data }),
     () => null,
   );
+}
+
+const MIB = 1024 * 1024;
+/**
+ * The piece of a film with this many extra megabytes that begins at `at`. It is clip.mp4 with one more box at the
+ * end, which players skip. Every megabyte is different, so a lost, doubled or swapped piece changes the hash.
+ */
+export function bigPiece(film: Buffer, megabytes: number, at: number): Buffer {
+  if (at < film.length) return film.subarray(at);
+  const index = Math.floor((at - film.length) / MIB);
+  const block = Buffer.alloc(MIB, 0);
+  for (let i = 0; i < MIB; i += 4) block.writeUInt32LE((index * 2654435761 + i * 40503) >>> 0, i);
+  if (index === 0) {
+    block.writeUInt32BE(megabytes * MIB, 0);
+    block.write('free', 4);
+  }
+  return block.subarray((at - film.length) % MIB);
+}
+
+/** Sends a large file without ever holding it. `?rate=` limits it to so many megabytes a second. */
+async function big(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '/', SITE);
+  const megabytes = Number(/^\/big\/(\d{1,4})\/clip\.mp4$/.exec(url.pathname)?.[1]);
+  if (!megabytes) return false;
+  const film = await readFile(join(ROOT, 'media/clip.mp4'));
+  const size = film.length + megabytes * MIB;
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+  const from = Number(range?.[1] ?? 0);
+  const to = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  res.writeHead(range ? 206 : 200, {
+    'Content-Type': 'video/mp4',
+    'Content-Length': to - from + 1,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store',
+    ...(range && { 'Content-Range': `bytes ${from}-${to}/${size}` }),
+  });
+  if (req.method === 'HEAD') return Boolean(res.end());
+  const rate = Number(url.searchParams.get('rate'));
+  for (let at = from; at <= to && !res.destroyed;) {
+    const piece = bigPiece(film, megabytes, at).subarray(0, to - at + 1);
+    at += piece.length;
+    if (!res.write(piece))
+      await new Promise<void>((resolve) => {
+        const go = () => {
+          res.off('drain', go).off('close', go);
+          resolve();
+        };
+        res.on('drain', go).on('close', go);
+      });
+    if (rate && !range) await new Promise((resolve) => setTimeout(resolve, 1000 / rate));
+  }
+  res.end();
+  return true;
 }
 
 /** Addresses that misbehave in one way each. A player can load every one; saving is what goes wrong. */
@@ -86,7 +146,7 @@ async function misbehave(path: string, req: IncomingMessage, res: ServerResponse
       res.writeHead(200, head).end('Not an MP4 or WebM container');
       break;
     case 'oversize':
-      res.writeHead(200, { ...head, 'Content-Length': 100 * 1024 * 1024 }).end(data);
+      res.writeHead(200, { ...head, 'Content-Length': 3 * 1024 ** 3 }).end(data);
       break;
     case 'gone':
       res.writeHead(404).end();
@@ -113,6 +173,7 @@ async function misbehave(path: string, req: IncomingMessage, res: ServerResponse
 }
 
 async function respond(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (await big(req, res)) return;
   if (await misbehave(new URL(req.url ?? '/', SITE).pathname, req, res)) return;
   const found = await find(new URL(req.url ?? '/', SITE).pathname);
   if (!found) {
@@ -124,7 +185,7 @@ async function respond(req: IncomingMessage, res: ServerResponse): Promise<void>
   // Chrome treats media as not seekable unless the server supports ranges.
   const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
   if (!range) {
-    res.writeHead(200, { ...head, 'Content-Length': data.length }).end(data);
+    res.writeHead(200, { ...head, 'Content-Length': data.length }).end(req.method === 'HEAD' ? '' : data);
     return;
   }
   const from = Number(range[1]);

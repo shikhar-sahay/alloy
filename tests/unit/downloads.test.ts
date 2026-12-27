@@ -1,7 +1,11 @@
 import { expect, test } from 'vitest';
 import {
   HISTORY_LIMIT,
-  inScope,
+  agrees,
+  factsOf,
+  FORMATS,
+  mimeOf,
+  streamOf,
   judgeFile,
   parseHistory,
   placeInQueue,
@@ -24,7 +28,13 @@ test.each([
   ['https://a.test/media/123', null, 'format'],
   ['https://a.test/clip.mp4', 'video/webm', 'format'],
   ['https://a.test/clip.mp4', 'text/html', 'format'],
-  ['https://a.test/clip.mov', null, 'format'],
+  ['https://a.test/clip.mov', null, 'mov'],
+  ['https://a.test/song.mp3', 'audio/mpeg', 'mp3'],
+  ['https://a.test/song.opus', null, 'ogg'],
+  ['https://a.test/song.mp4', 'audio/mp4', 'm4a'],
+  ['https://a.test/song.mp3', 'video/mp4', 'format'],
+  ['https://a.test/clip.avi', null, 'format'],
+  ['https://a.test/clip.ts', 'video/mp2t', 'format'],
   ['https://a.test/list.m3u8', null, 'segmented'],
   ['https://a.test/list', 'application/vnd.apple.mpegurl', 'segmented'],
   ['https://a.test/list.mpd', 'application/dash+xml', 'segmented'],
@@ -42,15 +52,56 @@ test.each([
   expect(verdict(url, type)).toBe(expected);
 });
 
-test('a redirect may not leave the sites involved, drop encryption or carry a password', () => {
-  const scope = ['https://a.test', 'https://media.test'];
-  expect(inScope('https://media.test/x.mp4', scope)).toBe(true);
-  expect(inScope('https://evil.test/x.mp4', scope)).toBe(false);
-  expect(inScope('http://a.test/x.mp4', scope)).toBe(false);
-  expect(inScope('https://a.test:8443/x.mp4', scope)).toBe(false);
-  expect(inScope('https://a.test.evil.test/x.mp4', scope)).toBe(false);
-  expect(inScope('https://u:p@a.test/x.mp4', scope)).toBe(false);
-  expect(inScope('', scope)).toBe(false);
+test('every format is known by its type and its first bytes, and by no other’s', () => {
+  const heads: Record<string, string> = {
+    mp4: '\0\0\0\x18ftypmp42\0\0\0\0',
+    webm: '\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\x82\x84webm\x42\x87',
+    mov: '\0\0\0\x14ftypqt  \0\0\0\0',
+    mkv: '\x1a\x45\xdf\xa3\xa3\x42\x86\x81\x01\x42\x82\x88matroska',
+    mp3: 'ID3\x03\0\0\0\0\0\0',
+    m4a: '\0\0\0\x18ftypM4A \0\0\0\0',
+    aac: '\xff\xf1\x4c\x80\0\0\0\0\0\0',
+    ogg: 'OggS\0\x02\0\0\0\0',
+    flac: 'fLaC\0\0\0\x22\0\0',
+    wav: 'RIFF\0\0\0\0WAVEfmt ',
+    weba: '\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\x82\x84webm\x42\x87',
+  };
+  const bytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  expect(Object.keys(heads).sort()).toEqual([...FORMATS].sort());
+  // Families share a container, and a tag at the front of an AAC file looks like the one of an MP3.
+  const alike = [
+    ['mp4', 'mov', 'm4a'],
+    ['webm', 'weba'],
+    ['mp3', 'aac'],
+  ];
+  for (const [name, head] of Object.entries(heads))
+    for (const format of FORMATS) {
+      const expected =
+        name === format || (name !== 'aac' && alike.some((a) => a.includes(name) && a.includes(format)));
+      expect(factsOf(format).starts(bytes(head)), `${name} read as ${format}`).toBe(expected);
+    }
+  for (const format of FORMATS) {
+    expect(factsOf(format).starts(bytes('<!doctype html><title>Sign in')), format).toBe(false);
+    expect(factsOf(format).starts(new Uint8Array(0)), format).toBe(false);
+    expect(factsOf(format).starts(new Uint8Array(64)), format).toBe(false);
+    expect(factsOf(format).starts(new Uint8Array(64).fill(255)), format).toBe(false);
+    expect(agrees(format, `${mimeOf(format)}; charset=x`), format).toBe(true);
+    expect(agrees(format, 'text/html'), format).toBe(false);
+    expect(agrees(format, 'application/octet-stream'), format).toBe(false);
+    expect(agrees(format, null), format).toBe(false);
+  }
+  expect(factsOf('mp3').starts(bytes('\xff\xfb\x90\x64'))).toBe(true);
+  expect(agrees('mp4', 'audio/mp4')).toBe(true);
+  expect(agrees('mp4', 'video/webm')).toBe(false);
+});
+
+test('streaming is named only by a type or an address that says so', () => {
+  expect(streamOf('https://a.test/live.m3u8?x=1', null)).toBe('hls');
+  expect(streamOf('https://a.test/x', 'application/vnd.apple.mpegurl')).toBe('hls');
+  expect(streamOf('https://a.test/film.mpd', null)).toBe('dash');
+  expect(streamOf('https://a.test/x', 'application/dash+xml; x')).toBe('dash');
+  expect(streamOf('blob:https://a.test/1', null)).toBeNull();
+  expect(streamOf('https://a.test/clip.mp4', 'video/mp4')).toBeNull();
 });
 
 test.each([
@@ -134,8 +185,7 @@ const record = (key: string, change: Partial<DownloadRecord> = {}): DownloadReco
   total: 5,
   startedAt: 1_000_000_000_000,
   endedAt: null,
-  source: 'tab',
-  scope: ['https://private.test'],
+  source: 'https://private.test',
   ...change,
 });
 const DAY = 24 * 3600 * 1000;
@@ -143,8 +193,8 @@ const DAY = 24 * 3600 * 1000;
 test('history keeps no address or site, and is bounded by age and number', () => {
   const now = 1_000_000_000_000;
   const stored = serializeHistory([record('a')], now);
-  expect(JSON.stringify(stored)).not.toMatch(/private|source|scope/);
-  expect(parseHistory(stored, now)).toMatchObject([{ key: 'a', source: null, scope: null }]);
+  expect(JSON.stringify(stored)).not.toMatch(/private|source/);
+  expect(parseHistory(stored, now)).toMatchObject([{ key: 'a', source: null }]);
   expect(parseHistory(stored, now + 31 * DAY)).toEqual([]);
   const many = Array.from({ length: 150 }, (_, i) => record(`k${i}`, { startedAt: now - i }));
   expect(parseHistory(serializeHistory(many, now), now)).toHaveLength(HISTORY_LIMIT);
@@ -184,7 +234,6 @@ test('the queue is first come first served, and a file that waits is never writt
       startedAt,
       endedAt: null,
       source: null,
-      scope: null,
     }) satisfies DownloadRecord;
   const records = [
     at('c', 'queued', 4),

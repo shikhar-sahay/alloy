@@ -6,6 +6,7 @@ import { serializePlayback } from '../../src/core/playback.ts';
 import { FLAT, NEUTRAL, PRESETS, serializeLibrary } from '../../src/core/sound.ts';
 import { element, frame, session as managed, state, tab } from '../support.ts';
 import { expect, test, type Alloy } from './support/alloy.ts';
+import { show as openDownloads } from './support/downloads.ts';
 
 const SHOTS = 'test-results/screens';
 const LONG =
@@ -65,7 +66,6 @@ const file = (key: string, change: Partial<DownloadRecord>): DownloadRecord => (
   startedAt: 0,
   endedAt: null,
   source: null,
-  scope: null,
   ...change,
 });
 const saveable = (id: number, title: string) => {
@@ -74,9 +74,10 @@ const saveable = (id: number, title: string) => {
   if (player) {
     player.saving = {
       block: null,
+      stream: null,
       files: [
-        { fileId: 'f1', format: 'mp4', width: 1920, height: 1080 },
-        { fileId: 'f2', format: 'webm', width: null, height: null },
+        { fileId: 'f1', format: 'mp4', current: true, label: null, width: 1920, height: 1080 },
+        { fileId: 'f2', format: 'webm', current: false, label: '720p', width: null, height: null },
       ],
     };
   }
@@ -122,8 +123,8 @@ const STATES: Record<string, AlloyState> = {
       file('Second in line', { status: 'queued', received: 0, total: null }),
       file('Paused lecture', { status: 'paused', received: 9_000_000 }),
       file('Harbour film', {}),
-      file(LONG, { status: 'interrupted', error: 'file-network' }),
-      file('Moved concert', { status: 'failed', error: 'left-scope' }),
+      file(LONG, { status: 'interrupted', error: 'file-network', source: '1:d:m:f1' }),
+      file('Moved concert', { status: 'failed', error: 'left-scope', source: '1:d:m:f2' }),
       file('Changed my mind', { status: 'cancelled' }),
       file('From before the restart', { status: 'unknown' }),
     ],
@@ -283,6 +284,7 @@ test('popup: every state fits and passes the accessibility audit', async ({ allo
 });
 
 test('side panel: every view fits from 320 to 600 px and at 200% zoom', async ({ alloy }) => {
+  test.setTimeout(120_000);
   for (const [label, width] of [
     ['320', 320],
     ['360', 360],
@@ -298,6 +300,16 @@ test('side panel: every view fits from 320 to 600 px and at 200% zoom', async ({
       await expectNoOverflow(page);
       await page.screenshot({ path: `${SHOTS}/panel-${view.toLowerCase()}-${label}.png`, fullPage: true });
       if (width === 400) await audit(page);
+      if (view !== 'Downloads') continue;
+      // With everything there is to say about a file, and the other two pages.
+      for (const part of ['details', 'Queue', 'History'] as const) {
+        await place(page, 'downloads');
+        if (part === 'details') await page.getByText('Details', { exact: true }).first().click();
+        else await openDownloads(page, part);
+        await expectNoOverflow(page);
+        await page.screenshot({ path: `${SHOTS}/downloads-${part}-${label}.png`, fullPage: true });
+        if (width === 400) await audit(page);
+      }
     }
     await page.close();
   }

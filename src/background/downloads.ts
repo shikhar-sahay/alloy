@@ -1,19 +1,21 @@
 import {
+  agrees,
   HISTORY_KEY,
-  inScope,
   isActive,
   MAX_QUEUED,
   parseHistory,
   readItem,
   safeName,
   serializeHistory,
+  sourceOf,
   trimHistory,
-  VIDEO_MIME,
   type DownloadRecord,
   type Format,
+  type Part,
 } from '../core/downloads.ts';
 import { AlloyError, toAlloyError, type ErrorCode } from '../core/errors.ts';
 import { webOrigin, type MediaTarget } from '../core/model.ts';
+import { isUnsettled, type FileDesk } from './files.ts';
 import type { Preferences } from './preferences.ts';
 import type { StateStore } from './store.ts';
 import type { TabRegistry } from './tabs.ts';
@@ -21,11 +23,14 @@ import type { TabRegistry } from './tabs.ts';
 type Item = chrome.downloads.DownloadItem;
 
 /** A file the user asked for. Lives only in this worker, so a stopped worker cannot act on an old wish. */
-interface Job {
-  key: string;
+export interface Wish {
   target: MediaTarget;
   fileId: string;
   name: string | null;
+  part: Part;
+}
+interface Job extends Wish {
+  key: string;
   /** The site the user saw when they asked. */
   origin: string;
   cancelled: boolean;
@@ -35,6 +40,11 @@ interface Job {
 
 /** Chrome ends a worker after 30 quiet seconds. Asking for progress keeps it for as long as a file is read. */
 const HEARTBEAT = 10_000;
+/**
+ * Chrome also ends a worker that takes five minutes for one request. So the view that asked gets its answer after
+ * this long, and the record tells the rest.
+ */
+const ANSWER_WITHIN = 20_000;
 
 const PERMISSION = { permissions: ['downloads'] as chrome.runtime.ManifestPermission[] };
 const permitted = () => chrome.permissions.contains(PERMISSION);
@@ -56,10 +66,12 @@ export class DownloadCoordinator {
   private readonly store: StateStore;
   private readonly tabs: TabRegistry;
   private readonly preferences: Preferences;
-  constructor(store: StateStore, tabs: TabRegistry, preferences: Preferences) {
+  private readonly files: FileDesk;
+  constructor(store: StateStore, tabs: TabRegistry, preferences: Preferences, files: FileDesk) {
     this.store = store;
     this.tabs = tabs;
     this.preferences = preferences;
+    this.files = files;
   }
 
   /** The API exists only while the permission does. Adding the same listener twice has no effect. */
@@ -73,15 +85,11 @@ export class DownloadCoordinator {
    *
    * Answers when the file is with Chrome if it can start at once, and otherwise as soon as it is waiting.
    */
-  async start(
-    target: MediaTarget,
-    fileId: string,
-    name: string | null,
-    replaces: string | null = null,
-  ): Promise<void> {
+  async start(wish: Wish, replaces: string | null = null): Promise<void> {
+    const { target, fileId, name, part } = wish;
     const origin = await this.eligible(target.tabId);
     const key = crypto.randomUUID();
-    const source = [target.tabId, target.documentId, target.mediaId, fileId].join(':');
+    const source = sourceOf(target, fileId, part);
     let refusal: ErrorCode = 'already-saving';
     this.claimed.add(key);
     await this.store.update((s) => {
@@ -90,12 +98,13 @@ export class DownloadCoordinator {
         refusal = 'queue-full';
         return s;
       }
-      const format =
+      const found =
         s.tabs
           .find((t) => t.tabId === target.tabId)
           ?.frames.find((f) => f.documentId === target.documentId)
           ?.elements.find((e) => e.mediaId === target.mediaId)
           ?.saving.files.find((f) => f.fileId === fileId)?.format ?? 'mp4';
+      const format = part === 'sound' ? 'm4a' : found;
       const entry = { ...blank(key, source), format, name: safeName(name, format) };
       return {
         ...s,
@@ -108,10 +117,8 @@ export class DownloadCoordinator {
     if (!accepted) throw new AlloyError(refusal);
 
     const job: Job = {
+      ...wish,
       key,
-      target,
-      fileId,
-      name,
       origin,
       cancelled: false,
       listed: this.busy || replaces !== null,
@@ -121,11 +128,15 @@ export class DownloadCoordinator {
       return;
     }
     this.busy = true;
-    try {
-      await this.transfer(job);
-    } finally {
-      void this.advance();
-    }
+    const work = this.transfer(job).finally(() => void this.advance());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const enough = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        job.listed = true;
+        resolve();
+      }, ANSWER_WITHIN);
+    });
+    await Promise.race([work, enough]).finally(() => clearTimeout(timer));
   }
 
   /** Works through the queue until it is empty. A file that fails never holds up the ones behind it. */
@@ -141,8 +152,9 @@ export class DownloadCoordinator {
     const record = await this.record(key);
     if (!record?.source || isActive(record) || record.status === 'completed')
       throw new AlloyError('no-record');
-    const [tabId = '', documentId = '', mediaId = '', fileId = ''] = record.source.split(':');
-    await this.start({ tabId: Number(tabId), documentId, mediaId }, fileId, record.name, key);
+    const [tabId = '', documentId = '', mediaId = '', fileId = '', part] = record.source.split(':');
+    const target = { tabId: Number(tabId), documentId, mediaId };
+    await this.start({ target, fileId, name: record.name, part: part === 'sound' ? part : 'whole' }, key);
   }
 
   /** Permission, and a tab Alloy may save from. Asked when a file is requested and again at its turn. */
@@ -157,23 +169,27 @@ export class DownloadCoordinator {
   }
 
   private async transfer(job: Job): Promise<void> {
-    const { key, target, fileId, name, origin } = job;
+    const { key, target, fileId, name, origin, part } = job;
     const cancelled = () => job.cancelled;
     if (cancelled()) return;
     this.starting.set(key, job);
-    const heartbeat = setInterval(() => void this.measure(key, job), HEARTBEAT);
+    const heartbeat = setInterval(() => void this.measure(key), HEARTBEAT);
     try {
       // The queue may have been long. The tab can show another site by now.
       if (job.listed && (await this.eligible(target.tabId)) !== origin) throw new AlloyError('stale-target');
       await this.patch(key, { status: 'preparing' });
       await this.enqueue(() => this.persist());
       if (cancelled()) throw new AlloyError('no-record');
-      const { url, format } = await this.tabs.stageFile(target, fileId, key, origin);
-      // Never hand an HTTP URL to Chrome: it would attach credentials and could follow a redirect.
-      if (!url.startsWith('blob:') || new URL(url).origin !== origin) throw new AlloyError('not-eligible');
-      const fileName = safeName(name, format);
-      await this.patch(key, { format, scope: [origin], name: fileName, status: 'starting' });
+      const { arrived } = await this.files.receive(key, target);
+      const { format: found } = await this.tabs.stageFile(target, fileId, key, origin);
+      await arrived;
+      if (cancelled()) throw new AlloyError('no-record');
       await this.tabs.confirmFile(target, fileId, key);
+      // Chrome gets a file Alloy holds, never the site's address: it would attach credentials to that and could
+      // follow a redirect.
+      const { url, format } = await this.files.publish(key, found, part);
+      const fileName = safeName(name, format);
+      await this.patch(key, { format, name: fileName, status: 'starting' });
       if (cancelled()) throw new AlloyError('no-record');
       if (!(await permitted())) {
         job.cancelled = true;
@@ -186,10 +202,9 @@ export class DownloadCoordinator {
       if (
         job.cancelled ||
         job.listed ||
-        code === 'wrong-type' ||
-        code === 'file-too-large' ||
         code.startsWith('file-') ||
-        code === 'redirected-file'
+        code.startsWith('sound-') ||
+        ['wrong-type', 'redirected-file', 'disk-space', 'no-sound'].includes(code)
       ) {
         await this.patch(key, {
           status: job.cancelled ? 'cancelled' : 'failed',
@@ -206,18 +221,21 @@ export class DownloadCoordinator {
     } finally {
       clearInterval(heartbeat);
       this.starting.delete(key);
+      this.files.release(key);
       await this.tabs.releaseFile(target, key);
+      await this.files.tidy();
     }
     await this.enqueue(async () => {
       if (job.cancelled) await this.stop(key);
       await this.follow(key);
       await this.persist();
+      await this.files.tidy();
     });
   }
 
-  /** The bytes the page has read so far. */
-  private async measure(key: string, job: Job): Promise<void> {
-    const progress = await this.tabs.fileProgress(job.target, key);
+  /** The bytes that have arrived so far. */
+  private async measure(key: string): Promise<void> {
+    const progress = await this.files.progress(key);
     if (progress)
       await this.store.update((s) => ({
         ...s,
@@ -239,7 +257,7 @@ export class DownloadCoordinator {
     if (request) {
       request.cancelled = true;
       const record = await this.record(key);
-      if (record?.status === 'preparing') await this.tabs.releaseFile(request.target, key);
+      if (record?.status === 'preparing') await this.abandon(key, request);
       return;
     }
     if (!(await permitted())) throw new AlloyError('downloads-off');
@@ -247,6 +265,7 @@ export class DownloadCoordinator {
       await this.stop(key);
       await this.follow(key);
       await this.persist();
+      await this.files.tidy();
     });
   }
 
@@ -277,19 +296,26 @@ export class DownloadCoordinator {
           const record = await this.record(key);
           if (!allowed) {
             request.cancelled = true;
-            if (record?.status === 'preparing') await this.tabs.releaseFile(request.target, key);
+            if (record?.status === 'preparing') await this.abandon(key, request);
           } else if (record?.status === 'preparing') {
-            await this.measure(key, request);
+            await this.measure(key);
           }
         }),
       );
       const open = (await this.store.read()).downloads.filter(
-        (d) => unsettled(d) && d.status !== 'queued' && !this.starting.has(d.key),
+        (d) => isUnsettled(d) && d.status !== 'queued' && !this.starting.has(d.key),
       );
       if (!allowed) await this.forgetProgress(open);
       for (const { key } of open) if (allowed) await this.follow(key);
       if (open.length > 0) await this.persist();
+      await this.files.tidy();
     });
+  }
+
+  /** Stops the page, and does not wait for it: it may be gone. */
+  private async abandon(key: string, { target }: Job): Promise<void> {
+    this.files.settle(key, 'cancelled');
+    await this.tabs.releaseFile(target, key);
   }
 
   async show(key: string): Promise<void> {
@@ -301,11 +327,11 @@ export class DownloadCoordinator {
   }
 
   /** Forgets finished records. The files, and Chrome's own list, are not touched. */
-  clear(key: string | null): Promise<void> {
+  clear(keys: readonly string[] | null): Promise<void> {
     return this.enqueue(async () => {
       await this.store.update((s) => ({
         ...s,
-        downloads: s.downloads.filter((d) => isActive(d) || (key !== null && d.key !== key)),
+        downloads: s.downloads.filter((d) => isActive(d) || (keys !== null && !keys.includes(d.key))),
       }));
       await this.persist();
     });
@@ -323,6 +349,7 @@ export class DownloadCoordinator {
       if (!mine || this.starting.has(mine.key)) return;
       await this.follow(mine.key);
       await this.persist();
+      await this.files.tidy();
     }).catch(() => undefined);
   };
 
@@ -349,7 +376,7 @@ export class DownloadCoordinator {
   /** Copies Chrome's record of one download, after checking that Chrome is saving what was asked for. */
   private async follow(key: string): Promise<void> {
     const record = await this.record(key);
-    if (!record || !unsettled(record)) return;
+    if (!record || !isUnsettled(record)) return;
     const item = await find(record);
     if (!item) {
       await this.patch(key, { status: 'unknown', error: null, endedAt: null });
@@ -426,9 +453,6 @@ export class DownloadCoordinator {
   }
 }
 
-/** Still running, or lost from sight when the permission went away. */
-const unsettled = (d: DownloadRecord) => isActive(d) || (d.chromeId !== null && d.error === 'downloads-off');
-
 const blank = (key: string, source: string | null): DownloadRecord => ({
   key,
   chromeId: null,
@@ -442,7 +466,6 @@ const blank = (key: string, source: string | null): DownloadRecord => ({
   startedAt: Date.now(),
   endedAt: null,
   source,
-  scope: null,
 });
 
 /** Chrome's record, if it is still there and really is the download Alloy started. */
@@ -455,13 +478,15 @@ async function find({ chromeId, chromeStart }: DownloadRecord): Promise<Item | u
 }
 
 /**
- * What the page said is only a claim. Chrome knows where the file really came from and what the server
- * called it. 'wait' means Chrome has not settled that yet.
+ * Compares Chrome's word on what it is saving with what Alloy handed over. 'wait' means Chrome has not settled
+ * that yet.
  */
 function objection(record: DownloadRecord, item: Item): ErrorCode | 'wait' | null {
   if (item.state === 'interrupted') return null;
-  if (record.scope && !inScope(item.finalUrl, record.scope)) return 'left-scope';
-  if (item.mime === VIDEO_MIME[record.format]) return null;
+  const own = item.finalUrl.startsWith(`blob:${chrome.runtime.getURL('')}`);
+  if (!own) return 'left-scope';
+  // Chrome has names of its own for some types, such as audio/x-m4a.
+  if (agrees(record.format, item.mime)) return null;
   // A refused request first looks like a page of text. Chrome names the file once it knows better.
   return item.state === 'in_progress' && !item.filename ? 'wait' : 'wrong-type';
 }

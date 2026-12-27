@@ -18,7 +18,8 @@ import type { CueSet } from '../core/timedtext.ts';
 import { TRACK_EVENTS } from '../core/tracks.ts';
 import { parseSettings, SETTINGS_KEY } from '../core/settings.ts';
 import { isRecord } from '../core/validate.ts';
-import { FileFinder } from './files.ts';
+import type { FileFacts } from '../core/downloads.ts';
+import { FileFinder, pictureOf } from './files.ts';
 import { FrameStepper } from './frames.ts';
 import { Pictures } from './picture.ts';
 import { Repeater } from './repeat.ts';
@@ -49,7 +50,10 @@ export interface AgentApi {
   /** Puts back what Alloy changed on the page and stops every repeat. */
   letGo(): void;
   stageFile(mediaId: string, fileId: string, key: string, origin: string): ReturnType<FileFinder['stage']>;
-  fileProgress(key: string): ReturnType<FileFinder['progress']>;
+  /** Asks the site for the size of a file, and the player for its frame rate. */
+  fileFacts(mediaId: string, fileId: string): Promise<FileFacts | null>;
+  /** A small still of the player, or null. */
+  picture(mediaId: string): string | null;
   confirmFile(mediaId: string, fileId: string, key: string): boolean;
   releaseFile(key: string): void;
 }
@@ -226,8 +230,14 @@ class Agent implements AgentApi {
     return this.files.stage(el, fileId, key, () => this.matches(el, mediaId));
   }
 
-  fileProgress(key: string) {
-    return this.files.progress(key);
+  async fileFacts(mediaId: string, fileId: string): Promise<FileFacts | null> {
+    const el = this.elements.get(mediaId)?.deref();
+    return el && this.matches(el, mediaId) ? this.files.facts(el, fileId) : null;
+  }
+
+  picture(mediaId: string): string | null {
+    const el = this.elements.get(mediaId)?.deref();
+    return el && this.matches(el, mediaId) ? pictureOf(el) : null;
   }
 
   confirmFile(mediaId: string, fileId: string, key: string): boolean {

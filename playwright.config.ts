@@ -10,6 +10,8 @@ const suites = {
     '**/playback.spec.ts',
     '**/floating.spec.ts',
     '**/subtitles.spec.ts',
+    '**/speed.spec.ts',
+    '**/formats.spec.ts',
     '**/surfaces.spec.ts',
   ],
   minimum: '**/compatibility.spec.ts',

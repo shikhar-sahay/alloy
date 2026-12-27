@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, hash, launch, NORMAL, test, type Alloy } from './support/alloy.ts';
 import { run } from './support/desktop.ts';
+import { show } from './support/downloads.ts';
 import { command, film, get, play, player, send } from './support/film.ts';
 import { speeds } from './support/overlay.ts';
 
@@ -306,7 +307,9 @@ test.describe('with a folder prompt', () => {
     const save = panel.getByRole('button', { name: /^Save / });
     await save.click();
     await expect(panel.locator('.state', { hasText: 'Saved' })).toBeVisible();
+    await show(panel, 'History');
     await panel.getByRole('switch', { name: 'Keep this list after Chrome closes' }).click();
+    await show(panel, 'Detected');
     await alloy.open('files.html?src=/slow/clip.mp4&title=Unfinished');
     await panel.getByRole('button', { name: 'Save Unfinished' }).click();
     await expect(panel.getByText(/ KB of 64 KB/)).toBeVisible();
@@ -317,6 +320,7 @@ test.describe('with a folder prompt', () => {
       panel = await again.newPage();
       await panel.goto(alloy.url('sidepanel'));
       await panel.getByRole('button', { name: 'Downloads', exact: true }).click();
+      await show(panel, 'History');
       const rows = panel.locator('section', { hasText: 'Saved with Alloy' }).getByRole('listitem');
       await expect(rows).toHaveCount(2);
       await expect(rows.filter({ hasText: 'Harbour film.mp4' }).locator('.state')).toHaveText('Saved');
@@ -331,10 +335,12 @@ test.describe('with a folder prompt', () => {
   test('the user can choose where each file goes, or change their mind', async ({ alloy }) => {
     await alloy.open('files.html');
     const panel = await alloy.panel('Downloads');
+    await show(panel, 'Queue');
     await panel.getByRole('switch', { name: 'Ask where to save each file' }).click();
+    await show(panel, 'Detected');
     const save = panel.getByRole('button', { name: /^Save / });
     await answerDialog(panel, () => save.click(), 'Escape');
-    await expect(panel.getByText('Cancelled')).toBeVisible();
+    await expect(panel.locator('.state', { hasText: 'Cancelled' })).toBeVisible();
     expect(alloy.files()).toEqual({});
     await answerDialog(panel, () => save.click(), 'Return', 'alt+s');
     await expect(panel.locator('.state', { hasText: 'Saved' })).toBeVisible();

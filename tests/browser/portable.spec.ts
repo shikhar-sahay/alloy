@@ -5,6 +5,7 @@ import { chromium, expect, test as base, type BrowserContext, type Page } from '
 import AxeBuilder from '@axe-core/playwright';
 import type { AlloyState } from '../../src/core/model.ts';
 import { SITE } from '../fixtures/server.ts';
+import { show } from './support/downloads.ts';
 import { DIST } from './support/desktop.ts';
 
 interface Surfaces {
@@ -90,7 +91,7 @@ test.describe('direct files with an isolated downloads grant', () => {
       surfaces: { media, panel },
     }, info) => {
       await panel.getByRole('button', { name: 'Downloads', exact: true }).click();
-      const list = panel.locator('section', { hasText: 'Saved with Alloy' });
+      const list = panel.getByRole('region', { name: 'Saved with Alloy' });
       const save = panel.getByRole('button', { name: 'Save Harbour film', exact: true });
       const hash = async (path: string) =>
         createHash('sha256')
@@ -98,9 +99,11 @@ test.describe('direct files with an isolated downloads grant', () => {
           .digest('hex');
       await media.goto(`${SITE}/files.html?src=/media/clip.${format}`);
       await expect(save).not.toHaveAttribute('aria-disabled', 'true');
-      await panel.getByText('File name', { exact: true }).click();
-      await panel.getByRole('textbox', { name: 'Name' }).fill(title);
+      await panel.getByText('Details', { exact: true }).click();
+      await panel.getByRole('textbox', { name: 'File name' }).fill(title);
       await save.click();
+      await expect(panel.locator('.resource .meta .state')).toHaveText('Saved');
+      await show(panel, 'History');
       const row = list.getByRole('listitem').filter({ hasText: name });
       await expect(row.getByText('Saved', { exact: true })).toBeVisible({ timeout: 10_000 });
       const expected = await hash(join(import.meta.dirname, '../fixtures/media', `clip.${format}`));
@@ -117,19 +120,21 @@ test.describe('direct files with an isolated downloads grant', () => {
     await context.addCookies([{ name: 'alloy_fixture', value: 'synthetic', url: SITE, sameSite: 'Strict' }]);
     await panel.getByRole('button', { name: 'Downloads', exact: true }).click();
     const save = panel.getByRole('button', { name: 'Save Harbour film', exact: true });
-    const list = panel.locator('section', { hasText: 'Saved with Alloy' });
+    const list = panel.getByRole('region', { name: 'Not saved' });
     for (const [path, outcome] of [
       ['/signed-in/clip.webm', 'The site refused to give the file'],
       ['/moved/clip.webm', 'The file link redirects'],
       ['/moved-here/clip.webm', 'The file link redirects'],
-      ['/liar/clip.webm', 'The site sent something other than the expected video'],
-      ['/masked/clip.webm', 'The site sent something other than the expected video'],
-      ['/oversize/clip.webm', 'This video exceeds the 64 MiB limit'],
+      ['/liar/clip.webm', 'The site sent something other than the expected file'],
+      ['/masked/clip.webm', 'The site sent something other than the expected file'],
+      ['/oversize/clip.webm', 'This file is larger than the 2 GB'],
     ] as const) {
       await media.goto(`${SITE}/files.html?src=${path}`);
       await expect(save).not.toHaveAttribute('aria-disabled', 'true');
       await save.click();
+      await show(panel, 'Queue');
       await expect(list.getByRole('listitem').first()).toContainText(outcome);
+      await show(panel, 'Detected');
     }
     expect(await panel.evaluate(() => chrome.downloads.search({}))).toEqual([]);
   });

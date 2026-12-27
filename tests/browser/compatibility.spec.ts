@@ -81,7 +81,12 @@ test.describe('with download permission', () => {
           const speed: unknown = await ask('playback.keep', { target, part: 'speed' });
           const picture: unknown = await ask('playback.keep', { target, part: 'look' });
           const audio: unknown = await ask('site.save', { tabId });
-          const download: unknown = await ask('download.start', { target, fileId: 'fixture', name: null });
+          const download: unknown = await ask('download.start', {
+            target,
+            fileId: 'fixture',
+            name: null,
+            part: 'whole',
+          });
           // Reading along is allowed there. A file of it would be listed in the ordinary profile, so that is not.
           const { state: now } = await chrome.storage.session.get('state');
           const trackId = (now as AlloyState).tabs

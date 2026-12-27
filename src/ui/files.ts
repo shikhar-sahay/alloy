@@ -1,11 +1,12 @@
-/** Saves text the user asked for as a file, the way a link on a page does. Needs no permission. */
-export function saveFile(name: string, content: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+/** Saves something the user asked for as a file, the way a link on a page does. Needs no permission. */
+export function saveFile(name: string, content: string | Blob, type: string): void {
+  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  // Chrome holds on to a file it has begun to copy.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Reads a text file as UTF-8, or as UTF-16 if it says so. Null for any other encoding: guessing garbles names. */

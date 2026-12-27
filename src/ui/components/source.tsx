@@ -365,7 +365,12 @@ export function PlayerCard({ source, onSave, onText }: PlayerCardProps) {
       <div className="transport">
         <div>
           {can.save.status === 'supported' && (
-            <IconButton icon={Download} label="Save this video" tip="start up" onClick={onSave} />
+            <IconButton
+              icon={Download}
+              label={`Save this ${player.element.kind}`}
+              tip="start up"
+              onClick={onSave}
+            />
           )}
           <BookmarkButton key={`bookmark:${playerKey(player)}`} player={player} />
         </div>

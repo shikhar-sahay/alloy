@@ -3,13 +3,13 @@ import { call, isChannelInfo, type ChannelInfo, type Mix } from '../core/messagi
 import { webOrigin, type CaptureSession } from '../core/model.ts';
 import type { Settings } from '../core/settings.ts';
 import { NEUTRAL, type Processing } from '../core/sound.ts';
-import { isTiming, mark, markFirst, TIMED } from '../core/timing.ts';
+import { mark, markFirst } from '../core/timing.ts';
 import { list } from '../core/validate.ts';
 import { duckFor } from './focus.ts';
+import type { OffscreenPage } from './offscreen.ts';
 import type { Preferences } from './preferences.ts';
 import type { StateStore } from './store.ts';
 
-const OFFSCREEN_PAGE = 'offscreen.html';
 const isLiveList = list(isChannelInfo, 500);
 const mixOf = (s: Settings): Mix => ({ level: s.masterVolume, sound: s.masterSound, fade: s.fadeSeconds });
 
@@ -25,9 +25,11 @@ export class CaptureCoordinator {
   private readonly mutes = new Map<number, Promise<unknown>>();
   private readonly store: StateStore;
   private readonly preferences: Preferences;
-  constructor(store: StateStore, preferences: Preferences) {
+  private readonly page: OffscreenPage;
+  constructor(store: StateStore, preferences: Preferences, page: OffscreenPage) {
     this.store = store;
     this.preferences = preferences;
+    this.page = page;
   }
 
   start(tabId: number): Promise<void> {
@@ -61,7 +63,7 @@ export class CaptureCoordinator {
       try {
         // Everything slow happens before the tab's audio is taken, which keeps the gap short.
         mark('decided');
-        await this.openAudioPage();
+        await this.page.open();
         mark('page open');
         await call('offscreen', 'audio.prepare', mixOf(settings));
         mark('output ready');
@@ -145,7 +147,7 @@ export class CaptureCoordinator {
   }
 
   async setMix(settings: Settings): Promise<void> {
-    if (await this.hasAudioPage()) await call('offscreen', 'audio.master', mixOf(settings));
+    if (await this.page.exists()) await call('offscreen', 'audio.master', mixOf(settings));
   }
 
   /** Ends control when the tab has moved to another site (ADR-012). A hidden address counts as moved. */
@@ -192,11 +194,11 @@ export class CaptureCoordinator {
 
   private async reconcileNow(): Promise<void> {
     let live: ChannelInfo[] = [];
-    if (await this.hasAudioPage()) {
+    if (await this.page.exists()) {
       const reply = await call('offscreen', 'audio.list', {}).catch(() => null);
       if (isLiveList(reply)) live = reply;
       // An audio page that cannot answer is not to be trusted with streams. Closing it frees every tab.
-      else await chrome.offscreen.closeDocument().catch(() => undefined);
+      else await this.page.close();
     }
     const lost = (await this.store.read()).sessions.filter((s) => !live.some((l) => l.tabId === s.tabId));
     await this.store.update((s) => ({
@@ -206,45 +208,23 @@ export class CaptureCoordinator {
         lost.some((l) => l.tabId === t.tabId) ? { ...t, notice: 'interrupted' as const } : t,
       ),
     }));
-    await this.closeAudioPageIfIdle();
+    await this.page.closeIfIdle();
   }
 
   private async release(tabId: number): Promise<void> {
     try {
-      if (await this.hasAudioPage()) await call('offscreen', 'audio.detach', { tabId });
+      if (await this.page.exists()) await call('offscreen', 'audio.detach', { tabId });
     } catch {
       // As in reconcileNow.
-      await chrome.offscreen.closeDocument().catch(() => undefined);
+      await this.page.close();
     }
     await this.store.dropSession(tabId);
-    await this.closeAudioPageIfIdle();
+    await this.page.closeIfIdle();
   }
 
   private async refuse(tabId: number, error: AlloyError): Promise<never> {
     await this.store.patchTab(tabId, { notice: error.code });
     throw error;
-  }
-
-  private async hasAudioPage(): Promise<boolean> {
-    const contexts = await chrome.runtime.getContexts({
-      contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
-    });
-    return contexts.length > 0;
-  }
-
-  private async openAudioPage(): Promise<void> {
-    if (await this.hasAudioPage()) return;
-    await chrome.offscreen.createDocument({
-      url: OFFSCREEN_PAGE + (isTiming() ? TIMED : ''),
-      // Unlike AUDIO_PLAYBACK, this reason does not close the page after 30 seconds of silence.
-      reasons: [chrome.offscreen.Reason.USER_MEDIA],
-      justification: 'Adjusts the volume of tabs the user has put under volume control',
-    });
-  }
-
-  private async closeAudioPageIfIdle(): Promise<void> {
-    if ((await this.store.read()).sessions.length > 0 || !(await this.hasAudioPage())) return;
-    await chrome.offscreen.closeDocument();
   }
 
   private enqueue<T>(job: () => Promise<T>): Promise<T> {

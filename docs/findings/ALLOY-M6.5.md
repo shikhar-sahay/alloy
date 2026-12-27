@@ -88,3 +88,114 @@ The step is 0.1× and can be 0.05, 0.25 or 0.5×. Keys never work while typing, 
 | Picture-in-Picture | Chrome's window has the picture only. The control stays in the page |
 
 **Found on the way** Chrome makes everything outside the element in full screen inert. A popover is drawn above it and cannot be pressed. That is why the control moves into the site's player for the time being. Captions do not need to be pressed and stay where they were.
+
+## Downloads
+
+One view with three pages. **Detected** lists what the players report, in Video, Audio, Streaming media and Subtitles, with counts, stills, search, three filters and Look again. **Queue** has what is on its way and what did not arrive. **History** has the rest, as before. [ADR-044](../DECISIONS.md#adr-044--detected-media-is-a-list-of-what-players-report-with-more-formats-and-versions)
+
+| Fact | From | Otherwise |
+| --- | --- | --- |
+| Title, site | The page and Chrome | The tab's title |
+| Length, resolution | The player, for the loaded file | Not known |
+| Format | Declared or served type, name, and first bytes when it is read | Refused |
+| Version | The page's `label`, `title`, `res` or `size` on a `<source>` | Only its format |
+| Size | A `HEAD` request without credentials, when the user asks | Not known |
+| Frame rate | The times of frames while it plays at 1×, when the user asks | Not known |
+| Still | The player's present frame, if Chrome allows reading it | A symbol. Also for a black frame |
+| Language of a text track | The page | “language not given” |
+
+### Formats
+
+Tried in Chrome 159 on Linux with files made by ffmpeg from a test pattern and tones. Each was saved and compared by hash, except Matroska, which was only played.
+
+| Format | Types accepted | First bytes | Chrome plays it | Saved |
+| --- | --- | --- | --- | --- |
+| MP4 | `video/mp4`, `video/x-m4v` | `ftyp` | Yes | Same hash |
+| WebM | `video/webm` | EBML with `webm` | Yes | Same hash |
+| QuickTime | `video/quicktime` | `ftyp` | Yes, with H.264. `canPlayType` says no | Same hash |
+| Matroska | `video/x-matroska` | EBML with `matroska` | Yes, with H.264. Not in Chrome 116 as far as we know | Rules unit-tested only |
+| MP3 | `audio/mpeg`, `audio/mp3` | `ID3` or a frame header | Yes | Same hash |
+| M4A | `audio/mp4`, `audio/x-m4a` | `ftyp` | Yes | Same hash. Chrome calls it `audio/x-m4a` in its list |
+| AAC | `audio/aac`, `audio/aacp` | `ID3` or a frame header | Yes | Same hash |
+| Ogg | `audio/ogg`, `application/ogg` | `OggS` | Yes. Without range requests its length is unknown, and it is treated as live | Same hash |
+| FLAC | `audio/flac` | `fLaC` | Yes | Same hash |
+| WAV | `audio/wav` and three more | `RIFF`, `WAVE` | Yes | Arrives. Compared by name only |
+| WebM audio | `audio/webm` | EBML with `webm` | Yes | Same hash |
+
+`application/octet-stream`, AVI and MPEG-TS are refused. Whether a system decodes H.264 and AAC depends on the Chrome build. Alloy offers a file only after the player has loaded it, so a build that cannot play it does not offer it.
+
+### Which media can be saved
+
+| Media | Listed | Saved | Why not |
+| --- | --- | --- | --- |
+| A file on the page's own origin | Yes | Yes | |
+| Another version in the same player, same origin | Yes | Yes | |
+| Text tracks of the page | Yes | As VTT, SRT or text | |
+| **A file from another host** | Yes | **No** | Outside ADR-019. The most common case on large sites |
+| HLS, DASH, Media Source, live | Yes, named if the page says so | No | No single file |
+| Camera, call, canvas | Yes | No | Not a file |
+| Protected, saving turned off, signed links | Yes | No | Refused on purpose |
+| Anything in Incognito | Yes | No | Chrome would list it in the ordinary profile |
+
+### Large files
+
+The page reads, the hidden page writes to disk, Chrome copies from there. [ADR-045](../DECISIONS.md#adr-045--a-file-waits-on-the-extensions-disk-not-in-the-pages-memory)
+
+| | Observed |
+| --- | --- |
+| 1,000 MB | 37 s from the click to the finished file, from a server on the same machine. **112 MB** more memory at most, over all processes of the browser. Same hash |
+| 300 MB | About 11 s. Same hash, 10 of 10 |
+| 20 MB, 100 times in a row | 100 of 100 arrived, 0.7 s each, no slower at the end |
+| 360 MB at 1 MB a second, no Alloy view on the download | Arrived after 361 s. Chrome's five-minute limit for one request does not apply, because no request stays open |
+| Cancel, tab closed, worker stopped | The read ends, the temporary file is gone, the hidden page closes, and the next save works |
+| Volume control stopped during a save, and the other way round | Neither ends the other |
+
+- The limit is now 2 GiB. It was not tried at that size. 1,000 MB is the largest file that was saved.
+- Alloy asks for twice the file's size in free space, when the size is known.
+- The first version sometimes refused a file with “Alloy could not do that”. One read from the network can bring more than a megabyte at once, and such a message was over the limit for one piece. 100 saves in a row found it. Pieces are cut to size now.
+
+### Only the sound
+
+| | |
+| --- | --- |
+| Input | MP4 and QuickTime with an index, AAC, ALAC or MP3 inside |
+| Output | M4A with the same compressed sound |
+| Conversion | None. ffmpeg finds identical packets and identical samples before and after, for six files, one of them with sound that starts late |
+| In Chrome | `decodeAudioData` gives the same samples for both. No picture in the result |
+| Time | 3 to 12 ms for files of six seconds in Node. A 300 MB film takes as long as saving it, because the file is read first |
+| Memory | The index, at most 48 MB, and none of the media |
+| Package | 10 KB of source of our own, no dependency |
+| Systems | Plain JavaScript and Blob, nothing newer than Chrome 116. Run on Linux only so far |
+| Refused | Fragmented files, uncompressed or protected sound, several sample descriptions, media in another file, WebM |
+
+300 randomly damaged files were refused or stayed within their bounds.
+
+## Advanced processing
+
+[ADR-047](../DECISIONS.md#adr-047--advanced-processing-revisited) has the proposals. The lab of [M6](ALLOY-M6.md#advanced-processing) still holds, and nothing about HLS, DASH or conversion was measured again.
+
+| | Can it be done | What stands against it | In this build |
+| --- | --- | --- | --- |
+| DLD-009 HLS | Yes for unprotected fMP4. With DLD-014 for MPEG-TS | A playlist does not say what may be kept | No |
+| DLD-010 DASH | Yes, with sound and picture joined | The same | No |
+| DLD-011 Only the sound | Yes | Approval is open | **Yes**, MP4 and QuickTime |
+| DLD-012 Conversion | Yes, slowly | Size and license, or differences between systems | No |
+| DLD-014 Remuxing | Yes | No use of its own | Only within DLD-011 |
+
+What M6 still lacked for long streams, writing to disk with bounded memory, exists now.
+
+## Queue
+
+| Audited | Result |
+| --- | --- |
+| Order, one at a time, 25 waiting, one place for a double request | As in M6 |
+| Cancel while waiting, reading, handing over | Works. A cancelled read now also deletes what was on disk |
+| Retry | A new request in every way. It keeps whether the whole file or its sound was meant |
+| Permission withdrawn | Ends the read and empties the line |
+| Player changed, tab moved on or closed | Refused at its turn, or ended at once. The next file goes on |
+| Worker stopped | Nothing starts again by itself. The temporary file is found and deleted |
+| Late events of Chrome | Ignored unless the record is still open and the start time matches |
+| Progress | Bytes that are on disk, then Chrome's own. A slow site shows some after a quarter of a second |
+| One failure | Does not hold up the others |
+
+A view that asked for a file gets its answer after 20 seconds at most. After that the record tells how it went.

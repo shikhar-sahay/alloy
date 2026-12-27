@@ -21,10 +21,10 @@ const only = () => {
   if (!record) throw new Error('No record');
   return record;
 };
-const settled = (check: () => void) => vi.waitFor(check, { timeout: 1000, interval: 5 });
+const settled = (check: () => void | Promise<void>) => vi.waitFor(check, { timeout: 1000, interval: 5 });
 const target = { tabId: 1, documentId: 'D1-0', mediaId: 'm1' };
 const start = (name: string | null = 'Film', change = {}) =>
-  fake.send('download.start', { target: { ...target, ...change }, fileId: 'f1', name });
+  fake.send('download.start', { target: { ...target, ...change }, fileId: 'f1', name, part: 'whole' });
 const DONE: Partial<FakeItem> = {
   state: 'complete',
   bytesReceived: 1000,
@@ -34,7 +34,7 @@ const DONE: Partial<FakeItem> = {
 beforeEach(async () => {
   fake = createChrome();
   vi.stubGlobal('chrome', fake.chrome);
-  file = { ok: true, url: 'blob:https://site1.test/owned-fixture', format: 'mp4' };
+  file = { ok: true, format: 'mp4' };
   confirm = true;
   fake.grant(['https://*/*', 'http://*/*']);
   fake.answer((_, args) => (args.length === 4 ? file : args.length === 3 ? confirm : null));
@@ -65,7 +65,7 @@ test('without the permission nothing is asked of Chrome', async () => {
 test('Chrome decides when a file is saved', async () => {
   expect(await start()).toMatchObject({ ok: true });
   expect(fake.downloads.download).toHaveBeenCalledWith({
-    url: 'blob:https://site1.test/owned-fixture',
+    url: expect.stringMatching(/^blob:chrome-extension:\/\/alloytest\/[\w-]{36}$/) as string,
     filename: 'Film.mp4',
     conflictAction: 'uniquify',
   });
@@ -85,7 +85,7 @@ test('no address reaches shared state or disk', async () => {
   await start();
   fake.progress(1, DONE);
   await settled(() => expect(only().status).toBe('completed'));
-  expect(JSON.stringify([state(), fake.local.data])).not.toMatch(/owned-fixture|blob:/);
+  expect(JSON.stringify([state(), fake.local.data])).not.toMatch(/clip\.mp4|blob:/);
   expect(JSON.stringify(fake.local.data)).not.toContain('site1');
 });
 
@@ -104,9 +104,8 @@ test('the page is asked again when saving starts, and its answer is judged again
   for (const [answer, code] of [
     [null, 'stale-target'],
     [{ url: 'https://site1.test/clip.mp4' }, 'stale-target'],
-    [{ ok: true, url: 'blob:https://unrelated.test/1', format: 'mp4' }, 'not-eligible'],
-    [{ ok: true, url: 'file:///media/sample.mp4', format: 'mp4' }, 'not-eligible'],
-    [{ ok: true, url: 'https://site1.test/clip.mp4', format: 'mp4' }, 'not-eligible'],
+    [{ ok: true, url: 'https://site1.test/clip.mp4', format: 'mp4' }, 'stale-target'],
+    [{ ok: true, format: 'exe' }, 'stale-target'],
     [{ ok: false, code: 'not-eligible' }, 'not-eligible'],
   ] as const) {
     file = answer;
@@ -131,8 +130,8 @@ test('a changed target after the read never reaches Chrome', async () => {
 });
 
 test.each([
-  ['a redirect to another site', { finalUrl: 'https://elsewhere.test/clip.mp4' }, 'left-scope'],
-  ['a redirect that drops encryption', { finalUrl: 'http://site1.test/clip.mp4' }, 'left-scope'],
+  ['another address than the one handed over', { finalUrl: 'https://elsewhere.test/clip.mp4' }, 'left-scope'],
+  ['a file a page made', { finalUrl: 'blob:https://site1.test/1' }, 'left-scope'],
   ['a page in place of a video', { mime: 'text/html', filename: '/d/Film.html' }, 'wrong-type'],
 ])('%s is stopped', async (_, next, code) => {
   fake.downloadFaults.next = next;
@@ -162,7 +161,7 @@ test('cancelling works at every moment, including before Chrome has answered', a
   await start();
   await fake.send('download.cancel', { key: only().key });
   expect(only().status).toBe('cancelled');
-  await fake.send('download.clear', { key: null });
+  await fake.send('download.clear', { keys: null });
 
   let release: () => void = () => undefined;
   fake.downloadFaults.hold = new Promise((resolve) => (release = resolve));
@@ -260,7 +259,7 @@ test('the list is kept only on request, and clearing it touches neither files no
   await fake.send('state.refresh');
   expect(only()).toMatchObject({ name: 'Film.mp4', status: 'completed' });
 
-  await fake.send('download.clear', { key: only().key });
+  await fake.send('download.clear', { keys: [only().key] });
   expect(records()).toEqual([]);
   expect(fake.local.data.downloads).toMatchObject({ items: [] });
   await fake.send('state.refresh');
@@ -284,7 +283,86 @@ test('turning the kept list off, or resetting settings, deletes it at once', asy
 
 test('clearing leaves a running download in the list', async () => {
   await start();
-  await fake.send('download.clear', { key: null });
-  await fake.send('download.clear', { key: only().key });
+  await fake.send('download.clear', { keys: null });
+  await fake.send('download.clear', { keys: [only().key] });
   expect(only().status).toBe('in-progress');
+});
+
+test('a file is on disk only while it is being saved, and the hidden page goes with it', async () => {
+  await start();
+  expect([...fake.shelf]).toEqual([only().key]);
+  expect(fake.audio()).not.toBeNull();
+  fake.progress(1, DONE);
+  await settled(() => expect(only().status).toBe('completed'));
+  await settled(() => expect(fake.audio()).toBeNull());
+
+  // The same after a failure, after giving up, and for a worker that finds Chrome done.
+  confirm = false;
+  await start();
+  await settled(() => expect(fake.audio()).toBeNull());
+  confirm = true;
+  await start();
+  await fake.send('download.cancel', { key: records()[0]?.key });
+  await settled(() => expect(fake.audio()).toBeNull());
+  await start();
+  await startWorker();
+  Object.assign(fake.items[2] ?? {}, DONE);
+  await fake.send('state.refresh');
+  expect(records()[0]?.status).toBe('completed');
+  await settled(() => expect(fake.audio()).toBeNull());
+});
+
+test('saving and volume control share the hidden page without closing it on each other', async () => {
+  fake.addTab(2, { invoked: true });
+  expect(await fake.send('capture.start', { tabId: 2 })).toMatchObject({ ok: true });
+  await start();
+  await fake.send('capture.stop', { tabId: 2 });
+  expect(fake.shelf.size).toBe(1);
+  await fake.send('capture.start', { tabId: 2 });
+  fake.progress(1, DONE);
+  await settled(() => expect(fake.shelf.size).toBe(0));
+  expect(fake.audio()?.has(2)).toBe(true);
+  await fake.send('capture.stop', { tabId: 2 });
+  await settled(() => expect(fake.audio()).toBeNull());
+});
+
+test('only the sound, as a job of its own next to the whole film', async () => {
+  await start();
+  const reply = await fake.send('download.start', { target, fileId: 'f1', name: 'Film', part: 'sound' });
+  expect(reply).toMatchObject({ ok: true });
+  expect(records()[0]).toMatchObject({ name: 'Film.m4a', format: 'm4a', status: 'in-progress' });
+  expect(records()).toHaveLength(2);
+  // A second try is for the sound as well.
+  file = { ok: false, code: 'file-network' };
+  await fake.send('download.cancel', { key: records()[0]?.key });
+  await fake.send('download.start', { target, fileId: 'f1', name: 'Film', part: 'sound' });
+  expect(records()[0]).toMatchObject({ status: 'failed', format: 'm4a' });
+  file = { ok: true, format: 'mp4' };
+  expect(await fake.send('download.retry', { key: records()[0]?.key })).toMatchObject({ ok: true });
+  expect(records()[0]).toMatchObject({ name: 'Film.m4a', format: 'm4a', status: 'in-progress' });
+});
+
+test('a lost hidden page ends the read, instead of waiting for ever', async () => {
+  let answer: (value: unknown) => void = () => undefined;
+  file = new Promise((resolve) => (answer = resolve));
+  const reply = start();
+  await settled(() => expect(only().status).toBe('preparing'));
+  fake.loseAudioPage();
+  answer({ ok: true, format: 'mp4' });
+  await settled(async () => {
+    await fake.send('download.refresh');
+    expect(only()).toMatchObject({ status: 'failed', error: 'file-network' });
+  });
+  expect(await reply).toMatchObject({ ok: true });
+  expect(fake.items).toEqual([]);
+});
+
+test('news about files comes from the hidden page alone', async () => {
+  for (const from of ['popup.html', 'sidepanel.html'])
+    expect(await fake.send('file.arrived', { key: 'x', code: null }, from)).toMatchObject({
+      code: 'not-allowed',
+    });
+  expect(await fake.send('file.arrived', { key: 'x', code: 'nonsense' }, 'offscreen.html')).toMatchObject({
+    code: 'invalid-message',
+  });
 });

@@ -20,8 +20,8 @@ const statuses = () => [...state().downloads].reverse().map((d) => `${d.name} ${
 const settled = (check: () => void) => vi.waitFor(check, { timeout: 1000, interval: 5 });
 const target = (n: number) => ({ tabId: 1, documentId: 'D1-0', mediaId: `m${n}` });
 const ask = (n: number) =>
-  fake.send('download.start', { target: target(n), fileId: 'f1', name: `Film ${n}` });
-const file = { ok: true, url: 'blob:https://site1.test/file', format: 'mp4' };
+  fake.send('download.start', { target: target(n), fileId: 'f1', name: `Film ${n}`, part: 'whole' });
+const file = { ok: true, format: 'mp4' };
 const finish = async (n: number, answer: unknown = file) => {
   await settled(() => expect(reads.length).toBeGreaterThanOrEqual(n));
   reads[n - 1]?.finish(answer);
@@ -85,7 +85,7 @@ test('one failure does not hold up the rest, and stands in the list with its rea
   for (const n of [2, 3, 4]) await ask(n);
   await finish(1, { ok: false, code: 'file-network' });
   await finish(2, null);
-  await finish(3, { ok: true, url: 'https://site1.test/clip.mp4', format: 'mp4' });
+  await finish(3, { ok: false, code: 'not-eligible' });
   await finish(4);
   await settled(() => expect(statuses()[3]).toBe('Film 4.mp4 in-progress'));
   expect([...state().downloads].reverse().map((d) => d.error)).toEqual([

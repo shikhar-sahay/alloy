@@ -3,20 +3,37 @@
   <meta charset="utf-8" />
   <title>Harbour film</title>
   <h1>Files</h1>
-  <!-- ?src=address picks another file, and ?type= declares one. -->
+  <!-- ?src=address picks another file, ?type= declares one, ?audio plays it as sound, ?versions lists several. -->
   <video id="clip" width="240" muted loop controls></video>
   <script type="module">
     const wanted = new URLSearchParams(location.search);
-    const video = document.querySelector('#clip');
-    const add = (src, type) => {
+    let video = document.querySelector('#clip');
+    if (wanted.has('audio')) {
+      const audio = Object.assign(document.createElement('audio'), {
+        id: 'clip',
+        controls: true,
+        loop: true,
+      });
+      video.replaceWith(audio);
+      video = audio;
+    }
+    const add = (src, type, marks = {}) => {
       const source = document.createElement('source');
       source.src = src;
       if (type) source.type = type;
+      for (const [name, value] of Object.entries(marks)) source.setAttribute(name, value);
       video.append(source);
     };
     if (wanted.has('both')) {
       add('media/clip.mp4', 'video/mp4');
       add('media/clip.webm', 'video/webm');
+    } else if (wanted.has('versions')) {
+      // The first plays. The others are a labelled one, one of another site, a stream and a personal link.
+      add('media/clip.mp4', 'video/mp4', { label: 'High' });
+      add('media/frames24.mp4', 'video/mp4', { size: '720' });
+      add('http://127.0.0.1:8982/media/clip.webm', 'video/webm', { label: 'Elsewhere' });
+      add('media/live.m3u8', 'application/x-mpegurl');
+      add('media/clip.webm?token=abc', 'video/webm');
     } else if (wanted.has('type')) {
       add(wanted.get('src'), wanted.get('type'));
     } else {

@@ -455,7 +455,7 @@ Run a headed subset on Windows with an isolated profile and no system-audio capt
 
 ### ADR-039 — Five separate answers on advanced processing
 
-- **Status** Proposed. **Needs maintainer approval**
+- **Status** Superseded by [ADR-047](#adr-047--advanced-processing-revisited). DLD-011 was taken up by [ADR-046](#adr-046--the-sound-of-a-file-copied-and-not-converted)
 - **Date** 2026-12-27
 - **Context** F-SEG asked for a decision on each path, from policy, specifications and measurements.
 
@@ -516,3 +516,58 @@ Run a headed subset on Windows with an isolated profile and no system-audio capt
 - **Consequences** A site that uses the same key loses it while a video is in view, if it listens anywhere below the window. A listener the site put on the window before Alloy arrived still hears it. The letters mean other things inside Alloy's own views, where R repeats and S sets a bookmark.
 - **Evidence** `speed.spec.ts`, `speed.test.ts`
 - **Reconsider when** Reports name a site whose own keys matter more. Per-site exceptions belong to CFG-002
+
+### ADR-044 — Detected media is a list of what players report, with more formats and versions
+
+- **Status** Accepted for M6.5 on the owner's request. The wider eligibility **needs maintainer approval**, because ADR-019 allowed MP4 and WebM of the loaded file only
+- **Date** 2026-12-28
+- **Context** The owner wants one place that shows video, audio, streams and subtitles, with formats and versions to choose from.
+- **Options considered** Watch the network of every tab, as many download extensions do. Search the page for addresses. Or list what the players on the page tell of.
+- **Decision** The third. A resource is there because a `<video>` or `<audio>` element or its text track reported it, or because the page lists a `<source>` in that same player. Categories are Video, Audio, Streaming media and Subtitles. What is not known is shown as not known. A page's own word for a version, such as 720p, is shown as the page's word. Being listed is not being allowed: each resource carries its own answer and reason.
+- **Formats** MP4, WebM, QuickTime, Matroska, MP3, M4A, AAC, Ogg, FLAC, WAV and WebM audio. Each needs a declared or served type of its own, a fitting name if there is one, and fitting first bytes. `application/octet-stream` is refused, as before.
+- **Versions** Other `<source>` files of the same player on the same origin, under every rule of ADR-019. ADR-019 had left them out.
+- **Kept** Same origin as the page, no credentials, no redirects, no signed links, nothing protected, nothing where the site turned saving off, nothing from Incognito.
+- **Rationale** Watching the network needs `webRequest` and access to all sites, sees what people do there, and finds addresses without telling whether they may be kept.
+- **Consequences** Media from another host than the page is listed and refused. On most large sites that is all of it. See ADR-047 for what could change that.
+- **Evidence** `resources.test.ts`, `downloads.test.ts`, `formats.spec.ts`. [Matrix](findings/ALLOY-M6.5.md#formats)
+- **Reconsider when** The maintainers answer the open question in ADR-047
+
+### ADR-045 — A file waits on the extension's disk, not in the page's memory
+
+- **Status** Accepted for M6.5. Replaces the 64 MiB Blob of ADR-019. The new limit of 2 GiB is open to maintainer review
+- **Date** 2026-12-28
+- **Context** The page held the whole file until Chrome had it. That is why the limit was 64 MiB.
+- **Options considered** Raise the limit. Build a Blob from many small ones, which moves the memory to the browser process. Write to the page's own private file system, which the site can see. Or send the bytes to the extension and write them to its private file system.
+- **Decision** The last. The page agent still reads, with the same request as before. It sends pieces of a megabyte over a port to the hidden page and waits for each to be written. The hidden page checks who is sending, the order, the length and the first bytes. Chrome gets a Blob address made from the file on disk. The file is deleted when the download ends, fails or is cancelled, when a new worker finds nobody waiting for it, and when Chrome starts.
+- **Consequences** The hidden page now serves sound and files, so one class decides when it opens and closes. The disk needs room for the file twice for a moment. Chrome's own record shows an address of Alloy's instead of the site's. No new permission: the `offscreen` permission was there.
+- **Evidence** [Measurements](findings/ALLOY-M6.5.md#large-files): 1 GB in 37 s with 112 MB more memory at most. `formats.spec.ts` compares hashes and looks for leftovers after cancel, a closed tab and a stopped worker
+- **Reconsider when** Someone needs more than 2 GiB, or pausing and resuming
+
+### ADR-046 — The sound of a file, copied and not converted
+
+- **Status** Accepted for M6.5 within what ADR-039 proposed. **Needs maintainer approval** as the first advanced processing in the product
+- **Date** 2026-12-28
+- **Options considered** ffmpeg.wasm, 34.7 MB under the GPL. mediabunny, 0.77 MB under the MPL. Or a small writer of our own for the one case that needs no conversion.
+- **Decision** Our own, `core/mp4.ts`. It reads the index of an MP4 or QuickTime file, writes a new one for the first sound track, and refers to the compressed sound by position. Nothing is decoded. It takes AAC, ALAC and MP3 inside such files. Fragmented files, uncompressed or protected sound and WebM are refused with a reason.
+- **Where** A player's file that may be saved whole, and a file the user picks on their own computer. The second involves no site and no permission.
+- **Consequences** No dependency. The index is untrusted, so every position is checked against the file.
+- **Evidence** `mp4.test.ts` with lying and randomly damaged files. ffmpeg finds the same packets and the same samples on both sides. Chrome decodes both to the same samples in `formats.spec.ts`
+- **Reconsider when** WebM or fragmented files are asked for often
+
+### ADR-047 — Advanced processing, revisited
+
+- **Status** Proposed. **Needs maintainer approval**
+- **Date** 2026-12-28
+- **Context** The owner calls downloading a core priority and asked for ADR-039 to be looked at again.
+
+| Path | Proposal |
+| --- | --- |
+| DLD-011 Audio-only export | Done for MP4 and QuickTime, [ADR-046](#adr-046--the-sound-of-a-file-copied-and-not-converted) |
+| DLD-014 Remuxing | Only what DLD-011 needs. A general remuxer has no use of its own while Chrome plays all formats Alloy saves |
+| DLD-009 HLS | Not in the product. Technically possible for unprotected streams, as the lab showed. What is missing is a way to know that the user may keep one |
+| DLD-010 DASH | The same, and it needs picture and sound joined |
+| DLD-012 Conversion | Not in the product. 34.7 MB and the GPL, or WebCodecs with different results on each system |
+
+- **An authorization model that could work** A stream may be saved if the user supplies the address of its playlist themselves, the playlist and all segments answer without credentials, on one origin, with a permissive CORS answer, without keys, and with an end. Alloy would never look for playlists on pages. This needs a policy review before any code.
+- **Files from another host** The same question in its simplest form. Many sites play plain files from a media host of their own. If that host answers `Access-Control-Allow-Origin: *`, any page may read the file without credentials, and so could Alloy without new permissions. That would help more people than HLS. It widens ADR-019, so it is not in this build.
+- **Reconsider when** The maintainers decide on either

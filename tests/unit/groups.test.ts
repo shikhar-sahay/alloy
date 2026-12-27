@@ -66,12 +66,13 @@ test('activity is the reported state, in one word', () => {
 });
 
 test('saving is refused in Incognito, and otherwise explained by what the page reported', () => {
-  const files = [{ fileId: 'f1', format: 'mp4' as const, width: 2, height: 2 }];
+  const files = [{ fileId: 'f1', format: 'mp4' as const, current: true, label: null, width: 2, height: 2 }];
   const can = (change: Partial<ElementState>, incognito = false) =>
     listSources(state({ tabs: [tab(1, { incognito, frames: [frame([element(change)])] })] }))[0]?.players[0]
       ?.can.save;
-  expect(can({ saving: { block: null, files } })?.status).toBe('supported');
-  expect(can({ saving: { block: null, files } }, true)?.reason).toMatch(/Incognito/);
-  expect(can({ saving: { block: 'protected', files: [] } })?.reason).toMatch(/protected/);
-  expect(can({ saving: { block: null, files: [] } })?.status).toBe('unavailable');
+  expect(can({ saving: { block: null, stream: null, files } })?.status).toBe('supported');
+  expect(can({ saving: { block: null, stream: null, files } }, true)?.reason).toMatch(/Incognito/);
+  expect(can({ saving: { block: 'protected', stream: null, files: [] } })?.reason).toMatch(/protected/);
+  expect(can({ saving: { block: null, stream: null, files: [] } })?.status).toBe('unavailable');
+  expect(can({ saving: { block: 'stream', stream: 'hls', files: [] } })?.reason).toMatch(/HLS/);
 });

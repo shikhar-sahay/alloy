@@ -11,7 +11,7 @@ import {
   type MediaTarget,
   type TabState,
 } from '../core/model.ts';
-import { isFileProgress, isStagedFile } from '../core/downloads.ts';
+import { isFileFacts, isPicture, isStagedFile, type FileFacts } from '../core/downloads.ts';
 import { isPlaying } from '../core/sources.ts';
 import { isRecord, oneOf, type Checked } from '../core/validate.ts';
 import type { Adjustment, AgentApi } from '../content/agent.ts';
@@ -302,17 +302,32 @@ export class TabRegistry {
     return file;
   }
 
-  async fileProgress(target: MediaTarget, key: string) {
+  /** Null if the player or the file is gone, or the site gives no answer. */
+  async fileFacts(target: MediaTarget, fileId: string): Promise<FileFacts | null> {
     const [sample] = await chrome.scripting
       .executeScript({
         target: { tabId: target.tabId, documentIds: [target.documentId] },
-        func: (key: string) => (globalThis as PageGlobal).alloyAgentApi?.fileProgress(key) ?? null,
-        args: [key],
+        func: (mediaId: string, fileId: string) =>
+          (globalThis as PageGlobal).alloyAgentApi?.fileFacts(mediaId, fileId) ?? null,
+        args: [target.mediaId, fileId],
       })
       .catch(() => []);
-    return isFileProgress(sample?.result) ? sample.result : null;
+    return isFileFacts(sample?.result) ? sample.result : null;
   }
-
+  /** A still from a tab that is not Incognito, or null. */
+  async picture(target: MediaTarget): Promise<string | null> {
+    const tab = await chrome.tabs.get(target.tabId).catch(() => null);
+    if (tab?.incognito !== false) return null;
+    const [sample] = await chrome.scripting
+      .executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: (mediaId: string) => (globalThis as PageGlobal).alloyAgentApi?.picture(mediaId) ?? null,
+        args: [target.mediaId],
+      })
+      .catch(() => []);
+    const picture: unknown = sample?.result;
+    return isPicture(picture) && picture?.startsWith('data:image/jpeg;base64,') ? picture : null;
+  }
   async confirmFile(target: MediaTarget, fileId: string, key: string): Promise<void> {
     const [sample] = await chrome.scripting
       .executeScript({

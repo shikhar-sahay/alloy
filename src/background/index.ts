@@ -8,9 +8,11 @@ import { nowPlaying, listSources } from '../core/sources.ts';
 import { followBadges, showCaptureBadge } from './badge.ts';
 import { CaptureCoordinator } from './capture.ts';
 import { DownloadCoordinator } from './downloads.ts';
+import { FileDesk } from './files.ts';
 import { FocusCoordinator } from './focus.ts';
 import { FloatingWindow } from './floating.ts';
 import { GroupCoordinator } from './groups.ts';
+import { OffscreenPage } from './offscreen.ts';
 import { PlaybackCoordinator } from './playback.ts';
 import { Preferences } from './preferences.ts';
 import { StateStore } from './store.ts';
@@ -20,10 +22,12 @@ import { TextCoordinator } from './text.ts';
 const store = new StateStore();
 const preferences = new Preferences();
 const tabs = new TabRegistry(store);
-const capture = new CaptureCoordinator(store, preferences);
+const page = new OffscreenPage(store);
+const capture = new CaptureCoordinator(store, preferences, page);
 const focus = new FocusCoordinator(store, preferences, capture);
 const groups = new GroupCoordinator(store, tabs, capture);
-const downloads = new DownloadCoordinator(store, tabs, preferences);
+const files = new FileDesk(page, store);
+const downloads = new DownloadCoordinator(store, tabs, preferences, files);
 const playback = new PlaybackCoordinator(store, tabs, preferences);
 const texts = new TextCoordinator(store, tabs, preferences);
 const floating = new FloatingWindow();
@@ -109,12 +113,14 @@ serve('worker', {
     texts.export(target, trackId, revision, format, offset),
   'group.playback': ({ action, targets }) => groups.playback(action, targets),
   'group.mute': ({ tabIds, muted }) => groups.mute(tabIds, muted),
-  'download.start': ({ target, fileId, name }) => downloads.start(target, fileId, name),
+  'download.start': (wish) => downloads.start(wish),
+  'download.facts': ({ target, fileId }) => tabs.fileFacts(target, fileId),
+  'media.picture': ({ target }) => tabs.picture(target),
   'download.retry': ({ key }) => downloads.retry(key),
   'download.refresh': () => downloads.refresh(),
   'download.cancel': ({ key }) => downloads.cancel(key),
   'download.show': ({ key }) => downloads.show(key),
-  'download.clear': ({ key }) => downloads.clear(key),
+  'download.clear': ({ keys }) => downloads.clear(keys),
   'settings.update': async (patch) => {
     const settings = await preferences.update(patch);
     if (patch.masterVolume !== undefined || patch.masterSound || patch.fadeSeconds !== undefined)
@@ -139,6 +145,7 @@ serve('worker', {
   },
   // The audio page has already let go. What it still holds decides, so late news cannot end a new session.
   'audio.ended': () => capture.reconcile(),
+  'file.arrived': ({ key, code }) => files.settle(key, code),
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
@@ -211,7 +218,11 @@ chrome.permissions.onRemoved.addListener(() => {
   );
 });
 chrome.runtime.onInstalled.addListener(() => {
+  inBackground(files.sweep());
   inBackground(preferences.migratePlayback());
   accessChanged();
 });
-chrome.runtime.onStartup.addListener(accessChanged);
+chrome.runtime.onStartup.addListener(() => {
+  inBackground(files.sweep());
+  accessChanged();
+});

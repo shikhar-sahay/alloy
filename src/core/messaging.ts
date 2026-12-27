@@ -2,6 +2,7 @@
 import { AlloyError, ERROR_CODES, toAlloyError, type ErrorCode } from './errors.ts';
 import { isFrameReport, isMediaTarget, LIMITS, MEDIA_ACTIONS } from './model.ts';
 import { isLook, isRepeatRange, PROFILE_PARTS } from './playback.ts';
+import { FORMATS, PARTS } from './downloads.ts';
 import { isSettingsPatch } from './settings.ts';
 import {
   FADES,
@@ -110,21 +111,32 @@ export const workerContract = {
   'group.mute': request(UI, object({ tabIds: list(int, LIMITS.group), muted: bool })),
   'download.start': request(
     UI,
-    object({ target: isMediaTarget, fileId: text(20), name: nullable(text(LIMITS.text)) }),
+    object({
+      target: isMediaTarget,
+      fileId: text(20),
+      name: nullable(text(LIMITS.text)),
+      part: oneOf(PARTS),
+    }),
   ),
+  /** Size and frame rate of one file. The size takes a request to the site, so only when someone asks. */
+  'download.facts': request(UI, object({ target: isMediaTarget, fileId: text(20) })),
+  /** A small still of a player for a list. Goes to the view that asked and is kept nowhere. */
+  'media.picture': request(UI, object({ target: isMediaTarget })),
   /** Asks for a file again that did not arrive. Only while its player still holds it. */
   'download.retry': request(UI, object({ key: text(64) })),
   'download.refresh': request(UI, object({})),
   'download.cancel': request(UI, object({ key: text(64) })),
   'download.show': request(UI, object({ key: text(64) })),
-  /** One finished record, or all of them. Never a file, and never Chrome's own list. */
-  'download.clear': request(UI, object({ key: nullable(text(64)) })),
+  /** Finished records, by name, or all of them. Never a file, and never Chrome's own list. */
+  'download.clear': request(UI, object({ keys: nullable(list(text(64), 200)) })),
   'settings.update': request(UI, isSettingsPatch),
   'settings.reset': request(UI, object({})),
   'agent.report': request(['content'], isFrameReport),
   /** The user dragged the speed control of a page to another corner. */
   'agent.corner': request(['content'], object({ corner: oneOf(CORNERS) })),
   'audio.ended': request(['offscreen'], tab),
+  /** All of a file is on disk, or why it is not. */
+  'file.arrived': request(['offscreen'], object({ key: text(64), code: nullable(oneOf(ERROR_CODES)) })),
 };
 
 /** What the audio page knows about one managed tab. It reports the same back after a worker restart. */
@@ -151,6 +163,12 @@ export const offscreenContract = {
   'audio.duck': request(['worker'], object({ tabId: int, level: volume })),
   'audio.master': request(['worker'], isMix),
   'audio.list': request(['worker'], object({})),
+  /** One document may now send one file. */
+  'file.expect': request(['worker'], object({ key: text(64), tabId: int, documentId: text(100) })),
+  'file.progress': request(['worker'], object({ key: text(64) })),
+  'file.publish': request(['worker'], object({ key: text(64), format: oneOf(FORMATS), part: oneOf(PARTS) })),
+  /** Every file but these can go. */
+  'file.keep': request(['worker'], object({ keys: list(text(64), 200) })),
 };
 
 type Contract = Record<string, Request<never>>;

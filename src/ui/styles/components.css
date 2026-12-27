@@ -213,6 +213,105 @@
   color: var(--on-accent);
 }
 
+/* Detected media */
+.finder {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.finder input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control);
+  padding-inline: var(--s2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r1);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.category > summary {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  min-height: 28px;
+  margin-bottom: 6px;
+  border-radius: var(--r1);
+  cursor: pointer;
+}
+
+.category > summary::before {
+  width: 0;
+  height: 0;
+  margin-inline-start: 4px;
+  border-block: 4px solid transparent;
+  border-inline-start: 6px solid var(--text-2);
+  content: '';
+}
+
+.category[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.category > summary::-webkit-details-marker {
+  display: none;
+}
+
+.category .count {
+  color: var(--text-2);
+  font-size: var(--size-1);
+}
+
+.resource {
+  gap: 6px;
+}
+
+.still {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: var(--r1);
+  background: var(--raised);
+  color: var(--text-2);
+}
+
+.still img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.facts {
+  display: grid;
+  gap: 2px;
+}
+
+.facts > div {
+  display: flex;
+  gap: var(--s3);
+  justify-content: space-between;
+}
+
+.facts dt {
+  flex: none;
+  color: var(--text-2);
+}
+
+.facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
 /* One control for volume and boost. The mark is the original sound, and what goes past it has a color of its own. */
 .level-fader {
   flex: 1;
@@ -1193,7 +1292,6 @@ kbd {
 }
 
 .group-scope summary,
-.blocked summary,
 .file-options summary {
   width: fit-content;
   color: var(--text-2);
@@ -1268,17 +1366,15 @@ kbd {
   white-space: nowrap;
 }
 
-.blocked[open] summary {
-  margin-bottom: var(--s2);
-}
-
-.blocked .row {
-  gap: 2px;
-}
-
-.file-options[open] {
+.file-options .more {
   display: grid;
-  gap: var(--s1);
+  gap: 6px;
+  justify-items: start;
+  padding-top: var(--s2);
+}
+
+.file-options .more > :is(dl, input) {
+  width: 100%;
 }
 
 .file-options fieldset {

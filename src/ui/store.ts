@@ -10,7 +10,6 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { FILE_PHASE_TIMEOUT_MS } from '../core/downloads.ts';
 import { toAlloyError, type ErrorCode } from '../core/errors.ts';
 import { call, type Params, type RequestType } from '../core/messaging.ts';
 import type { AlloyState } from '../core/model.ts';
@@ -125,15 +124,13 @@ export function useAlloyValue(): Alloy {
       type === 'bookmark.open' || type === 'bookmark.select' ? ++bookmarkRequest.current : null;
     const current = () => generation === null || generation === bookmarkRequest.current;
     try {
-      // A file may take one phase to read and a second phase to hand off to Chrome.
+      // The worker answers for a file after 20 seconds at most, also if it is not done by then.
       const timeout =
-        type === 'download.start'
-          ? 2 * FILE_PHASE_TIMEOUT_MS + 20_000
-          : type === 'bookmark.open'
-            ? 30_000
-            : /^(group|download)\./.test(type)
-              ? 20_000
-              : undefined;
+        type === 'download.start' || type === 'download.retry' || type === 'bookmark.open'
+          ? 40_000
+          : /^(group|download)\./.test(type)
+            ? 20_000
+            : undefined;
       const value = await call('worker', type, params, timeout);
       if (current()) setError(null);
       return { value };

@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, release } from 'node:os';
 import type { TestInfo } from '@playwright/test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Processing } from '../../src/core/sound.ts';
+import { NEUTRAL, VOICE_BOOST, type Processing } from '../../src/core/sound.ts';
+import { DEFAULT_SPEED_OVERLAY } from '../../src/core/speed.ts';
 import { expect, test, type Alloy } from './support/alloy.ts';
 import { command, player, play, send } from './support/film.ts';
 
@@ -90,6 +91,24 @@ test('processor time and memory, by number of tabs and by feature', async ({ all
     // A cost measured without the feature would look very good.
     for (const s of await alloy.sessions()) expect(s.processing).toMatchObject(settings);
   };
+  const level = async (volume: number) => {
+    const ids = (await alloy.sessions()).map((s) => s.tabId);
+    await panel.evaluate(
+      async ({ all, volume }) => {
+        for (const tabId of all)
+          await chrome.runtime.sendMessage({ to: 'worker', type: 'tab.volume', params: { tabId, volume } });
+      },
+      { all: ids, volume },
+    );
+    expect((await alloy.sessions()).map((s) => s.volume)).toEqual(ids.map(() => volume));
+  };
+  await level(6);
+  results['4 managed, 600%'] = await cost();
+  await level(1);
+  await change(VOICE_BOOST.sound);
+  results['4 managed, Voice Boost'] = await cost();
+  await change(NEUTRAL);
+  results['4 managed, back to neutral'] = await cost();
   const bands = [3, 4, 3, 1, -1, -2, -3, -4];
   await change({ tone: { bass: 3, treble: -3, bands }, profile: null });
   results['4 managed, equalizer'] = await cost();
@@ -155,7 +174,12 @@ test.describe('playback tools', () => {
     recordRun(alloy, info, 'Local known-frame video, 160 by 90 pixels, six seconds', 10);
     await command(alloy, target, 'loop', 1);
     await play(tab);
-    results['whole video, six seconds, repeated by Chrome'] = await measure();
+    const overlay = (on: boolean) =>
+      send(alloy, 'settings.update', { speedOverlay: { ...DEFAULT_SPEED_OVERLAY, on } });
+    await overlay(false);
+    results['whole video, six seconds, repeated by Chrome, no speed control'] = await measure();
+    await overlay(true);
+    results['with the speed control on the video'] = await measure();
     await send(alloy, 'media.range', { target, range: { start: 1, end: 1.6, on: true } });
     const repeat = await measure();
     results['a part of 0.6 seconds, repeated by Alloy'] = repeat;

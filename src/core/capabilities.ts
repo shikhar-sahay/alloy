@@ -1,5 +1,5 @@
 // What can be done with a source, and if not, why. Views render these. They never guess.
-import type { SaveBlock } from './downloads.ts';
+import type { SaveBlock, Stream } from './downloads.ts';
 import {
   hasAllSites,
   type AlloyState,
@@ -73,21 +73,32 @@ export function elementCapabilities(e: ElementState): Record<ElementFeature, Cap
 
 const SAVE_REASONS: Record<SaveBlock, [Exclude<Status, 'supported'>, string]> = {
   nothing: ['unavailable', 'Nothing is loaded in this player'],
-  audio: ['unsupported', 'Alloy saves video files only'],
   loading: ['unavailable', 'This media is still loading'],
   live: ['unsupported', 'A live stream has no finished file'],
   stream: ['unsupported', 'The site streams this in pieces, so there is no single file'],
   segmented: ['unsupported', 'This is a playlist of short segments, not a single file'],
   protected: ['unsupported', 'This media is protected against copying'],
-  format: ['unsupported', 'Alloy could not confirm an MP4 or WebM file'],
+  format: ['unsupported', 'Alloy does not know this kind of file'],
   'private-link': ['unsupported', 'The link is personal or expires, so Alloy leaves it alone'],
   'site-disabled': ['unsupported', 'The site turned off saving for this player'],
-  'cross-origin-file': ['unsupported', 'The video comes from a different site, so Alloy cannot save it'],
+  'cross-origin-file': [
+    'unsupported',
+    'The file comes from a different site than the page, and Alloy leaves those alone',
+  ],
+};
+
+const STREAM_REASONS: Record<Stream, string> = {
+  hls: 'This is an HLS stream: a playlist of short segments, not a single file',
+  dash: 'This is a DASH stream: a list of short segments, not a single file',
+  live: 'This is live, so there is no finished file',
+  pieces: 'The site sends this in pieces, so there is no single file',
+  device: 'This comes from a call, a camera or another page element, not from a file',
 };
 
 /** Whether this player holds a file Alloy may save. Chrome's download permission is a separate question. */
 export function saveCapability(e: ElementState, tab: TabState): Capability {
   if (tab.incognito) return no('unsupported', 'Alloy does not save from Incognito tabs');
+  if (e.saving.stream) return no('unsupported', STREAM_REASONS[e.saving.stream]);
   if (e.saving.block) return no(...SAVE_REASONS[e.saving.block]);
   return e.saving.files.length > 0 ? yes : no(...SAVE_REASONS.nothing);
 }

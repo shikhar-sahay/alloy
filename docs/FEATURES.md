@@ -100,19 +100,20 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | PIP-004 · Shortcut | Tested | `background/index.ts` | media | None known |
 | PIP-006 · Floating controls | Tested | `floating/`, `background/floating.ts` | floating, surfaces, together | A window of its own for one tab at a time. Chrome does not let an extension keep it above other windows |
 | PIP-010 · Incompatible media handling | Tested | `core/capabilities.ts` | sources, floating | Covers sound, a player that turns it off, and a frame policy |
-| DLD-001 · Resource detection | Tested | `core/downloads.ts`, `content/files.ts` | downloads, portable | Discovery is passive and considers only the file the player loaded |
-| DLD-002 · Direct MP4 and WebM | Tested | `background/downloads.ts`, `content/files.ts` | downloads, portable | Same-origin files only, up to 64 MiB. The read omits credentials and refuses redirects |
-| DLD-003 · Formats and resolutions | Implemented | `content/files.ts`, `ui/components/download.tsx` | downloads, portable | The loaded file's format and resolution are verified. Selecting additional variants requires separate eligibility evidence |
+| DLD-001 · Resource detection | Tested | `core/resources.ts`, `core/downloads.ts`, `content/files.ts`, `sidepanel/Downloads.tsx` | resources, downloads, formats, portable | Lists what players report: files, versions, streams and text tracks. No network is watched and no page is searched. [ADR-044](DECISIONS.md#adr-044--detected-media-is-a-list-of-what-players-report-with-more-formats-and-versions) |
+| DLD-002 · Direct MP4 and WebM | Tested | `background/downloads.ts`, `content/files.ts`, `offscreen/files.ts` | downloads, formats, portable | Same-origin files only, up to 2 GiB, written to the extension's disk space on the way. The read omits credentials and refuses redirects. QuickTime, Matroska, MP3, M4A, AAC, Ogg, FLAC and WAV follow the same rules |
+| DLD-003 · Formats and resolutions | Tested | `core/downloads.ts`, `content/files.ts`, `ui/components/download.tsx` | downloads, formats | Versions are the `<source>` files of the same player. Resolution is known for the loaded one. For others the page's own label is shown as that. Size and frame rate only on request |
 | DLD-004 · Chrome download handoff | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Chrome's real prompt is answered in the test |
 | DLD-005 · Progress and status | Tested | `background/downloads.ts`, `core/downloads.ts` | downloads, lifecycle | Shows measured read bytes, then Chrome state. An interrupted file must be requested again |
-| DLD-006 · Download queue | Tested | `background/downloads.ts`, `core/downloads.ts`, `ui/components/download.tsx` | queue, downloads | First asked, first read, one at a time. 25 may wait. Nothing that waited starts after a worker restart |
+| DLD-006 · Download queue | Tested | `background/downloads.ts`, `core/downloads.ts`, `sidepanel/Downloads.tsx` | queue, downloads, formats | First asked, first read, one at a time. 25 may wait. Nothing that waited starts after a worker restart |
 | DLD-007 · Download history | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Kept after Chrome closes only on request. 100 entries, 30 days |
 | DLD-008 · File naming | Tested | `core/downloads.ts` | downloads | A name per file. No naming templates. Windows and macOS rules are unit-tested only |
+| DLD-011 · Audio-only export | Tested | `core/mp4.ts`, `offscreen/files.ts`, `sidepanel/Downloads.tsx` | mp4, formats | MP4 and QuickTime with AAC, ALAC or MP3, copied into M4A. Not from fragmented files or WebM. Also for a file on this computer. Awaits maintainer approval, [ADR-046](DECISIONS.md#adr-046--the-sound-of-a-file-copied-and-not-converted) |
 | DLD-013 · Unsupported explanations | Tested | `core/capabilities.ts`, `sidepanel/Downloads.tsx` | downloads | None known |
 | SUB-001 · Track detection | Tested | `content/text.ts`, `core/timedtext.ts` | subtitles, text | `<track>` elements and tracks made by scripts. Chrome does not expose tracks inside a media file |
 | SUB-002 · Available languages | Tested | `sidepanel/Subtitles.tsx` | subtitles | As the page declares them. Nothing is guessed |
 | SUB-003 · Track metadata | Tested | `content/text.ts`, `background/text.ts` | subtitles, text | SubRip carries the language in the file name only |
-| SUB-004 · VTT export | Tested | `core/timedtext.ts`, `background/text.ts` | subtitles, timedtext | Read back by Chrome's own parser. Comments, styles and regions are not kept |
+| SUB-004 · VTT export | Tested | `core/timedtext.ts`, `background/text.ts` | subtitles, timedtext, formats | Read back by Chrome's own parser. Comments, styles and regions are not kept |
 | SUB-005 · SRT export | Tested | `core/timedtext.ts`, `background/text.ts` | subtitles, timedtext | Read back by Alloy's parser. No other player has been tried |
 | SUB-006 · VTT and SRT conversion | Tested | `core/timedtext.ts`, `sidepanel/Subtitles.tsx` | subtitles, timedtext | [Losses](findings/ALLOY-M6.md#files) are named before saving |
 | SUB-007 · Synchronization | Tested | `content/overlay.ts`, `sidepanel/Subtitles.tsx` | subtitles, timedtext | Alloy's captions, transcript and files. The site's own captions are not shifted |
@@ -137,7 +138,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | CFG-011 · Reset all settings | Tested | `sidepanel/Settings.tsx`, `background/preferences.ts` | surfaces | Site access is removed separately |
 | CFG-013 · Permission management | Tested | `sidepanel/Settings.tsx` | worker, lifecycle | Removing site access is checked against the stand-in only |
 
-The other 82 features are Planned. One of them belongs to M4 and was looked into:
+The other 81 features are Planned. One of them belongs to M4 and was looked into:
 
 - **AUD-015 · Output device selection** Chrome shows an extension one blank device unless it holds microphone permission, and has no device picker. Alloy does not ask for the microphone, so sound follows the system's output. [ADR-026](DECISIONS.md#adr-026--no-output-device-selector-for-now)
 
@@ -272,12 +273,12 @@ Only accessible, authorized resources. Keep direct files, segmented streams, rem
 | DLD-006 | Download queue | Coordinate eligible queued jobs | Organize multiple downloads | Planned | M6 | DLD-005 | Discovery | Queued jobs start according to documented ordering, including interruption behavior. |
 | DLD-007 | Download history | Show Alloy-managed download records | Find prior Alloy activity | Planned | M3 | DLD-005, Privacy specification | Candidate | Users can view and clear Alloy records with browser history scope explained. |
 | DLD-008 | File naming | Apply validated naming preferences | Keep files recognizable and organized | Planned | M3 | DLD-004 | Candidate | Valid names apply and conflicting or unsafe names are handled predictably. |
-| DLD-009 | Unprotected HLS | Evaluate eligible authorized HLS stream processing | Save a supported segmented source | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | A policy-reviewed owned fixture is reconstructed with verified segment order and bounds. |
-| DLD-010 | Unprotected DASH | Evaluate eligible authorized DASH stream processing | Save another supported segmented format | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | A policy-reviewed owned fixture reconstructs supported representations and rejects excluded inputs. |
-| DLD-011 | Audio-only export | Export audio from authorized media | Keep a useful audio version | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | Supported authorized input yields playable audio of expected duration and no video. |
-| DLD-012 | Format conversion | Evaluate re-encoding of authorized media | Produce a usable target format | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | Approved conversion documents input and output formats, resource bounds, and verified playable outputs. |
+| DLD-009 | Unprotected HLS | Evaluate eligible authorized HLS stream processing | Save a supported segmented source | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.5.md#advanced-processing) proposed | A policy-reviewed owned fixture is reconstructed with verified segment order and bounds. |
+| DLD-010 | Unprotected DASH | Evaluate eligible authorized DASH stream processing | Save another supported segmented format | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.5.md#advanced-processing) proposed | A policy-reviewed owned fixture reconstructs supported representations and rejects excluded inputs. |
+| DLD-011 | Audio-only export | Export audio from authorized media | Keep a useful audio version | Exploratory | M6 follow-up | F-SEG | Validated for MP4, [measurements](findings/ALLOY-M6.5.md#only-the-sound) | Supported authorized input yields playable audio of expected duration and no video. |
+| DLD-012 | Format conversion | Evaluate re-encoding of authorized media | Produce a usable target format | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.5.md#advanced-processing) proposed | Approved conversion documents input and output formats, resource bounds, and verified playable outputs. |
 | DLD-013 | Unsupported explanations | Explain protected, inaccessible and unknown cases | Set accurate expectations | Core | M3 | F-DLD, INT-009 | Candidate | An excluded fixture offers an explanation without an export action. |
-| DLD-014 | Remuxing | Evaluate repackaging eligible tracks into a compatible container | Save an authorized resource in a usable container | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | An approved fixture produces playable synchronized output with the expected streams and measured resource bounds. |
+| DLD-014 | Remuxing | Evaluate repackaging eligible tracks into a compatible container | Save an authorized resource in a usable container | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.5.md#advanced-processing) proposed | An approved fixture produces playable synchronized output with the expected streams and measured resource bounds. |
 
 ## Subtitle Management
 

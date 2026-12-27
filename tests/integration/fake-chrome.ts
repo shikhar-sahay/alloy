@@ -1,6 +1,8 @@
 // A small stand-in for the Chrome APIs the worker uses, faithful to what M1 observed in the real browser.
 // It checks Alloy's own logic. It proves nothing about Chrome: tests/browser does that.
+import { isRecord } from '../../src/core/validate.ts';
 import { isChannelInfo, type ChannelInfo } from '../../src/core/messaging.ts';
+import { mimeOf, type Format } from '../../src/core/downloads.ts';
 import { vi } from 'vitest';
 
 interface FakeTab {
@@ -39,7 +41,14 @@ function area(initial: Record<string, unknown> = {}) {
 }
 
 /** Chrome's stand-in below plays the audio page too. */
-type OffscreenParams = ChannelInfo & { streamId?: string; level?: number };
+type OffscreenParams = ChannelInfo & {
+  streamId?: string;
+  level?: number;
+  key: string;
+  keys: string[];
+  format: Format;
+  part: string;
+};
 
 export const ID = 'alloytest';
 
@@ -69,6 +78,9 @@ export function createChrome() {
   const local = area();
   /** Streams held by the audio page, or null when there is no such page. */
   let audio: Map<number, ChannelInfo> | null = null;
+  /** Files the hidden page holds, and what the last one it handed out is. */
+  const shelf = new Set<string>();
+  let published: Format = 'mp4';
   /** The last master level, tone and fade the worker asked for. */
   let mix: unknown = null;
   const faults = {
@@ -164,6 +176,19 @@ export function createChrome() {
         if (type === 'audio.duck') c.duck = p.level ?? c.duck;
         break;
       }
+      case 'file.expect':
+        shelf.add(p.key);
+        break;
+      case 'file.progress':
+        return { ok: true, value: shelf.has(p.key) ? { received: 0, total: null } : null };
+      case 'file.publish':
+        published = p.part === 'sound' ? 'm4a' : p.format;
+        return shelf.has(p.key)
+          ? { ok: true, value: { url: `blob:chrome-extension://${ID}/${p.key}`, format: published } }
+          : { ok: false, code: 'file-network', detail: '' };
+      case 'file.keep':
+        for (const key of shelf) if (!p.keys.includes(key)) shelf.delete(key);
+        break;
       case 'audio.list':
         return { ok: true, value: [...audio.values()] };
     }
@@ -185,7 +210,7 @@ export function createChrome() {
         url,
         finalUrl: url,
         filename: `/home/user/Downloads/${filename}`,
-        mime: url.includes('.webm') ? 'video/webm' : 'video/mp4',
+        mime: mimeOf(published),
         state: 'in_progress',
         paused: false,
         danger: 'safe',
@@ -239,7 +264,7 @@ export function createChrome() {
               .then(() => offscreen(m.type, m.params)),
     },
     offscreen: {
-      Reason: { USER_MEDIA: 'USER_MEDIA' },
+      Reason: { USER_MEDIA: 'USER_MEDIA', BLOBS: 'BLOBS' },
       createDocument: () => {
         if (audio) return Promise.reject(new Error('Only a single offscreen document may be created.'));
         audio = new Map();
@@ -247,6 +272,7 @@ export function createChrome() {
       },
       closeDocument: () => {
         audio = null;
+        shelf.clear();
         return Promise.resolve();
       },
     },
@@ -303,7 +329,14 @@ export function createChrome() {
           if (!visible(need(target.tabId))) throw new Error('Cannot access contents of the page.');
           if (files) return [];
           const documentId = target.documentIds?.[0];
-          if (documentId) return [{ frameId: 0, documentId, result: await agent(target.tabId, args ?? []) }];
+          if (documentId) {
+            const result = await agent(target.tabId, args ?? []);
+            // Once a site has begun to send a file, all of it arrives on disk a moment later.
+            const key = String(args?.[2]);
+            if (args?.length === 4 && isRecord(result) && result.ok === true && shelf.has(key))
+              queueMicrotask(() => void tell('file.arrived', { key, code: null }));
+            return [{ frameId: 0, documentId, result }];
+          }
           return (reports.get(target.tabId) ?? []).map((result, i) => ({
             frameId: i,
             documentId: `D${target.tabId}-${i}`,
@@ -333,6 +366,14 @@ export function createChrome() {
     storage: { session, local },
   };
 
+  /** What the hidden page says to the worker. */
+  const tell = (type: string, params: unknown) =>
+    events.onMessage.emit(
+      { to: 'worker', type, params },
+      { id: ID, url: `chrome-extension://${ID}/offscreen.html` },
+      () => undefined,
+    );
+
   return {
     chrome,
     log,
@@ -349,7 +390,11 @@ export function createChrome() {
     /** Chrome ended the worker. Whatever it was listening to, it hears no more. */
     endWorker: () => Object.values(events).forEach((e) => e.clear()),
     mix: () => mix,
-    loseAudioPage: () => (audio = null),
+    loseAudioPage: () => {
+      audio = null;
+      shelf.clear();
+    },
+    shelf,
     badge: (tabId: number) => badges.get(tabId) ?? '',
     /** The user presses mute in Chrome's own tab menu. */
     userMute(id: number, muted: boolean) {
