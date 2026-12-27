@@ -15,6 +15,8 @@ import { isFileProgress, isStagedFile } from '../core/downloads.ts';
 import { isPlaying } from '../core/sources.ts';
 import { isRecord, oneOf, type Checked } from '../core/validate.ts';
 import type { Adjustment, AgentApi } from '../content/agent.ts';
+import { isCueSet, type CueSet } from '../core/timedtext.ts';
+import type { TextRequest } from '../content/text.ts';
 import type { StateStore } from './store.ts';
 
 export const AGENT_FILE = 'agent.js';
@@ -206,6 +208,26 @@ export class TabRegistry {
     if (changed !== null) return changed;
     void this.scan(target.tabId);
     throw new AlloyError('stale-target');
+  }
+
+  /** The same path for timed text. Cues are page data, so they are checked before anything uses them. */
+  async text(target: MediaTarget, request: TextRequest): Promise<CueSet | null> {
+    const [injection] = await chrome.scripting
+      .executeScript({
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        func: (mediaId: string, r: TextRequest) =>
+          (globalThis as PageGlobal).alloyAgentApi?.text(mediaId, r) ?? null,
+        args: [target.mediaId, request],
+      })
+      .catch(() => []);
+    if ((await this.settle(target, injection)) === null) {
+      void this.scan(target.tabId);
+      throw new AlloyError('stale-target');
+    }
+    const text: unknown = isRecord(injection?.result) ? injection.result.text : null;
+    if (text === null) return null;
+    if (!isCueSet(text)) throw new AlloyError('text-format');
+    return text;
   }
 
   /** Records what the page says after a command. Null if the page did not answer at all. */

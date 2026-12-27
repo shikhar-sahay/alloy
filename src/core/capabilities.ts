@@ -8,6 +8,8 @@ import {
   type TabState,
 } from './model.ts';
 
+import type { TrackInfo } from './timedtext.ts';
+
 export type Status =
   'supported' | 'unsupported' | 'permission-required' | 'activation-required' | 'unavailable' | 'error';
 
@@ -63,7 +65,9 @@ export function elementCapabilities(e: ElementState): Record<ElementFeature, Cap
           : e.pip === 'none'
             ? loading
             : yes,
-    subtitles: e.textTracks > 0 ? yes : no('unsupported', 'No accessible subtitles'),
+    subtitles: e.textTracks.some((t) => t.kind !== 'metadata')
+      ? yes
+      : no('unsupported', 'The browser has no text track for this player'),
   };
 }
 
@@ -86,6 +90,25 @@ export function saveCapability(e: ElementState, tab: TabState): Capability {
   if (tab.incognito) return no('unsupported', 'Alloy does not save from Incognito tabs');
   if (e.saving.block) return no(...SAVE_REASONS[e.saving.block]);
   return e.saving.files.length > 0 ? yes : no(...SAVE_REASONS.nothing);
+}
+
+/** Whether the words of one track can be read, and if not, why. */
+export function trackCapability(track: TrackInfo): Capability {
+  if (track.kind === 'metadata') return no('unsupported', 'This track holds data for the page, not text');
+  if (track.state === 'failed')
+    return no(
+      'error',
+      'Chrome could not load this track. The file is missing, is not WebVTT, or comes from a site that does not share it',
+    );
+  return track.state === 'ready' && track.cues === 0 ? no('unavailable', 'This track is empty') : yes;
+}
+
+/** Whether text of this player may be saved. Reading along is a separate question. */
+export function textExportCapability(e: ElementState, incognito: boolean): Capability {
+  if (incognito) return no('unsupported', 'Alloy does not save from Incognito tabs');
+  if (e.textBlock === 'protected') return no('unsupported', 'This media is protected against copying');
+  if (e.textBlock === 'site-disabled') return no('unsupported', 'The site turned off saving for this player');
+  return yes;
 }
 
 /** Whether a moment in this player can be found again later. */

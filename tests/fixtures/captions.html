@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Harbour film</title>
+<style>
+  body {
+    margin: 0;
+    background: #345;
+  }
+  video {
+    display: block;
+    width: 640px;
+    height: 360px;
+  }
+</style>
+<div id="player"><video src="media/frames24.mp4" preload="auto" playsinline></video></div>
+<h1>Harbour film</h1>
+<script>
+  // ?tracks=en,hi,de names files in captions/. A dash in front leaves out the language and the label.
+  const query = new URLSearchParams(location.search);
+  const video = document.querySelector('video');
+  const NAMES = { en: 'English', hi: 'हिन्दी', de: 'Deutsch' };
+  if (query.has('title')) document.title = query.get('title');
+  if (query.has('src')) video.src = `media/${query.get('src')}`;
+  function add(name, change = {}) {
+    const bare = name.startsWith('-');
+    const file = name.replace(/^-/, '');
+    const track = document.createElement('track');
+    track.kind = file === 'en' ? 'captions' : 'subtitles';
+    track.src = `captions/${file}.vtt`;
+    if (!bare) {
+      track.srclang = file;
+      track.label = NAMES[file] ?? file;
+    }
+    Object.assign(track, change);
+    video.append(track);
+    return track;
+  }
+  for (const name of (query.get('tracks') ?? 'en,hi,de').split(',')) if (name) add(name);
+  if (query.has('show')) video.textTracks[Number(query.get('show'))].mode = 'showing';
+</script>

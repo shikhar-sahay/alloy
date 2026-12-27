@@ -15,6 +15,7 @@ import { PlaybackCoordinator } from './playback.ts';
 import { Preferences } from './preferences.ts';
 import { StateStore } from './store.ts';
 import { TabRegistry } from './tabs.ts';
+import { TextCoordinator } from './text.ts';
 
 const store = new StateStore();
 const preferences = new Preferences();
@@ -24,6 +25,7 @@ const focus = new FocusCoordinator(store, preferences, capture);
 const groups = new GroupCoordinator(store, tabs, capture);
 const downloads = new DownloadCoordinator(store, tabs, preferences);
 const playback = new PlaybackCoordinator(store, tabs, preferences);
+const texts = new TextCoordinator(store, tabs, preferences);
 const floating = new FloatingWindow();
 downloads.listen();
 
@@ -99,6 +101,12 @@ serve('worker', {
   'bookmark.open': ({ id }) => playback.open(id),
   'bookmark.delete': ({ id }) => playback.delete(id),
   'floating.open': ({ tabId }) => floating.open(tabId),
+  'text.open': ({ target, trackId }) => texts.open(target, trackId),
+  'text.import': ({ target, name, cues }) => texts.import(target, name, cues),
+  'text.show': ({ target, trackId, offset, hidesSite }) => texts.show(target, trackId, offset, hidesSite),
+  'text.hide': ({ target }) => texts.hide(target),
+  'text.export': ({ target, trackId, revision, format, offset }) =>
+    texts.export(target, trackId, revision, format, offset),
   'group.playback': ({ action, targets }) => groups.playback(action, targets),
   'group.mute': ({ tabIds, muted }) => groups.mute(tabIds, muted),
   'download.start': ({ target, fileId, name }) => downloads.start(target, fileId, name),
@@ -111,12 +119,14 @@ serve('worker', {
     const settings = await preferences.update(patch);
     if (patch.masterVolume !== undefined || patch.masterSound || patch.fadeSeconds !== undefined)
       await capture.setMix(settings);
+    if (patch.captions) await texts.restyle(settings.captions);
     if (patch.duckLevel !== undefined) await focus.follow();
     if (patch.trackButtons !== undefined) await syncScripts();
     if (patch.keepDownloads !== undefined) await downloads.retentionChanged();
   },
   'settings.reset': async () => {
     const settings = await preferences.reset();
+    await texts.restyle(settings.captions);
     await capture.setMix(settings);
     await focus.follow();
     await syncScripts();

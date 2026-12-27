@@ -33,6 +33,9 @@ function typeOf(el: HTMLMediaElement, url: string): string | null {
   return entry?.contentType || null;
 }
 
+const refusesSaving = (el: HTMLMediaElement) =>
+  el.getAttribute('controlslist')?.toLowerCase().split(/\s+/).includes('nodownload') ?? false;
+
 export class FileFinder {
   private readonly encrypted = new WeakSet<HTMLMediaElement>();
   private readonly ids = new WeakMap<HTMLMediaElement, { url: string; id: string }>();
@@ -60,6 +63,12 @@ export class FileFinder {
     };
   }
 
+  /** The same two refusals, for text that belongs to the media. */
+  textBlock(el: HTMLMediaElement): ElementState['textBlock'] {
+    if (el.mediaKeys || this.encrypted.has(el)) return 'protected';
+    return refusesSaving(el) ? 'site-disabled' : null;
+  }
+
   private resolve(el: HTMLMediaElement, fileId: string): Found | null {
     const found = this.find(el);
     return typeof found !== 'string' && this.idOf(el, found.url) === fileId ? found : null;
@@ -76,8 +85,7 @@ export class FileFinder {
     // Until the player has read the file's header, a file name is only a claim.
     if (el.readyState === 0) return 'loading';
     if (!Number.isFinite(el.duration)) return 'live';
-    if (el.getAttribute('controlslist')?.toLowerCase().split(/\s+/).includes('nodownload'))
-      return 'site-disabled';
+    if (refusesSaving(el)) return 'site-disabled';
     if (current.url.origin !== location.origin) return 'cross-origin-file';
     return { url: current.url.href, format: current.format };
   }

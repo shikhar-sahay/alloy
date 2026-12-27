@@ -3,6 +3,7 @@ import { isSaving, isTracks, type DownloadRecord } from './downloads.ts';
 import { ERROR_CODES, type ErrorCode } from './errors.ts';
 import { isLook, isRepeatRange } from './playback.ts';
 import type { Processing } from './sound.ts';
+import { isLayer, isTrackInfo, TEXT_BLOCKS, TEXT_LIMITS } from './timedtext.ts';
 import {
   bool,
   finite,
@@ -54,7 +55,11 @@ export const isElementState = object({
   duration: nullable(finite),
   seekable: list(isSeekRange, MAX_SEEK_RANGES),
   pip: oneOf(['none', 'available', 'active', 'disabled']),
-  textTracks: int,
+  textTracks: list(isTrackInfo, TEXT_LIMITS.tracks),
+  /** Why text of this player may not be saved, or null. */
+  textBlock: nullable(oneOf(TEXT_BLOCKS)),
+  /** Alloy's own captions on this video. */
+  layer: nullable(isLayer),
   /** Which files the player offers for saving, or why there are none. */
   saving: isSaving,
 });

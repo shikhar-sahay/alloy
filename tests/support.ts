@@ -31,7 +31,9 @@ export const element = (change: Partial<ElementState> = {}): ElementState => ({
   duration: 100,
   seekable: [{ start: 0, end: 100 }],
   pip: 'none',
-  textTracks: 0,
+  textTracks: [],
+  textBlock: null,
+  layer: null,
   saving: { block: 'stream', files: [] },
   ...change,
 });

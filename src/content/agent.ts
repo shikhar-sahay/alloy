@@ -1,6 +1,6 @@
 // Runs inside web pages, in Chrome's isolated world. It watches audio and video elements, reports what it
-// sees, and acts only on the element it is told to. The one thing it changes on a page is the inline style of a
-// video whose picture the user adjusts, which picture.ts puts back.
+// sees, and acts only on the element it is told to. It changes two things on a page: the inline style of a video
+// whose picture the user adjusts, which picture.ts puts back, and captions of its own, which overlay.ts removes.
 import type { ErrorCode } from '../core/errors.ts';
 import {
   LIMITS,
@@ -13,13 +13,16 @@ import {
 } from '../core/model.ts';
 import { MIN_RANGE, type Look, type PlaybackProfile, type RepeatRange } from '../core/playback.ts';
 import { seekPosition } from '../core/sources.ts';
+import type { CueSet } from '../core/timedtext.ts';
 import { TRACK_EVENTS } from '../core/tracks.ts';
 import { isRecord } from '../core/validate.ts';
 import { FileFinder } from './files.ts';
 import { FrameStepper } from './frames.ts';
 import { Pictures } from './picture.ts';
 import { Repeater } from './repeat.ts';
+import { OVERLAY_TAG } from './overlay.ts';
 import { EXACT_SEEK_CONFIRM_MS, observeSeek } from './seek.ts';
+import { TextTracks, type TextRequest } from './text.ts';
 
 type ActionResult = { ok: true } | { ok: false; code: ErrorCode };
 export type CommandResult = ActionResult & { report: FrameReport; changed: boolean };
@@ -38,6 +41,8 @@ export interface AgentApi {
   report(): FrameReport;
   command(mediaId: string, action: MediaAction, value: number | null): Promise<CommandResult>;
   adjust(mediaId: string, change: Adjustment): Promise<CommandResult>;
+  /** Reads, shows or hides timed text of one player. */
+  text(mediaId: string, request: TextRequest): Promise<CommandResult & { text: CueSet | null }>;
   /** Puts back what Alloy changed on the page and stops every repeat. */
   letGo(): void;
   stageFile(mediaId: string, fileId: string, key: string, origin: string): ReturnType<FileFinder['stage']>;
@@ -69,7 +74,7 @@ const REPORT_DELAY = 100;
 const OBSERVE = {
   childList: true,
   subtree: true,
-  attributeFilter: ['poster', 'hidden', 'content'],
+  attributeFilter: ['poster', 'hidden', 'content', 'srclang', 'label', 'controlslist'],
 };
 /** Players often set their title just after playback starts, and nothing announces it. */
 const METADATA_DELAY = 1500;
@@ -102,6 +107,7 @@ class Agent implements AgentApi {
   private readonly files = new FileFinder();
   private readonly repeater = new Repeater(() => this.news());
   private readonly pictures = new Pictures(() => this.news());
+  private readonly texts = new TextTracks(() => this.schedule());
   private readonly frames = new FrameStepper();
   private readonly steps = new WeakMap<HTMLMediaElement, { result: 'exact' | 'approximate'; time: number }>();
   /** Media whose site preferences are settled: applied, or overtaken by the user. */
@@ -264,8 +270,19 @@ class Agent implements AgentApi {
     }
   }
 
+  async text(mediaId: string, request: TextRequest): Promise<CommandResult & { text: CueSet | null }> {
+    const el = this.elements.get(mediaId)?.deref();
+    const same = () => el !== undefined && this.matches(el, mediaId);
+    const result = el && same() ? await this.texts.run(el, request, same) : null;
+    this.watchExtension();
+    const about = { report: this.report(), changed: true };
+    if (!result || !same()) return { ok: false, code: 'stale-target', text: null, ...about };
+    return result.ok ? { ...result, ...about } : { ...result, text: null, ...about };
+  }
+
   letGo(): void {
     this.repeater.clearAll();
+    this.texts.clearAll();
     this.pictures.resetAll();
     clearInterval(this.aliveTimer);
     this.aliveTimer = undefined;
@@ -323,6 +340,7 @@ class Agent implements AgentApi {
     this.settled.delete(id);
     this.steps.delete(el);
     this.repeater.clear(el);
+    this.texts.forget(el);
     if (el instanceof HTMLVideoElement) {
       this.frames.cancel(el);
       this.pictures.reset(el);
@@ -331,7 +349,7 @@ class Agent implements AgentApi {
 
   /** Chrome tells a page nothing when an extension is updated or removed, so look now and then. */
   private watchExtension(): void {
-    const busy = this.repeater.busy || this.pictures.busy;
+    const busy = this.repeater.busy || this.pictures.busy || this.texts.busy;
     if (busy)
       this.aliveTimer ??= setInterval(() => {
         if (!this.isAlive()) this.retire();
@@ -465,7 +483,9 @@ class Agent implements AgentApi {
             : video.readyState > 0 && video.videoWidth > 0
               ? 'available'
               : 'none',
-      textTracks: el.textTracks.length,
+      textTracks: this.texts.describe(el),
+      textBlock: this.files.textBlock(el),
+      layer: this.texts.layer(el),
       saving: this.files.describe(el),
     };
   }
@@ -476,6 +496,7 @@ class Agent implements AgentApi {
     this.observer.observe(root, OBSERVE);
     // Media events do not bubble, but they can be captured on the way down.
     for (const type of EVENTS) root.addEventListener(type, this.onEvent, true);
+    root.addEventListener('load', this.onLoad, true);
     this.watchShadowRoots(root);
   }
 
@@ -484,6 +505,7 @@ class Agent implements AgentApi {
   }
 
   private watchShadow(el: Element): void {
+    if (el.localName === OVERLAY_TAG) return;
     const shadow = el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : null;
     if (shadow) this.watch(shadow);
   }
@@ -532,6 +554,11 @@ class Agent implements AgentApi {
     }
   };
 
+  /** Images and scripts announce this too. Only a loaded text track is news here. */
+  private readonly onLoad = (event: Event): void => {
+    if (event.target instanceof HTMLTrackElement) this.schedule();
+  };
+
   private readonly onScroll = (): void => {
     if (this.sentElements) this.schedule();
   };
@@ -558,6 +585,7 @@ class Agent implements AgentApi {
       const here = (el: HTMLMediaElement) => el.isConnected;
       this.repeater.sweep(here);
       this.pictures.sweep(here);
+      this.texts.sweep(here);
       this.watchExtension();
       const report = this.report();
       // Playback moves the position all the time, and a busy page changes all the time. Neither is news.
@@ -588,8 +616,10 @@ class Agent implements AgentApi {
     removeEventListener('scroll', this.onScroll, true);
     removeEventListener('pageshow', this.onEvent);
     document.removeEventListener(TRACK_EVENTS.tell, this.onTracks);
-    for (const root of this.roots)
+    for (const root of this.roots) {
+      root.removeEventListener('load', this.onLoad, true);
       for (const type of EVENTS) root.removeEventListener(type, this.onEvent, true);
+    }
     this.roots.clear();
   }
 }

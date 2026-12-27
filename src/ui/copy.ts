@@ -32,6 +32,18 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
     'The page is open, but no player there matches this bookmark. Start the video if it has not loaded, then choose the bookmark again.',
   'bookmark-ambiguous':
     'Several players on that page match this bookmark, so Alloy did not guess. Its time is shown in the list.',
+  'track-gone': 'This track changed or is no longer there. Open it again to see its present text.',
+  'track-loading': 'Chrome is still loading this track. Try again in a moment.',
+  'track-failed':
+    'Chrome could not load this track. The file is missing, is not WebVTT, or comes from a site that does not share it.',
+  'track-empty': 'This track has no text yet.',
+  'text-format': 'This is not a WebVTT or SubRip file, or none of its times make sense.',
+  'text-empty': 'Nothing is left to show or save here.',
+  'text-too-long': 'This file is too large. Alloy reads subtitle files up to 5 MB.',
+  'text-encoding': 'This file is not saved as UTF-8 or UTF-16. Save it again as UTF-8 in a text editor.',
+  'text-incognito': 'Alloy does not save text from Incognito tabs.',
+  'text-protected': 'This media is protected against copying, so its text is not saved.',
+  'text-disabled': 'The site turned off saving for this player, so its text is not saved.',
   'queue-full': 'The queue is full. Wait until a file is done, or cancel one.',
   'queue-lost': 'Chrome stopped Alloy before this file’s turn. Nothing was read. Try again to save it.',
   'downloads-off': 'Allow downloads first. Chrome asks when you choose Allow.',

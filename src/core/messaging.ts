@@ -12,6 +12,7 @@ import {
   isTone,
   MAX_PROFILES,
 } from './sound.ts';
+import { EXPORT_FORMATS, isCues, isOffset } from './timedtext.ts';
 import {
   bool,
   finite,
@@ -78,6 +79,26 @@ export const workerContract = {
   'bookmark.delete': request(UI, object({ id: nullable(text(40)) })),
   /** Opens the small window with controls for one tab, or points it at another tab. */
   'floating.open': request(UI, tab),
+  /** Reads the cues of one track. The answer goes to the view that asked and is kept nowhere else. */
+  'text.open': request(UI, object({ target: isMediaTarget, trackId: text(20) })),
+  /** Gives a player the cues of a file the user opened, for as long as it holds this media. */
+  'text.import': request(UI, object({ target: isMediaTarget, name: text(300), cues: isCues })),
+  /** Alloy's own captions on a video. The offset is the whole shift, so sending it twice changes nothing. */
+  'text.show': request(
+    UI,
+    object({ target: isMediaTarget, trackId: text(20), offset: isOffset, hidesSite: bool }),
+  ),
+  'text.hide': request(UI, object({ target: isMediaTarget })),
+  'text.export': request(
+    UI,
+    object({
+      target: isMediaTarget,
+      trackId: text(20),
+      revision: text(40),
+      format: oneOf(EXPORT_FORMATS),
+      offset: isOffset,
+    }),
+  ),
   // The view names every player or tab it means, so nothing outside what the user saw is touched.
   'group.playback': request(
     UI,
