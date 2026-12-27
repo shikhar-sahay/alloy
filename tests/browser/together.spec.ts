@@ -70,6 +70,10 @@ test('full screen ends Picture-in-Picture, and a changed picture stays inside a 
       .querySelector('h1')
       ?.addEventListener('click', () => void video.requestFullscreen(), { once: true });
   });
+  // Chrome refuses full screen to a page whose window does not have the keyboard, and the small window that
+  // just opened takes it for a moment.
+  await tab.bringToFront();
+  await expect.poll(() => tab.evaluate(() => document.hasFocus())).toBe(true);
   await tab.locator('h1').click();
   await expect.poll(() => tab.evaluate(() => document.fullscreenElement !== null)).toBe(true);
   await expect.poll(async () => (await player(alloy, tab)).e.pip).toBe('available');
