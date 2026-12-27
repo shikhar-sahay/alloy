@@ -10,8 +10,9 @@
 
 | | |
 | --- | --- |
+| ![Popup with a player, one level slider at 300% and three sound presets](docs/assets/screenshots/m65-popup.png) | ![Detected media: video, audio and subtitles with stills, versions and Save](docs/assets/screenshots/m65-downloads.png) |
+| ![Speed control open on a video](docs/assets/screenshots/m65-speed.png) | ![Settings of the speed control and its keys](docs/assets/screenshots/m65-speed-settings.png) |
 | ![Alloy Mixer with one tab in focus and another turned down](docs/assets/screenshots/m4-mixer.png) | ![Equalizer and compression for one tab, with its live spectrum](docs/assets/screenshots/m4-equalizer.png) |
-| ![Alloy side panel controlling two playing videos at once](docs/assets/screenshots/m3-overview.png) | ![Alloy Downloads view with verified MP4 and WebM saves](docs/assets/screenshots/m3-02-downloads.png) |
 | ![Speed, timeline and picture controls for one video](docs/assets/screenshots/m5-playback.png) | ![Floating controls for a playing video](docs/assets/screenshots/m5-floating.png) |
 | ![A transcript with a search and the segment being said](docs/assets/screenshots/m6-transcript.png) | ![A queue of files, one being read and three waiting](docs/assets/screenshots/m6-queue.png) |
 
@@ -19,22 +20,25 @@
 
 - **Find what is playing** in the current tab, or in every tab once you allow site access.
 - **Control it from one place.** Play, pause, seek within the source's available timeline, request a speed from 0.1× to 16×, open Picture-in-Picture, or jump to the tab.
+- **See the speed on the video.** A small number shows what the player really does. Press it, or use S, D and R on the page. Works in full screen. Move it, dim it, change the keys or turn it off.
 - **Watch it your way.** Repeat a part between two marks, step frame by frame, and adjust brightness, contrast, color, rotation and mirroring. One press brings the original back.
 - **Pick up where you were.** Bookmark a moment, and let Alloy remember a speed or picture for a site. Nothing is kept unless you ask.
 - **Keep controls at hand.** A small window holds the controls of one tab, and single keys work in every Alloy view.
 - **Act on several tabs at once.** Pause all, resume what you paused, and mute as a group. Alloy says which players did not follow, and leaves tabs you had already muted alone.
 - **Previous and next**, on sites that offer them. Off until you turn it on.
-- **Save direct files.** When a page plays a video from a single MP4 or WebM file, save it through Chrome with progress, cancel and a safe name. Queue several and they are read one after another. Streams and protected media are explained, not extracted.
+- **Find what can be saved.** Downloads lists the video, audio, streams and subtitles of your open tabs, with what is known about each and nothing made up.
+- **Save direct files.** When a page plays a single file from its own address, save it through Chrome: MP4, WebM, QuickTime, Matroska, MP3, M4A, AAC, Ogg, FLAC or WAV, up to 2 GB. Or only the sound of an MP4, unchanged. Queue several and they are read one after another. Streams, files from other hosts and protected media are explained, not extracted.
 - **Read along.** Open the captions a page gives its player as a transcript, search it, and press a line to go there. Shift the timing, choose how captions look, or bring your own WebVTT or SubRip file.
 - **Take the words with you.** Save accessible captions as WebVTT, SubRip or text. Protected players and players that turned off saving are left alone.
 - **Identify media at a glance.** Eligible cover artwork is enabled for new preferences and can be turned off in Settings.
+- **One slider for loudness.** From silence to 600%, with 100% in the middle. Above that Alloy lifts quiet sound and leaves loud sound alone. Default, Voice Boost and Bass Boost are one press away.
 - **Balance tabs.** Give each tab its own volume and mute, with a master level for the tabs you manage.
 - **Shape the sound.** Eight-band equalizer, bass and treble, compression, even loudness, balance and mono for each tab, and a tone for the whole mix. Save your own profiles, share them as files, and let Alloy remember a site.
 - **Bring one tab forward.** Focus turns the other managed tabs down and gives them back exactly as they were.
 - **See what you hear.** Meters and a live spectrum, measured from the real output. A limiter keeps the mix from clipping.
 - **Get your sound back.** Stopping, closing, a failure, or a move to another site returns the tab to normal.
 
-Volume control requires activation in each tab and stays within 0–100%. The recorded virtual-speaker tests observed roughly 80 ms of added delay. Timeline and speed availability depend on the browser and player. [Full status](docs/STATUS.md)
+Volume control requires activation in each tab. A level is a number about the signal, not about how loud it is in your room, and Alloy cannot promise a safe listening level. The recorded virtual-speaker tests observed roughly 80 ms of added delay. Timeline and speed availability depend on the browser and player. [Full status](docs/STATUS.md)
 
 ## Product experience
 
@@ -58,7 +62,7 @@ Each surface starts with the current source and its common controls. Detailed co
 
 ## Planned capabilities
 
-The table describes the whole product as intended. [One hundred and three of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
+The table describes the whole product as intended. [One hundred and five of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
 
 | Area | Product direction |
 | --- | --- |
@@ -67,7 +71,7 @@ The table describes the whole product as intended. [One hundred and three of its
 | [Equalizer and audio processing](docs/FEATURES.md#equalizer-and-audio-processing-engine) | Multi-band EQ, built-in and custom profiles, per-tab processing, compression, normalization, and clipping protection. |
 | [Advanced video playback](docs/FEATURES.md#advanced-video-playback) | Speed, seeking, loops, A–B repeat, frame steps, timestamp bookmarks, and reversible appearance controls. |
 | [Picture-in-Picture and mini-player](docs/FEATURES.md#picture-in-picture-and-mini-player) | Native PiP, floating controls and return to source. **Exploratory:** automatic PiP, a mini-player that stays on top, and an audio-only one. |
-| [Download manager](docs/FEATURES.md#download-manager) | Authorized direct files, discoverable formats, progress, queues, and history. **Exploratory:** eligible segmented streams, remuxing, audio export, and conversion. |
+| [Download manager](docs/FEATURES.md#download-manager) | Authorized direct files, discoverable formats, progress, queues, history, and the sound of a file. **Exploratory:** eligible segmented streams, remuxing, and conversion. |
 | [Subtitle management](docs/FEATURES.md#subtitle-management) | Accessible track and language selection, authorized SRT and VTT export, conversion, timing, and appearance. **Exploratory:** dual-language and floating captions. |
 | [Transcript workspace](docs/FEATURES.md#transcript-workspace) | Search accessible transcripts, navigate segments, seek through timestamps, and link passages to bookmarks. |
 | [Smart media automation](docs/FEATURES.md#smart-media-automation) | Opt-in focus rules, ducking, sleep timers, site preferences, scenes, and reversible playback actions. |
@@ -83,14 +87,14 @@ The [feature catalogue](docs/FEATURES.md) tracks individual requirements, depend
 
 ## Architecture
 
-The service worker makes the decisions, page agents watch media inside pages, and a hidden audio page holds the sound of tabs under volume control. The popup and side panel show one shared state, so they always agree.
+The service worker makes the decisions, page agents watch media inside pages, and a hidden page holds the sound of tabs under volume control and files on their way to disk. The popup and side panel show one shared state, so they always agree.
 
 ```mermaid
 flowchart TD
   UI["Popup and side panel"] -->|Requests| Worker["Service worker"]
   Worker -->|One shared state| UI
   Worker <--> Agent["Page agents"]
-  Worker <--> Audio["Audio page"]
+  Worker <--> Audio["Hidden page"]
   Tab["Tab sound, after you turn it on"] --> Audio
   Audio --> Speakers["Speakers"]
 ```
@@ -117,6 +121,7 @@ flowchart TD
 | **M4-02** | Audio reliability and performance | Complete, owner acceptance pending, see [findings](docs/findings/ALLOY-M4-02.md) |
 | **M5** | Advanced playback and floating players | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M5.md) |
 | **M6** | Download queue, subtitles and transcripts | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M6.md) |
+| **M6.5** | Core experience: one level slider, detected media, speed on the video | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M6.5.md) |
 | **M7** | Intelligent utilities and personalization | Planned |
 | **M8** | Product refinement | Planned |
 | **M9** | Distribution | Planned |

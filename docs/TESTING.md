@@ -59,7 +59,7 @@ The slow-file fixtures now exercise progress and cancellation during the isolate
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request, with read-only permissions and actions pinned to commits. One job runs the checks and uploads the built extension. The other runs all browser tests with recorded audio and uploads screenshots and reports. The M1 browser suite is not in CI. It takes about 17 minutes and is run by hand.
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request, with read-only permissions and actions pinned to commits. One job runs the checks and uploads the built extension. The other runs all browser tests with recorded audio and uploads screenshots and reports. The M1 browser suite is not in CI. It takes about 17 minutes and is run by hand. The product suite takes about 23 minutes on two cores, so its job may take 45.
 
 ### Checks that need a person
 
@@ -71,7 +71,9 @@ The slow-file fixtures now exercise progress and cancellation during the isolate
 - Appearance on Windows and macOS, and use with a screen reader.
 - A few real sites the tester is allowed to use.
 - Hardware media keys, and Chrome's media hub in the toolbar.
-- The acceptance tables of [M6](findings/ALLOY-M6.md#owner-acceptance), [M5](findings/ALLOY-M5.md#owner-acceptance) and [M4-02](findings/ALLOY-M4-02.md#owner-acceptance).
+- Voice Boost, Bass Boost and levels above 100% on real speakers and headphones, starting at an ordinary listening level.
+- The speed keys on sites the tester uses, and whether they take a key that is missed.
+- The acceptance tables of [M6.5](findings/ALLOY-M6.5.md#owner-acceptance), [M6](findings/ALLOY-M6.md#owner-acceptance), [M5](findings/ALLOY-M5.md#owner-acceptance) and [M4-02](findings/ALLOY-M4-02.md#owner-acceptance).
 
 Lessons for later harnesses:
 
@@ -126,6 +128,17 @@ For a feature, cite the feature ID, commit, exact commands or manual steps, Chro
 
 For a milestone, link the deliverables and check each acceptance and exit criterion in the [roadmap](ROADMAP.md). Identify blocked claims, deferred scope and related decision records. Use sanitized logs or measurements where helpful and update [status](STATUS.md) after validation.
 
+## M6.5 level, files and speed
+
+- `level.spec.ts` records what the slider and the presets do to quiet and loud tones. Quiet means that the page's own player is turned down first.
+- `formats.spec.ts` compares saved files by hash. `/big/300/clip.mp4` on the fixture server is a playable film with 300 MB behind it, made while it is sent. `?rate=1` slows it to a megabyte a second.
+- `speed.spec.ts` reaches the control through the debugger and presses it with the real mouse, because its tree is closed.
+- `tone.*` and `clip.mov` were made with ffmpeg from a sine and from `clip.mp4`.
+
+```sh
+ALLOY_BIG_MB=1000 npm run test:browser -- tests/browser/formats.spec.ts --grep "old limit" --reporter=json
+```
+
 ## M6 text and queue
 
 `tests/fixtures/captions.html` builds tracks from `?tracks=en,hi,de`. A dash in front of a name leaves out language and label. `broken`, `wrong`, `empty` and `missing` are files that go wrong in one way each. `inband.mp4` and `inband.webm` carry a text track inside, made with ffmpeg.
@@ -146,7 +159,7 @@ Build once with `npm ci` and `npm run build`. Set `ALLOY_BROWSER_SUITE` before `
 | Suite | What runs |
 | --- | --- |
 | `portable` | Headless local media, download, group, settings-adjacent and accessibility tests. Default outside Linux. |
-| `windows` | Portable plus headed playback, library, floating, subtitles and UI tests. Linux-native input and recorded-audio cases are excluded by explicit tags. The headed browser is muted and uses a temporary profile. |
+| `windows` | Portable plus headed playback, library, floating, subtitles, speed, formats and UI tests. Linux-native input and recorded-audio cases are excluded by explicit tags. The headed browser is muted and uses a temporary profile. |
 | `minimum` | Focused WebM compatibility and real Incognito tests. Set `ALLOY_FIXTURE_CHROME` to an existing Chrome 116 executable before running. |
 | `linux` | Full Linux coverage using Xvfb, Openbox, xdotool and PulseAudio's null sink. Default on Linux and used by hosted CI. |
 | `real` | Optional direct MDN HTML5 playback smoke in an isolated profile. Run independently of deterministic CI. |

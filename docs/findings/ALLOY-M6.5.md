@@ -1,6 +1,32 @@
 # ALLOY-M6.5 — Core experience upgrade
 
-2026-12-27 · version 0.6.1 · **in progress**
+2026-12-28 · version 0.6.1 · **complete within verified scope, owner acceptance pending**
+
+The owner tried the build and asked for more in five places. Everything below was observed on fixtures made for this repository, in real Chrome. No real site was tried and nobody has listened to it. [Limits](#limits)
+
+[Feedback](#owner-feedback) · [Baseline](#baseline) · [Sound](#sound) · [Speed](#speed-on-the-video) · [Downloads](#downloads) · [Advanced processing](#advanced-processing) · [Queue](#queue) · [Review of M6](#review-of-m6) · [Performance](#performance) · [Security and privacy](#security-and-privacy) · [Evidence](#evidence) · [Limits](#limits) · [Owner acceptance](#owner-acceptance) · [For the next reviewer](#for-the-next-reviewer)
+
+## Owner feedback
+
+| Asked for | What is there now |
+| --- | --- |
+| One obvious slider that also makes quiet things louder | One level per tab, 0 to 600%, in the popup, Overview and the Mixer. The first touch starts volume control |
+| Presets that help | Default, Voice Boost and Bass Boost beside the slider, four more in the Mixer |
+| Downloads as a core feature, showing what is there | Detected, Queue and History. Eleven formats, versions, text tracks, 2 GB, and only the sound |
+| The speed on the video, with keys | A number on each video that opens into controls. S, D, R and V |
+| A second look at M6 | Three defects fixed |
+
+The three pictures the owner sent were read for what they do: a boost slider with three presets and a reset, a downloader with groups, stills, versions and a button, and a small speed number in the corner of a video. Names, looks and wording of those products were not used.
+
+| Feature | Before | Now |
+| --- | --- | --- |
+| AUD-017 Bounded gain | Planned | Tested |
+| DLD-011 Audio-only export | Planned | Tested, for MP4 and QuickTime |
+| DLD-003 Formats and resolutions | Implemented | Tested |
+| AUD-002, EQ-003, EQ-008, DLD-001, DLD-002, VID-001, VID-015 | Tested | Tested, with more in them |
+| DLD-009, 010, 012, 014 | Planned | Planned |
+
+Now 105 features have code: 101 Tested, four Implemented (MED-011, AUD-007, INT-005, INT-009). 66 are Planned. All 171 IDs are kept. CFG-001 stays Planned: only the four page keys can be changed.
 
 ## Baseline
 
@@ -209,3 +235,133 @@ A view that asked for a file gets its answer after 20 seconds at most. After tha
 | Choosing another segment before the first was reached showed an error for a moment, and wiped the text about the new one | 3 of 3 on `d4088f0` | One jump, no error. The same for frame steps |
 
 Reviewed without finding a defect: track identity, loading, switching and removal, putting the site's captions back, full screen, withdrawn access, offsets, both parsers with their limits, export, search across segments, keyboard use, and drawing in blocks.
+
+## Performance
+
+`cost.spec.ts` and `timing.spec.ts` ran on `d4088f0` and on this build, one after the other, on the same machine. One core is 100%. Two runs differ by about one point.
+
+| Hidden page, Settings open | M6 | M6.5 |
+| --- | --- | --- |
+| 1 tab under volume control, 100% | 3.5% | 2.8% |
+| 4 tabs, 100% | 5.0% | 4.2% |
+| 4 tabs, Mixer open | 6.5% | 5.3% |
+| 4 tabs at 600% | | 6.2% |
+| 4 tabs, Voice Boost | | 9.3% |
+| 4 tabs, back to Default | | 4.3% |
+| 4 tabs, equalizer | 8.0% | 8.5% |
+| 4 tabs, everything on | 9.0% | 10.2% |
+| 4 tabs, everything, equalizer open | 12.3% | 14.3% |
+| Memory with 4 tabs | 49 MB | 50 MB |
+| After all of it | 0% | 0% |
+
+The neutral path of M4-02 costs no more than before. With everything on and a view open it was one to two points more in this run, and less in an earlier one (8.3% and 12.2%).
+
+| | M6 | M6.5 |
+| --- | --- | --- |
+| Added delay | 71 ms | 70 ms |
+| Silence at a cold start, 10 starts | 130 to 230 ms, median 140 | 130 to 170 ms, median 140 |
+| Silence at a warm start, 10 starts | 110 to 250 ms, median 130 | 100 to 240 ms, median 140 |
+
+| Speed control | Page process |
+| --- | --- |
+| A video repeating, no control | 3.3% |
+| With the control | 3.4% |
+
+The transcript was measured in turn on both builds, twice each. The ranges overlap, so nothing changed.
+
+| | M6 | M6.5 |
+| --- | --- | --- |
+| Open 3,000 segments | 312 to 316 ms | 262 to 320 ms |
+| Open 20,000 segments | 1.6 to 2.0 s | 1.5 to 1.9 s |
+| Search 20,000, one match, slowest of five | 177 to 333 ms | 207 to 370 ms |
+| Close 20,000 segments | 191 to 448 ms | 129 to 471 ms |
+| Following 20,000 segments | 4.5 to 4.7%, 201 to 244 MB | 3.5 to 6.3%, 193 to 200 MB |
+
+M6 noted 1.4 s, 0.14 s and 0.12 s for the first, second and third of the long ones. Its own build did not reach them again today, so those were the good end of the range. One file being read with three waiting takes 2.8%.
+
+## Security and privacy
+
+No new permission, dependency, service or stored address. [Review of the M6.5 build](../PRIVACY.md#review-of-the-m65-build)
+
+| Rule | Still holds because |
+| --- | --- |
+| Only the user starts a save | The button asks the worker. Nothing on a page can |
+| Eligibility | `judgeFile` and `find` decide, for each version too. Signed links, protected players, `nodownload`, other hosts and Incognito are refused as before |
+| No credentials, no redirects | One function, `ask` in `content/files.ts`, makes every request, for the size as well |
+| What arrives is what was chosen | Type, first bytes, length, document and player are checked before Chrome gets anything |
+| Bounded memory | One megabyte at a time, and the next only after the last is on disk |
+| No history of addresses | `formats.spec.ts` looks for them in the state |
+| Capture only on request, not in Incognito, no microphone | Unchanged. Moving the slider in the popup is the request, in the tab where the user opened Alloy |
+| The limiter is never left out | The boost sits before it. `dsp.test.ts` tries the worst signals at 600% |
+| New tabs are not louder | They start at 100% or less without a preset |
+
+Two changes to who may say what: a page agent may name one of four corners, and may send the bytes of one file it was asked for.
+
+## Evidence
+
+@@EVID@@
+
+| Case of the assignment | Where |
+| --- | --- |
+| Slider, reset, silence, 600%, other tabs, clicks | `level.spec.ts`, recorded from the output device |
+| Presets | `level.spec.ts`, `sound.test.ts`, `dsp.test.ts` |
+| Limiter, processor failure, focus, group mute, remembered sites | `dsp.test.ts`, `reliability.spec.ts`, `sound.spec.ts`, `groups.spec.ts` |
+| Formats, versions, unknown facts, integrity | `formats.spec.ts`, `downloads.spec.ts`, `resources.test.ts`, `downloads.test.ts` |
+| Large files, memory, cancel, closed tab, stopped worker, leftovers | `formats.spec.ts` |
+| Queue, retry, permission, Incognito, replaced player | `queue.test.ts`, `downloads.test.ts`, `downloads.spec.ts`, `lifecycle.spec.ts`, `compatibility.spec.ts` |
+| Speed control | `speed.spec.ts`, `lifecycle.spec.ts` |
+| Widths from 290 to 600 px, both themes, wide letters, axe | `surfaces.spec.ts` |
+
+## Limits
+
+- **No real site was tried.** This workspace cannot reach any. Expect most large sites to appear under Streaming media, or as a file from another host, without a Save button.
+- **Nobody has listened.** The numbers come from generated speech and music and a virtual speaker. How the presets sound on real speakers, and whether people prefer them, is open.
+- The level is a number about the signal. Alloy does not know how loud it is in the room, and the limiter does not make any level safe for the ear.
+- Chrome 116, Windows and macOS were not run here. Hosted CI runs Linux. The code uses nothing newer than Chrome 116, and `Uint8Array.fromBase64` only where it exists.
+- 2 GiB is a limit in the code, 1,000 MB is the largest file saved.
+- Matroska is checked by rules and by playing it, not by saving it.
+- Page keys: a listener that a site put on the window before Alloy arrived still hears them. A site whose own S, D, R or V matters needs another key chosen, or the keys off. There is no setting per site.
+- The speed control shows that Alloy is installed to any page that looks for it.
+- With only the video in full screen, the control has no field for other speeds.
+- Chrome's floating window cannot hold the control.
+
+## Owner acceptance
+
+Begin at an ordinary listening level.
+
+| Try | Expect |
+| --- | --- |
+| Open a quiet video, open Alloy there, move the slider past 100% | It gets louder without a second button. The line below says how much is added |
+| Go to 600%, then play something loud in the same tab | It does not jump up. The line says little or nothing is added |
+| Press Voice Boost on speech and Bass Boost on music, then Default, on laptop speakers and on headphones | A clear change each time, and exactly the old sound with Default. **Say if you do not like one: they were chosen by measurement** |
+| Press Reset, then Stop | The site's own sound |
+| Play a video and look at its top left corner | 1.00×. Press S, D, R and V. Type an s into a comment field: nothing happens to the video |
+| Full screen on a site you use, then the same keys and the number | Both work |
+| Drag the number to another corner, open Settings, change a key | Both are kept |
+| Downloads on a page with a video of yours | A still, its format, length and size of the picture, and Save |
+| Save a file over 64 MB, and only the sound of an MP4 | Both open in another player |
+| Downloads on a large video site | Listed under Streaming media with a reason, and no button |
+| Read [ADR-040, 041, 043, 044, 046 and 047](../DECISIONS.md#adr-040--one-slider-and-a-boost-that-stops-at-a-loudness) | Agree, or say what should change. The question with the largest effect is whether Alloy may save files from another host that allows anyone to read them |
+
+## For the next reviewer
+
+Start at `d4088f0`. The commits are in reading order: the level, a test, the speed control, downloads, the fixes of M6, the documents.
+
+| Read | For |
+| --- | --- |
+| `Booster` in `src/offscreen/dsp.ts`, `BOOST` in `src/core/sound.ts` | How a boost knows when to stop |
+| `src/content/speed.ts`, `pin.ts` | What touches the page, keys, full screen |
+| `src/content/files.ts` | Who may be asked for, and the only request |
+| `src/offscreen/files.ts`, `src/background/files.ts`, `offscreen.ts` | Bytes to disk, and who may close the hidden page |
+| `src/core/mp4.ts` | An index written by strangers |
+| [ADR-040 to ADR-047](../DECISIONS.md#adr-040--one-slider-and-a-boost-that-stops-at-a-loudness) | Why |
+
+Worth attacking:
+
+1. A sound that cheats the boost: long quiet, then full scale. Two tabs at 600% together.
+2. A page agent that sends more, less, other or late bytes. Two documents, one key.
+3. An MP4 whose index points everywhere.
+4. Saving, volume control and a stopped worker at the same moment, again and again.
+5. Page keys on real sites, with other keyboard layouts and input methods.
+6. A site that watches for `alloy-speed` and moves or removes it.
+7. Chrome 116, Windows, macOS, real speakers and real sites.

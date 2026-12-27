@@ -1,6 +1,6 @@
 # Architecture
 
-How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M6](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
+How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M6.5](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
 
 ## Runtime
 
@@ -14,21 +14,22 @@ flowchart TD
   Agent["Page agent in each allowed frame"] -->|Reports| Worker
   Worker -->|Commands through chrome.scripting| Agent
   Agent <-->|Three DOM events, opt-in| Tracks["Track script in the page's own world"]
-  Worker -->|Verified local Blob| Chrome["Chrome's download manager"]
+  Agent -->|A chosen file, piece by piece| Hidden
+  Worker -->|Address of a file held by Alloy| Chrome["Chrome's download manager"]
   Chrome -->|State of Alloy's own downloads| Worker
-  Worker -->|Requests| Audio["Offscreen audio page"]
-  Audio -->|Stream ended| Worker
-  Audio <-->|Live levels, while visible| UI
-  Tab["Captured tab audio"] --> Audio
-  Audio --> Speakers["Output device"]
+  Worker -->|Requests| Hidden["Hidden page: sound and files"]
+  Hidden -->|Stream ended, file arrived| Worker
+  Hidden <-->|Live levels, while visible| UI
+  Tab["Captured tab audio"] --> Hidden
+  Hidden --> Speakers["Output device"]
 ```
 
 | Context | Code | Owns | Never does |
 | --- | --- | --- | --- |
 | Service worker | `src/background/` | Shared state, settings, permission follow-up, every decision to start or end capture | Hold audio, or assume it stays alive |
-| Page agent | `src/content/agent.ts` | References to media elements in one frame, the repeats running there, the inline style of a video whose picture it changed, and Alloy's captions | Change anything else on a page, or act on an element it was not told to |
+| Page agent | `src/content/agent.ts` | References to media elements in one frame, the repeats running there, the inline style of a video whose picture it changed, Alloy's captions, the speed control and its keys | Change anything else on a page, or act on an element it was not told to |
 | Track script | `src/content/tracks.ts` | References to two handlers the page gave Chrome | Hold privileges, or talk to the extension |
-| Audio page | `src/offscreen/` | Streams, the audio graph, the limiter, live measurements | Decide anything, touch settings, or keep samples |
+| Hidden page | `src/offscreen/` | Streams, the audio graph, the limiter, live measurements, and files on their way to Chrome | Decide anything, touch settings, or keep samples or files longer than needed |
 | Popup, side panel and floating controls | `src/popup/`, `src/sidepanel/`, `src/floating/`, `src/ui/` | UI-only state, such as the selected source or a slider being dragged | Keep their own copy of media state |
 | Shared contracts | `src/core/` | Types, message contracts, validation, capabilities, settings schema, source ordering | Import from any other folder |
 
@@ -44,10 +45,12 @@ The build makes two passes. Extension pages, the worker and the audio worklet ar
 | Which tab has focus, and how far the others are turned down | Worker (`FocusCoordinator`) | `storage.session` |
 | Group records | Worker (`GroupCoordinator`) | `storage.session` |
 | Downloads | Chrome. Worker (`DownloadCoordinator`) restates its records | `storage.session`, and `storage.local` if the user keeps the list |
+| A file being saved | Hidden page (`FileShelf`), for as long as the worker names it | The extension's private file system |
 | Files waiting to be read | Worker (`DownloadCoordinator`). Records in the session state describe them | Worker memory |
 | Settings, with the tone of the mix and the look of captions | Worker (`Preferences`) | `storage.local`, versioned |
 | Sound profiles and remembered sites | Worker (`Preferences`) | `storage.local`, under its own versioned key |
 | Remembered speeds and pictures, bookmarks | Worker (`PlaybackCoordinator` decides, `Preferences` writes) | `storage.local`, under its own versioned key |
+| The speed of a video | The player. The page agent sets it and shows it | The page |
 | Marks of a repeated part, a changed picture | Page agent. Reports restate them | The page, until its media changes |
 | Which text tracks exist, and what Alloy shows on a video | Page agent. Reports restate it | The page, `storage.session` for the names |
 | Cues | The page. The page agent for files the user opened | Read on request, in the view that asked |
@@ -127,9 +130,15 @@ With the setting on, `tracks.js` runs at document start in the page's own world 
 
 1. The agent reports the active file's format and resolution, or a refusal reason. Passive discovery makes no request.
 2. The worker claims the file key in session state, checks permission and tab eligibility, and runs the isolated agent in the named document. The agent revalidates the selected player and direct file.
-3. The agent reads the same-origin resource without credentials and stops before following any redirect. It checks MIME, header and the 64 MiB limit, then creates a temporary Blob only if the selection is still valid.
-4. The worker checks that the URL is a Blob for the approved origin, checks permission again, cleans the name, and hands it to Chrome. Chrome owns the file destination and final result. The agent releases its Blob when the handoff ends.
-5. The Downloads view polls byte counts for the current phase. After restart, a receipt reconciles by Chrome number, start time and the extension's id. A read or Chrome transfer with a missing receipt remains unknown.
+3. The worker tells the hidden page to expect one file from one document. The agent requests the same-origin file without credentials, stops before any redirect, and checks type and length. It then sends the bytes over a port, a megabyte at a time, and waits after each until it is on disk.
+4. `FileShelf` in `offscreen/files.ts` accepts them only from the document it was told to expect. It checks the first bytes, the order, the length and the free space, and tells the worker when all of it is there.
+5. The agent confirms that the player still holds that file. The hidden page makes an address for it, or for its sound alone with `core/mp4.ts`. The worker checks that this is an address of Alloy's, checks permission again, cleans the name and hands it to Chrome.
+6. When Chrome is done, or the job failed or was cancelled, the file is deleted.
+7. The Downloads view polls byte counts for the current phase. After restart, a receipt reconciles by Chrome number, start time and the extension's id. A read or Chrome transfer with a missing receipt remains unknown.
+
+`OffscreenPage` alone opens and closes the hidden page. It stays while a tab is under volume control, a record needs its file, or a file is on its way. [ADR-045](DECISIONS.md#adr-045--a-file-waits-on-the-extensions-disk-not-in-the-pages-memory)
+
+`core/resources.ts` turns the reports of all players into the list under Detected. It adds nothing of its own. [ADR-044](DECISIONS.md#adr-044--detected-media-is-a-list-of-what-players-report-with-more-formats-and-versions)
 
 A file that is asked for while another is being read waits in line. One is read at a time, first asked first read. At its turn `eligible` and the page agent check everything again. [ADR-035](DECISIONS.md#adr-035--the-queue-lives-in-the-workers-memory)
 
@@ -158,8 +167,13 @@ flowchart LR
 - **Reading** `content/text.ts` switches a track that is off to hidden, waits up to ten seconds for Chrome to load it, copies the cues and switches it back. [ADR-036](DECISIONS.md#adr-036--text-is-read-on-demand-and-kept-nowhere)
 - **Cues** have one model in `core/timedtext.ts`, with the parsers, writers, shifting and search. All of it is pure. [ADR-038](DECISIONS.md#adr-038--a-small-parser-of-alloys-own-for-webvtt-and-subrip)
 - **Captions** `content/overlay.ts` draws them in one element of Alloy's. It aims one timer at the next change of text. [ADR-037](DECISIONS.md#adr-037--alloy-draws-its-own-captions-and-leaves-the-sites-alone)
+- **Changes** Captions on a video look at the track with every update of the player, and read it again if its entries changed.
 - **Transcript** `ui/components/transcript.tsx` draws segments in memoized blocks of a hundred. The playhead marks rows without React. Seeking uses `seek-exact`, as the [integration contract](M6-INTEGRATION.md) describes.
 - **Export** is written in the worker from a new read, after it checked the revision, the player and the tab. The view saves the text as a file. A file the user opened is written by the view itself.
+
+## Speed on videos
+
+`content/speed.ts` puts one control on each video and listens for the page keys. `SpeedOverlays.sync` runs with every report of the agent and compares the videos that should have a control with those that do, so nothing is left behind. The control and the keys call the same rate command as every view. `content/pin.ts` keeps an element of Alloy's above a video, for captions and speed alike. The agent reads the settings itself and follows their changes. The only thing it sends besides reports is the corner a control was dragged to. [ADR-042](DECISIONS.md#adr-042--the-speed-control-is-an-element-of-alloys-above-each-video) · [ADR-043](DECISIONS.md#adr-043--page-keys-are-taken-only-when-they-did-something)
 
 ## Capabilities
 
@@ -191,13 +205,13 @@ tab stream -> tone -> strip --+-> tone -> output -> speakers
 
 tone    headroom -> bass, 8 bands, treble   or, while flat, headroom alone
 
-strip   compressor -> loudness -> mono -> balance -> volume x mute x focus
+strip   compressor -> loudness -> boost -> mono -> balance -> volume x mute x focus
 output  master level -> limiter
 ```
 
 - **Files** `core/sound.ts` has the ranges, curves, presets and file format. `offscreen/graph.ts` builds the nodes, over any audio context, so tests render the production graph. `offscreen/dsp.ts` is the arithmetic of the strip and the output, free of browser APIs. `offscreen/worklet.ts` runs it on the audio thread.
 - **Nodes** Three gains, ten of Chrome's own filters and one worklet for each tab, and the same once for the mix. All of them exist from the start. The filters are connected only while the tone is not flat, and `ToneStage` crossfades between the two ways. Nothing else is ever rewired. [ADR-023](DECISIONS.md#adr-023--chrome-filters-for-tone-one-worklet-per-tab-for-the-rest)
-- **Nothing amplifies.** A boost first turns everything down by the highest point of its curve. The compressor has no make-up gain, and loudness only turns down.
+- **Only the boost amplifies.** A raised band first turns everything down by the highest point of its curve. The compressor has no make-up gain, and loudness only turns down. A level above 100% and the lift of a preset go into one `Booster`, which stops at a loudness and takes down the peaks it raised. At 100% without a preset it does nothing and costs nothing. [ADR-040](DECISIONS.md#adr-040--one-slider-and-a-boost-that-stops-at-a-loudness)
 - **The limiter is part of the only way out.** It looks 1.5 ms ahead and keeps every sample at or below −0.3 dBFS. If the worklet cannot load, capture does not start. [ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)
 - **Three levels per tab, one owner each.** Volume and mute belong to the user, the focus level to `FocusCoordinator`. They multiply, and none is ever written into another. [ADR-021](DECISIONS.md#adr-021--volume-mute-focus-and-capture-have-separate-owners)
 - **Focus follows from state.** The level of each tab is computed from who has focus, whether that tab is audible, unmuted and above 0%, and the chosen strength. A level that fails to arrive is tried again a few times. A late event or a restart gives the same answer.
@@ -212,7 +226,7 @@ output  master level -> limiter
 - **Badges** follow the recorded sessions, whatever ended them.
 - **Leaving the site** ends capture ([ADR-012](DECISIONS.md#adr-012--capture-across-navigation)).
 - **After a restart** the worker asks the audio page what is live. A recorded session with no stream is shown as interrupted. Nothing restarts capture by itself.
-- **Volume stops at 100%** ([ADR-022](DECISIONS.md#adr-022--a-limiter-ends-the-graph-and-boosts-bring-their-own-headroom)).
+- **A tab's level goes to 600%, everything else stops at 100%**: the master level, focus and the level new tabs start with.
 - **A remembered site** gives its volume and sound to a new session at the moment the user starts it, and never starts one. Chrome confirms the tab, its site and that it is not Incognito before an entry is written ([ADR-025](DECISIONS.md#adr-025--profiles-are-tone-curves-and-sites-are-remembered-on-request)).
 
 ## Settings
@@ -227,8 +241,7 @@ No folders exist for these yet. Add them with their first working feature.
 | --- | --- |
 | Media Centre | Search, filters and pins work on the list from `listSources`. |
 | Audio mixer | Further processing goes into `Strip` in `offscreen/dsp.ts`, before the three levels. An output selector would call `setSinkId` on the one audio context. |
-| Amplification | Raise the range of volume in `core/messaging.ts` once ADR-022 is revisited. The limiter is already behind it. |
-| Downloads | Audio-only export would take a staged file through a worker of an extension page before the handoff. [Conditions](findings/ALLOY-M6.md#dld-011--audio-only-export). Streams and conversion must not widen `judgeFile` for direct files. |
+| Downloads | Processing works on the file `FileShelf` holds, as `soundOf` does. Files from other hosts would change `find` in `content/files.ts`, after [ADR-047](DECISIONS.md#adr-047--advanced-processing-revisited) is decided. Streams must not widen `judgeFile`. |
 | Subtitles and transcripts | A second language is a second cue list in `Overlay`. Bookmarks from a segment use the cue's time with `bookmark.add`. |
 | Automation | A worker module reacting to `StateStore` changes, using `chrome.alarms` for time. Rules may never start capture. Audio rules can call `FocusCoordinator.set` and `setSound`. |
 | Mini-player on top | Document Picture-in-Picture opens from the floating controls window and from nowhere else in Alloy. |

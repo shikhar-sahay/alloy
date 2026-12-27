@@ -34,7 +34,7 @@ Support downloads, subtitle exports, and transcript exports only for accessible 
 | `activeTab` | See and control the tab where the user opens Alloy | Until that tab goes to another site |
 | `scripting` | Run the page agent where access exists | On demand, and on granted sites |
 | `tabCapture` | Take over a tab's sound for volume control | Only after the user turns it on in that tab |
-| `offscreen` | Hold the audio while no Alloy window is open | While at least one tab is captured |
+| `offscreen` | Hold the audio, or a file being saved, while no Alloy window is open | While at least one tab is captured or a file is being saved |
 | `storage` | Settings, what the user asked Alloy to keep, and the current list of media | Always |
 | `sidePanel` | Show the side panel | Always |
 | Site access (`http://*/*`, `https://*/*`) | Find and control players in other tabs | **Optional.** Requested by the user with a stated reason, for one site or all, and removable in Settings |
@@ -75,7 +75,7 @@ Reviewed on 2026-12-24.
 | Why keep it at all? | So the user can find a file or see how it ended after closing Chrome. It is off by default. |
 | What does deletion do? | Removing entries, turning the list off and resetting settings delete Alloy's copy at once. Files and Chrome's list stay. |
 | What happens after a restart or update? | Without the setting the list is gone. Alloy reconciles retained records with matching Chrome receipts. An interrupted read or missing receipt remains unknown. |
-| Does saving reveal anything? | The isolated agent requests the selected same-origin resource without cookies, browser-managed credentials or a referrer. It stops before following redirects. The initial origin sees the request and normal network metadata. Chrome saves the temporary Blob. |
+| Does saving reveal anything? | The isolated agent requests the selected same-origin resource without cookies, browser-managed credentials or a referrer. It stops before following redirects. The initial origin sees the request and normal network metadata. Chrome saves a temporary copy. |
 | Incognito? | Refused, because Chrome would record the file in the ordinary profile. |
 | What does the track script change? | It is off by default. It replaces one function in the page, which the page could notice. It sends nothing anywhere. |
 
@@ -136,6 +136,25 @@ Reviewed on 2026-12-27.
 | What can a site notice? | A track that is switched on for a moment, its captions being hidden, and an element of Alloy's. The text inside is in a closed shadow root. |
 | What does the queue keep? | Waiting files are in the worker's memory and the session list. They never reach the disk, also with “Keep this list” on. |
 | New permissions? External requests? | None, and none. |
+
+## Review of the M6.5 build
+
+Reviewed on 2026-12-28.
+
+| Question | Finding |
+| --- | --- |
+| What is new in permanent storage? | Where the speed control sits, how it looks, its step and its keys. A remembered site can hold a level above 100% and the lift of a preset. Nothing about any media. |
+| Are files kept? | Only while they are being saved, in the extension's private file system on this computer. No site can see it. The file is deleted when the download ends, fails or is cancelled. After a crash it is deleted at the next start of Chrome or the next save. |
+| What does Detected know, and from where? | What the players on open pages report: titles, lengths, formats, sizes of the picture, the page's label for a version, and the names of text tracks. It is in the session state, as before, without any address. No network traffic is watched. |
+| Does listing something cause a request? | No. “Look up size and frame rate” asks the site for the size, without cookies or a referrer. A still is taken from the player's picture in the page, goes to the open view and is kept nowhere. Not from Incognito. |
+| What does Chrome's download list show? | An address of Alloy's in place of the site's Blob address. |
+| Is a file of the user's own sent anywhere? | No. Its sound is taken out in the open view. |
+| What can a site notice? | New: an element called `alloy-speed` near each video, on by default wherever Alloy may already run. A site can tell from it that Alloy is installed. While the site's player is in full screen, the element is inside that player. What is in it cannot be read. The switch is in Settings. |
+| Are keys recorded? | No. The page agent looks at a key press, compares it with four keys, and forgets it. It does not look while the user types. |
+| What may a page agent send? | Reports, one of four corners, and the pieces of a file the worker asked that document for. |
+| New permissions? External services? | None, and none. |
+
+**Remaining risk** A compromised page process on an allowed site could answer a save the user asked for with other bytes of the same format. That was so before. It cannot start a save, choose the name, or send a file nobody asked for.
 
 ## Release review
 

@@ -68,7 +68,7 @@ Playback targeting, seeking, speed, artwork, interface refinement, and regressio
 
 #### M3 direct-media contract
 
-- Start with user-selected, accessible, unprotected direct MP4 and WebM files and clear authorization. M3-02 limits the workflow to the same-origin file already loaded by the player. The save read omits credentials, refuses redirects and has a 64 MiB limit. Keep ambiguous links, player blobs, manifests, protected streams, and media that depends on credentials or access controls out of the eligibility set.
+- Start with user-selected, accessible, unprotected direct MP4 and WebM files and clear authorization. M3-02 limits the workflow to the same-origin file already loaded by the player. The save read omits credentials, refuses redirects and had a 64 MiB limit. M6.5 widened formats, versions and size, see [ADR-044](DECISIONS.md#adr-044--detected-media-is-a-list-of-what-players-report-with-more-formats-and-versions) and [ADR-045](DECISIONS.md#adr-045--a-file-waits-on-the-extensions-disk-not-in-the-pages-memory). Keep ambiguous links, player blobs, manifests, protected streams, and media that depends on credentials or access controls out of the eligibility set.
 - In M3, add narrow contracts in `src/core/messaging.ts` and capability checks in `src/core/capabilities.ts`. Keep validated download intents and their Chrome IDs in a dedicated worker module. Request optional `downloads` permission after an explanation and a user action. Keep Chrome’s record authoritative for progress, termination and cancellation. [Chrome Downloads API](https://developer.chrome.com/docs/extensions/reference/api/downloads)
 - Sanitize suggested basenames, keep paths user-controlled, and distinguish Alloy’s local activity records from Chrome history and saved files. Define retention and deletion before enabling history. Validate immediate failures, invalid formats, unavailable resources, redirects leaving the approved scope, denied access, cancellation and interrupted sessions with controlled fixtures.
 - Design state transitions and the representation model so M6 can add queues and separately gated processing without changing the direct-file authorization boundary.
@@ -133,6 +133,10 @@ Corrective playback and bookmark work, shared timestamp navigation, and native c
 ### ALLOY-M6 — Download queue, subtitles and transcripts
 
 **Complete within verified scope, with owner acceptance pending.** Delivered DLD-006, SUB-001 to 008, SUB-010 and TRN-001 to 005. DLD-009 to 012 and DLD-014 were reviewed and stay Planned until a maintainer approves one. SUB-009 stays a follow-up. Floating captions were evaluated only so far that Chrome's Picture-in-Picture cannot show them. No real site has been tried. [Findings](findings/ALLOY-M6.md)
+
+### ALLOY-M6.5 — Core experience upgrade
+
+**Complete within verified scope, with owner acceptance pending.** Asked for by the owner after trying the build. Delivered AUD-017 and DLD-011, completed DLD-003, and widened AUD-002, EQ-003, DLD-001, DLD-002, VID-001 and VID-015. Three defects of M6 are fixed. DLD-009, 010, 012 and 014 stay Planned. No real site has been tried. [Findings](findings/ALLOY-M6.5.md)
 
 ## M7 — Intelligent Utilities and Personalization
 

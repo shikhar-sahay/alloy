@@ -93,14 +93,15 @@ The popup shows sample data. The Mixer pictures show owned fixtures being played
 
 | File | Components | Conventions |
 | --- | --- | --- |
-| `components/controls.tsx` | Button, IconButton, Fader, Segmented, Switch | Native elements underneath. An icon button always has a name and a tooltip. An unavailable one stays focusable and says why. |
+| `components/controls.tsx` | Button, IconButton, Fader, LevelFader, Segmented, Switch | Native elements underneath. An icon button always has a name and a tooltip. An unavailable one stays focusable and says why. |
 | `components/source.tsx` | PlayerCard, SourceRow, VolumeRow, PlayerList | Controls follow the capability model. Nothing decides support on its own. |
 | `components/feedback.tsx` | Notice, Empty, Loading, ErrorBanner, Broken, SiteAccessNotice | Say what happened, then what to do. Wording for every error is in `copy.ts`. |
 | `components/strip.tsx` | ChannelStrip, Disclosure | A managed tab. Level and meter always, everything else behind one line that already says what is set. |
 | `components/tone.tsx` | ToneEditor | The same for a tab and for the mix. The curve is computed from the filters in use. |
 | `components/meter.tsx` | Meter | Left over right, −60 to 0 dBFS. Rises at once, falls smoothly, empties when readings stop. |
 | `components/group.tsx` | GroupBar | Every button says how many players or tabs it reaches. The result names what did not follow. |
-| `components/download.tsx` | FileRow, DownloadRow | Chrome's numbers only. A bar without a known size moves and shows no amount. |
+| `components/level.tsx` | SoundCard, PresetPicker, BoostNote | The level, three presets and Reset. The first change starts volume control. Above 100% a line says how much is being added now. |
+| `components/download.tsx` | MediaRow, TextRow, DownloadRow | Chrome's numbers only. A bar without a known size moves and shows no amount. What is not known is said to be not known. |
 | `components/transcript.tsx` | Transcript | One Tab stop, arrows inside. The list scrolls alone and never moves the panel. |
 | `components/setting.tsx` | Setting | Shared by Settings and Downloads. |
 | `components/brand.tsx` | AlloySymbol, Brand | |
@@ -109,9 +110,9 @@ One main button style per row. No dialogs yet: resetting asks for a second press
 
 ### Layout
 
-- **Popup** Up to 380 px wide and 600 px high, with scrolling content. The active tab is preferred when it has a player. Other sources offer playback, mute and selection. Volume control stays in its own section.
+- **Popup** Up to 380 px wide and 600 px high, with scrolling content. The active tab is preferred when it has a player. Below the player comes its sound: the level, presets and Reset. Other sources offer playback, mute and selection, and choosing one brings its player and its sound to the front. Tabs already under volume control keep their level in reach.
 - **Side panel** Overview is for playback and source selection, Mixer separates managed audio from available sources, Downloads offers files, follows them and holds the settings that belong to them, Subtitles is for reading and captions, and Settings owns the other preferences. Saving always goes through Downloads, where the file is described first.
-- **Two sliders, two shapes** Position has a round thumb and 28 px hit area with a held preview. Volume keeps the faceted fill in a compact bar.
+- **Two sliders, two shapes** Position has a round thumb and 28 px hit area with a held preview. Volume keeps the faceted fill in a compact bar. A tab's level has 100% in the middle, marked and easy to hit, and turns from the accent to a second color above it, `--boost`.
 - **Speed** A keyboard-operable disclosure shows the confirmed rate while closed. Open it for presets, precise input, reset and capability feedback.
 - **Navigation** Ship only implemented destinations. Group future Playback, Downloads, Subtitles and Transcripts, Library, Automation, and audio profiles by task when the current text navigation reaches capacity.
 - **Mixer** Master first, then focus while there is one, then a strip for each managed tab in the order they were added, then the tabs that could join. A strip opens downward. Profiles files and remembered sites are at the end, closed.
@@ -128,6 +129,14 @@ Loading, empty, permission needed, activation needed, starting, active, muted, i
 Speed, Timeline and Picture are one line each below the player, and say what is set while they are closed. The popup has the same three. Bookmarks live in the side panel, where their list has room, and the button that saves one is on every player. No new top-level view was added.
 
 The floating controls keep to identity, position, transport, speed, Picture-in-Picture and volume.
+
+### Speed on a video
+
+A small dark number at the top left of the picture, dim until someone comes near. It opens downward into two rows of buttons and a field. It uses white on near-black in both themes, because it stands on a film and not on a page of Alloy's. Those colors are in `content/speed.ts`. It never covers small previews, and leaves room for a player's own bar when it is moved to the bottom.
+
+### Downloads
+
+Three pages, because they answer three questions: what is there, what is on its way, what have I got. Detected groups by kind, closed or open, with a count. A row holds a still, a title, one line of facts and one button. Versions show only if there are several. Everything else is behind Details. A resource that cannot be saved keeps its row and says why in place of the button.
 
 ### Subtitles and transcript
 
