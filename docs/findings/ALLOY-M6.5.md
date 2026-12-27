@@ -303,10 +303,14 @@ Two changes to who may say what: a page agent may name one of four corners, and 
 | --- | --- |
 | `npm ci` | No vulnerabilities. No dependency was added |
 | `npm run check` | Passes. 390 unit and integration tests, 33 more than before |
-| Full browser suite on Linux, Chrome 159 | **195 of 195 passed** in one run, 22.5 minutes, with the source of `4408515`. 171 tests before |
-| Hosted CI | Runs the same on every push to `main`. Its time limit was raised from 25 to 45 minutes, because the suite grew |
+| Full browser suite on Linux, Chrome 159 | **198 of 198 passed** in one run, 23.6 minutes, with the source of `177eb2d`. 171 tests before |
+| [Hosted CI](https://github.com/shikhar-sahay/alloy/actions/workflows/ci.yml) | Runs the same on every push to `main`. Its time limit was raised from 25 to 45 minutes, because the suite grew |
 
-The full run before that had one failure in 195, and it was a real defect: when a page closed at the moment a piece was being written, the user was told to check the disk. It failed 2 of 10 times. Fixed, it passed 30 of 30.
+Runs before it found more, and nothing was repeated until it was green:
+
+- **A new level could be lost.** The first [hosted run](https://github.com/shikhar-sahay/alloy/actions/runs/52171291661) failed 7 of 195 tests on a build that had passed here. A slider sent its value from an effect, 30 ms after the change. If the view changed or the popup closed before that, the value was gone. The wait is older than M6.5. The slider in the Overview, which has the same name as the one in the Mixer, brought it to light. Switching views and setting a level at the same moment lost 250 of 250 changes. The event now sends the value itself, and 250 of 250 arrive. Three new tests fail on the build before.
+- When a page closed at the moment a piece was being written, the user was told to check the disk. It failed 2 of 10 times. Fixed, it passed 30 of 30.
+- A test listened before Chrome had opened the sound device. That happened in 10 of 50 starts without any action of Alloy, and in none of 50 since the test waits for the player to run.
 
 | Case of the assignment | Where |
 | --- | --- |
@@ -352,7 +356,7 @@ Begin at an ordinary listening level.
 
 ## For the next reviewer
 
-Start at `d4088f0`. The commits are in reading order: the level, a test, the speed control, downloads, the fixes of M6, the documents.
+Start at `d4088f0`. The commits are in reading order: the level, a test, the speed control, downloads, the fixes of M6, the documents, and the lost level that hosted CI found.
 
 | Read | For |
 | --- | --- |
