@@ -71,6 +71,11 @@ export class Alloy {
   async tone(hz: number, site = SITE): Promise<Page> {
     const page = await this.open(`tone.html?hz=${hz}`, site);
     await play(page);
+    // Chrome can need a second to open the sound device, and the player stands still until then. This asks for a
+    // running player only. What is heard is for the test to check.
+    await page.waitForFunction(
+      () => (document.querySelector('audio, video') as HTMLMediaElement).currentTime > 0.1,
+    );
     return page;
   }
 
