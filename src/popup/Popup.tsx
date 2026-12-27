@@ -44,7 +44,12 @@ export function Popup() {
         {broken ? (
           <Broken />
         ) : ready && state ? (
-          <Content activeTabId={tab?.id ?? -1} onSave={() => open('downloads')} onMix={() => open('mixer')} />
+          <Content
+            activeTabId={tab?.id ?? -1}
+            onSave={() => open('downloads')}
+            onMix={() => open('mixer')}
+            onText={() => open('subtitles')}
+          />
         ) : (
           <Loading />
         )}
@@ -57,9 +62,10 @@ interface ContentProps {
   activeTabId: number;
   onSave: () => void;
   onMix: () => void;
+  onText: () => void;
 }
 
-function Content({ activeTabId, onSave, onMix }: ContentProps) {
+function Content({ activeTabId, onSave, onMix, onText }: ContentProps) {
   const { state } = useAlloy();
   const { granted, request } = useAllSites();
   const sources = state ? listSources(state) : [];
@@ -84,7 +90,7 @@ function Content({ activeTabId, onSave, onMix }: ContentProps) {
   }
   return (
     <div className="stack">
-      {playing && <PlayerCard source={playing} onSave={onSave} />}
+      {playing && <PlayerCard source={playing} onSave={onSave} onText={onText} />}
       <GroupBar />
       {others.length > 0 && (
         <section className="section" aria-label="Other media sources">

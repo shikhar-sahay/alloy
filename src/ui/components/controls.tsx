@@ -44,6 +44,8 @@ interface IconButtonProps {
   pressed?: boolean;
   /** What being pressed means: something held back, or something chosen. */
   chosen?: boolean;
+  /** Leads to a page, and that page is showing. */
+  current?: boolean;
   large?: boolean;
   tip?: 'start' | 'end' | 'end up' | 'up' | 'start up';
 }
@@ -55,6 +57,7 @@ export function IconButton({
   disabledReason,
   pressed,
   chosen,
+  current,
   large,
   tip = 'up',
 }: IconButtonProps) {
@@ -65,6 +68,7 @@ export function IconButton({
       className={`icon-button${large ? ' large' : ''}${chosen ? ' chosen' : ''}`}
       aria-label={label}
       aria-pressed={pressed}
+      aria-current={current ? 'page' : undefined}
       aria-disabled={disabledReason ? true : undefined}
       aria-describedby={disabledReason ? tipId : undefined}
       onClick={() => {

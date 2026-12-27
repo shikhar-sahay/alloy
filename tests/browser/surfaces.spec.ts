@@ -118,6 +118,8 @@ const STATES: Record<string, AlloyState> = {
     downloads: [
       file('Low tide survey', { status: 'in-progress', received: 31_000_000 }),
       file('Interview without a stated size', { status: 'in-progress', received: 2_400_000, total: null }),
+      file('Third in line', { status: 'queued', received: 0, total: null }),
+      file('Second in line', { status: 'queued', received: 0, total: null }),
       file('Paused lecture', { status: 'paused', received: 9_000_000 }),
       file('Harbour film', {}),
       file(LONG, { status: 'interrupted', error: 'file-network' }),
@@ -163,6 +165,28 @@ const STATES: Record<string, AlloyState> = {
                 time: 3723.4,
                 rate: 1.35,
                 step: 'exact',
+                textTracks: [
+                  {
+                    trackId: 't1',
+                    kind: 'captions',
+                    language: 'en',
+                    label: LONG,
+                    showing: true,
+                    state: 'ready',
+                    cues: 900,
+                    origin: 'page',
+                  },
+                  {
+                    trackId: 't2',
+                    kind: 'subtitles',
+                    language: null,
+                    label: null,
+                    showing: false,
+                    state: 'failed',
+                    cues: 0,
+                    origin: 'page',
+                  },
+                ],
                 range: { start: 3712.5, end: 3801.2, on: true },
                 look: { brightness: 1.25, contrast: 0.9, saturation: 0, rotation: 90, mirror: true },
               }),
@@ -268,7 +292,7 @@ test('side panel: every view fits from 320 to 600 px and at 200% zoom', async ({
     ['zoomed', 290],
   ] as const) {
     const page = await show(alloy, 'sidepanel', 'busy', { width, height: 900 });
-    for (const view of ['Overview', 'Mixer', 'Downloads', 'Settings']) {
+    for (const view of ['Overview', 'Mixer', 'Downloads', 'Subtitles', 'Settings']) {
       await page.getByRole('button', { name: view, exact: true }).click();
       await place(page, view === 'Downloads' ? 'downloads' : 'busy');
       await expectNoOverflow(page);
@@ -292,7 +316,9 @@ test('a wide system font does not push anything out of a narrow panel', async ({
       sheet.replaceSync('* { letter-spacing: 0.06em !important; }');
       document.adoptedStyleSheets = [sheet];
     });
-    for (const view of surface === 'popup' ? [] : ['Overview', 'Mixer', 'Downloads', 'Settings']) {
+    for (const view of surface === 'popup'
+      ? []
+      : ['Overview', 'Mixer', 'Downloads', 'Subtitles', 'Settings']) {
       await page.getByRole('button', { name: view, exact: true }).click();
       await place(page, view === 'Downloads' ? 'downloads' : 'busy');
       await expectNoOverflow(page);
@@ -306,7 +332,7 @@ test('a wide system font does not push anything out of a narrow panel', async ({
 test('side panel: other states, and the light theme', async ({ alloy }) => {
   for (const name of ['empty', 'permission', 'problems', 'long-title', 'needs-permission', 'tracks']) {
     const page = await show(alloy, 'sidepanel', name, { width: 360, height: 900 });
-    for (const view of ['Overview', 'Mixer', 'Downloads']) {
+    for (const view of ['Overview', 'Mixer', 'Downloads', 'Subtitles']) {
       await page.getByRole('button', { name: view, exact: true }).click();
       await place(page, name);
       await expectNoOverflow(page);
@@ -319,7 +345,7 @@ test('side panel: other states, and the light theme', async ({ alloy }) => {
   await settings.getByRole('button', { name: 'Settings', exact: true }).click();
   await settings.getByText('Light', { exact: true }).click();
   await expect(settings.locator('html')).toHaveAttribute('data-theme', 'light');
-  for (const view of ['Settings', 'Mixer', 'Downloads', 'Overview']) {
+  for (const view of ['Settings', 'Mixer', 'Downloads', 'Subtitles', 'Overview']) {
     await settings.getByRole('button', { name: view, exact: true }).click();
     await place(settings, view === 'Downloads' ? 'downloads' : 'busy');
     await settings.screenshot({ path: `${SHOTS}/panel-${view.toLowerCase()}-light.png`, fullPage: true });

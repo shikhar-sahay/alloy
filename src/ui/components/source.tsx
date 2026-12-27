@@ -285,7 +285,7 @@ function PipButton({ player }: { player: Player }) {
 }
 
 /** Goes to the player itself, not only to its tab. */
-function SourceButton({ player }: { player: Player }) {
+export function SourceButton({ player }: { player: Player }) {
   const { send } = useAlloy();
   return (
     <IconButton
@@ -330,8 +330,20 @@ export function FloatingPlayer({ source }: { source: Source }) {
   );
 }
 
+function describeTracks({ element: { layer, textTracks } }: Player): string {
+  if (layer) return 'Shown by Alloy';
+  const readable = textTracks.filter((t) => t.kind !== 'metadata');
+  return readable.length === 1 ? '1 track' : `${readable.length} tracks`;
+}
+
 /** Everyday playback for one source: what it is, where it is, and the controls it supports. */
-export function PlayerCard({ source, onSave }: { source: Source; onSave: () => void }) {
+interface PlayerCardProps {
+  source: Source;
+  onSave: () => void;
+  onText: () => void;
+}
+
+export function PlayerCard({ source, onSave, onText }: PlayerCardProps) {
   const { send } = useAlloy();
   const player = source.players[0];
   if (!player) return null;
@@ -372,6 +384,11 @@ export function PlayerCard({ source, onSave }: { source: Source; onSave: () => v
         <SpeedControl key={`speed:${playerKey(player)}`} source={source} player={player} />
         <TimelineControl key={`timeline:${playerKey(player)}`} player={player} />
         <PictureControl key={`picture:${playerKey(player)}`} source={source} player={player} />
+        {can.subtitles.status === 'supported' && (
+          <button type="button" className="tray-link number" onClick={onText}>
+            Subtitles <strong>{describeTracks(player)}</strong>
+          </button>
+        )}
       </div>
     </section>
   );

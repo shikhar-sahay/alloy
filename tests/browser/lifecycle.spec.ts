@@ -166,6 +166,20 @@ test.describe('with access to all sites', () => {
     await expect.poll(async () => (await player(alloy, tab)).e.look).toBeNull();
   });
 
+  test('an update takes Alloy’s captions off the page and gives the site’s back', async ({ alloy }) => {
+    const tab = await alloy.open('captions.html?show=0');
+    const { target, e } = await player(alloy, tab);
+    const trackId = e.textTracks[0]?.trackId;
+    const mode = () => tab.evaluate(() => document.querySelector('video')?.textTracks[0]?.mode);
+    expect(await send(alloy, 'text.show', { target, trackId, offset: 0, hidesSite: true })).toBe(true);
+    await expect(tab.locator('alloy-captions')).toHaveCount(1);
+    expect(await mode()).toBe('hidden');
+    await updateExtension(alloy, await alloy.panel());
+    await expect(tab.locator('alloy-captions')).toHaveCount(0);
+    expect(await mode()).toBe('showing');
+    await expect.poll(async () => (await player(alloy, tab)).e.layer).toBeNull();
+  });
+
   test('an update keeps the user’s mute, and the new version claims none', async ({ alloy }) => {
     // Muted by the user in Chrome's own settings, which is what "Mute site" in the tab menu sets.
     const settings = await alloy.context.newPage();

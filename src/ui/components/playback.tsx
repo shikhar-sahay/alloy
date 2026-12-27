@@ -39,7 +39,7 @@ export function useCommand(player: Player | undefined) {
 }
 
 /** One line that says what is set and opens the controls behind it. */
-function Tray({
+export function Tray({
   title,
   value,
   label,
@@ -63,7 +63,7 @@ function Tray({
   );
 }
 
-function Line({
+export function Line({
   title,
   detail,
   children,

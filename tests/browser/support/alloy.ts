@@ -75,7 +75,7 @@ export class Alloy {
   }
 
   /** The side panel's page in a window of its own, which leaves the tab under test in front. */
-  async panel(view?: 'Overview' | 'Mixer' | 'Downloads' | 'Settings'): Promise<Page> {
+  async panel(view?: 'Overview' | 'Mixer' | 'Downloads' | 'Subtitles' | 'Settings'): Promise<Page> {
     if (!this.panelPage || this.panelPage.isClosed()) {
       const opened = this.context.waitForEvent('page');
       const helper = await this.context.newPage();

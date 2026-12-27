@@ -13,6 +13,7 @@ import { Meter } from '../ui/components/meter.tsx';
 import { VolumeRow } from '../ui/components/source.tsx';
 import { ChannelStrip, Disclosure } from '../ui/components/strip.tsx';
 import { MIX, ToneEditor, type ToneChange } from '../ui/components/tone.tsx';
+import { saveFile } from '../ui/files.ts';
 import { useAlloy } from '../ui/store.ts';
 
 export function Mixer() {
@@ -204,12 +205,7 @@ function Kept() {
   const picker = useRef<HTMLInputElement>(null);
   const { profiles, sites } = library;
   const exportAll = () => {
-    const url = URL.createObjectURL(new Blob([writeProfileFile(profiles)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'alloy-sound-profiles.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveFile('alloy-sound-profiles.json', writeProfileFile(profiles), 'application/json');
     setResult(`${count(profiles.length, 'profile')} exported.`);
   };
   const importFile = async (file: File) => {

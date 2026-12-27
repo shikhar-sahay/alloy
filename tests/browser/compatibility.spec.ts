@@ -50,7 +50,7 @@ test.describe('with download permission', () => {
     try {
       const panel = await context.newPage();
       await panel.goto(alloy.url('sidepanel'));
-      const url = `${SITE}/frames.html?src=frames2997.webm`;
+      const url = `${SITE}/captions.html?src=frames2997.webm`;
       const outcome = await panel.evaluate(async (url) => {
         const allowed = await new Promise<boolean>((resolve) =>
           chrome.extension.isAllowedIncognitoAccess(resolve),
@@ -72,6 +72,7 @@ test.describe('with download permission', () => {
             else await new Promise((resolve) => setTimeout(resolve, 200));
           }
           if (!target) throw new Error('No ready Incognito target');
+          const { mediaId } = target;
           const before = await chrome.storage.local.get(null);
           const bookmark: unknown = await ask('bookmark.add', {
             target,
@@ -81,6 +82,23 @@ test.describe('with download permission', () => {
           const picture: unknown = await ask('playback.keep', { target, part: 'look' });
           const audio: unknown = await ask('site.save', { tabId });
           const download: unknown = await ask('download.start', { target, fileId: 'fixture', name: null });
+          // Reading along is allowed there. A file of it would be listed in the ordinary profile, so that is not.
+          const { state: now } = await chrome.storage.session.get('state');
+          const trackId = (now as AlloyState).tabs
+            .flatMap((tab) => tab.frames)
+            .flatMap((frame) => frame.elements)
+            .find((player) => player.mediaId === mediaId)?.textTracks[0]?.trackId;
+          const text = (await ask('text.open', { target, trackId })) as {
+            ok: boolean;
+            value: { revision: string; cues: unknown[] };
+          };
+          const subtitles: unknown = await ask('text.export', {
+            target,
+            trackId,
+            revision: text.value.revision,
+            format: 'vtt',
+            offset: 0,
+          });
           const after = await chrome.storage.local.get(null);
           return {
             incognito: (await chrome.tabs.get(tabId)).incognito,
@@ -89,6 +107,8 @@ test.describe('with download permission', () => {
             picture,
             audio,
             download,
+            read: text.value.cues.length,
+            subtitles,
             before,
             after,
           };
@@ -103,6 +123,8 @@ test.describe('with download permission', () => {
         picture: { code: 'incognito-site' },
         audio: { code: 'incognito-site' },
         download: { code: 'incognito' },
+        read: 5,
+        subtitles: { code: 'text-incognito' },
       });
       expect(outcome.after).toEqual(outcome.before);
     } finally {

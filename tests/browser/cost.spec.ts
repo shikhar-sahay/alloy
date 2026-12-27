@@ -171,3 +171,114 @@ test.describe('playback tools', () => {
     expect(repeat.writes).toBeLessThanOrEqual(4);
   });
 });
+
+test.describe('timed text and the queue', () => {
+  test.use({ allSites: true, mayDownload: true });
+
+  test('transcripts, captions and a waiting queue stay cheap', async ({ alloy }, info) => {
+    test.setTimeout(240_000);
+    recordRun(alloy, info, 'Local video of six seconds, repeated; synthetic cues of twelve words', SECONDS);
+    const tab = await alloy.open('captions.html?tracks=en');
+    const { target } = await player(alloy, tab);
+    await command(alloy, target, 'loop', 1);
+    await play(tab);
+    const addLong = (count: number) =>
+      tab.evaluate((n) => {
+        const cues = Array.from({ length: n }, (_, i) => {
+          const at = (ms: number) => new Date(ms).toISOString().slice(11, 23);
+          return `${at(i * 2000)} --> ${at(i * 2000 + 1900)}\nwords that a person says in about two seconds, number ${i} of them`;
+        });
+        (globalThis as unknown as { add: (n: string, c: object) => void }).add('en', {
+          src: URL.createObjectURL(new Blob([`WEBVTT\n\n${cues.join('\n\n')}\n`], { type: 'text/vtt' })),
+          label: `Long ${n}`,
+        });
+      }, count);
+    const panel = await alloy.panel('Settings');
+    await panel.evaluate(() => {
+      const seen = { writes: 0 };
+      (globalThis as unknown as { seen: typeof seen }).seen = seen;
+      chrome.storage.session.onChanged.addListener((c) => (seen.writes += c.state ? 1 : 0));
+    });
+    const writes = () =>
+      panel.evaluate(() => (globalThis as unknown as { seen: { writes: number } }).seen.writes);
+    const measure = async () => {
+      const w = await writes();
+      const { alloy: cpu, mb } = await cost();
+      return { cpu, mb, writes: (await writes()) - w };
+    };
+    const results: Record<string, unknown> = {};
+    results['playing, Settings open'] = await measure();
+    await addLong(3000);
+    await addLong(20_000);
+    await alloy.panel('Subtitles');
+    results['Subtitles open, no transcript'] = await measure();
+    /** From the click until the browser has drawn the rows, on the page's own clock. */
+    const open = (name: string, count: number) =>
+      panel.evaluate(
+        async ([wanted, rows]) => {
+          const from = performance.now();
+          document.querySelector<HTMLElement>(`button[aria-label="Open ${wanted}"]`)?.click();
+          while (document.querySelectorAll('.segment').length !== rows)
+            await new Promise((done) => setTimeout(done, 5));
+          await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+          return Math.round(performance.now() - from);
+        },
+        [name, count] as const,
+      );
+    results['open 5 segments, ms'] = await open('English', 5);
+    results['5 segments, following'] = await measure();
+    results['open 3,000 segments, ms'] = await open('Long 3000', 3000);
+    const long = await measure();
+    results['3,000 segments, following'] = long;
+    /** The slowest of five searches, each from the key press until its result is drawn. */
+    const search = (text: string) =>
+      panel.evaluate(async (query) => {
+        const box = document.querySelector<HTMLInputElement>('.find input');
+        const status = document.querySelector('.find [role=status]');
+        const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+        if (!box || !status || !native) throw new Error('No search box');
+        const type = async (value: string, done: () => boolean) => {
+          const from = performance.now();
+          native.set?.call(box, value);
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+          while (!done()) await new Promise((next) => setTimeout(next, 5));
+          await new Promise((next) => requestAnimationFrame(() => setTimeout(next)));
+          return performance.now() - from;
+        };
+        let slowest = 0;
+        for (let i = 0; i < 5; i++) {
+          slowest = Math.max(slowest, await type(query, () => status.textContent.startsWith('1 of ')));
+          slowest = Math.max(slowest, await type('', () => status.textContent === ''));
+        }
+        return Math.round(slowest);
+      }, text);
+    results['search 3,000, one match, ms'] = await search('number 2999');
+    results['search 3,000, in every segment, ms'] = await search('person says');
+    results['back to 5 segments, ms'] = await open('English', 5);
+    results['open 20,000 segments, ms'] = await open('Long 20000', 20_000);
+    results['20,000 segments, following'] = await measure();
+    results['search 20,000, one match, ms'] = await search('number 19999');
+    results['search 20,000, in every segment, ms'] = await search('person says');
+    results['back to 5 segments from 20,000, ms'] = await open('English', 5);
+    await panel.getByRole('switch', { name: 'Show on the video' }).click();
+    results['5 segments and captions on the video'] = await measure();
+    await alloy.panel('Settings');
+    results['captions on the video, Settings open'] = await measure();
+    await send(alloy, 'text.hide', { target });
+    // A queue: one file that takes three seconds and three that wait.
+    for (const n of [1, 2, 3, 4]) await alloy.open(`files.html?src=/slow/clip.mp4&title=Queue${n}`);
+    await alloy.panel('Downloads');
+    results['Downloads open, no queue'] = await measure();
+    await panel.getByRole('button', { name: /^Save all/ }).click();
+    results['one file being read, three waiting'] = await measure();
+    await expect.poll(() => Object.keys(alloy.files()).length, { timeout: 30_000 }).toBe(4);
+    results['after the queue'] = await measure();
+    info.annotations.push({ type: 'cost', description: JSON.stringify(results) });
+    // Neither a search nor leaving may depend on how much is not on screen.
+    expect(results['search 20,000, one match, ms']).toBeLessThan(3000);
+    expect(results['back to 5 segments from 20,000, ms']).toBeLessThan(2000);
+    // The present segment is marked in the view. Playing a long transcript never writes shared state.
+    expect(long.writes).toBeLessThan(20);
+    expect(long.cpu).toBeLessThan(40);
+  });
+});

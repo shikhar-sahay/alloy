@@ -314,6 +314,203 @@
   color: var(--text);
 }
 
+/* A line among the trays that leads elsewhere instead of opening. */
+.tray-link {
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text-2);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tray-link strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.tray-link:hover {
+  color: var(--text);
+}
+
+.icon-button[aria-current='page'] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.picker {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.picker .select {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+/* Transcript */
+.transcript {
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--surface);
+}
+
+.find,
+.transcript-foot {
+  display: flex;
+  gap: var(--s1);
+  align-items: center;
+  padding: var(--s1);
+}
+
+.find {
+  border-bottom: 1px solid var(--border);
+}
+
+.find [role='status'] {
+  margin-inline: var(--s1);
+}
+
+.find input {
+  flex: 1;
+  width: 0;
+  min-width: 60px;
+  height: var(--control);
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+}
+
+.transcript-foot {
+  border-top: 1px solid var(--border);
+}
+
+.transcript-foot > [role='status'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.transcript-foot label {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  padding-right: var(--s1);
+}
+
+.segments {
+  max-height: min(56vh, 520px);
+  margin: 0;
+  padding: var(--s1);
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+/*
+ * Rows out of view are neither laid out nor painted, which keeps hours of text light. As list items they would
+ * have numbers to keep, and Chrome then needs seconds to remove a very long list.
+ */
+.segments li {
+  display: block;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 27px;
+}
+
+.segment {
+  display: grid;
+  grid-template-columns: minmax(34px, max-content) minmax(0, 1fr);
+  gap: var(--s2);
+  width: 100%;
+  padding: 4px var(--s2);
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  text-align: start;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.segment[aria-disabled='true'] {
+  cursor: default;
+}
+
+.segment .number {
+  color: var(--text-3);
+  text-align: end;
+}
+
+.segment:hover {
+  background: var(--raised);
+}
+
+/* Said right now: the cut edge of a fader, standing. */
+.segment[aria-current='true'] {
+  background: var(--raised);
+  box-shadow: inset 2px 0 0 var(--metal-edge);
+}
+
+.segment:focus-visible {
+  outline-offset: -2px;
+}
+
+.segment mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--warn) 30%, transparent);
+  color: inherit;
+}
+
+.segment mark.current {
+  background: var(--warn);
+  color: var(--bg);
+}
+
+.tray.plain {
+  padding: var(--s1) 0;
+}
+
+.transcript + .trays .tray:not(.plain) > :not(summary, .line + .line) {
+  margin-top: var(--s2);
+}
+
+/* The choices go below their name where there is no room beside it. */
+.tray.look .line {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.tray.look .line > :first-child {
+  flex: 0 0 auto;
+}
+
+.caption-preview {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 72px;
+  padding: var(--s2);
+  overflow: hidden;
+  border-radius: var(--r1);
+  background: var(--metal);
+  text-align: center;
+}
+
+.caption-preview.top {
+  align-items: flex-start;
+}
+
+.caption-preview span {
+  padding: 0.12em 0.42em;
+  border-radius: 0.18em;
+  font-weight: 500;
+}
+
 /* Artwork */
 .artwork {
   position: relative;
@@ -691,6 +888,11 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--r1);
   background: var(--raised);
+}
+
+.mark.shift input {
+  flex: 0 1 78px;
+  min-width: 0;
 }
 
 .mark input[aria-invalid='true'] {

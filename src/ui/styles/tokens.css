@@ -68,3 +68,26 @@
     --fast: 0ms;
   }
 }
+
+/* What captions look like on a video. The same in both themes, because the video has none. */
+.caption-preview span {
+  background: rgb(0 0 0 / var(--caption-box, 0.72));
+  color: #fff;
+}
+
+.caption-preview.solid {
+  --caption-box: 1;
+}
+
+.caption-preview.none {
+  --caption-box: 0;
+}
+
+.caption-preview.yellow span {
+  color: #ffe040;
+}
+
+.caption-preview.black span {
+  background: rgb(255 255 255 / var(--caption-box, 0.72));
+  color: #000;
+}

@@ -8,7 +8,7 @@ import { PlayerCard, PlayerList, SourceRow } from '../ui/components/source.tsx';
 import { usePlaybackKeys } from '../ui/keys.ts';
 import { useAlloy } from '../ui/store.ts';
 
-export function Overview({ onSave }: { onSave: () => void }) {
+export function Overview({ onSave, onText }: { onSave: () => void; onText: () => void }) {
   const { state } = useAlloy();
   const { granted } = useAllSites();
   const [selected, setSelected] = useState<number | null>(null);
@@ -27,7 +27,7 @@ export function Overview({ onSave }: { onSave: () => void }) {
       )}
       {current && (
         <div className="section">
-          <PlayerCard source={current} onSave={onSave} />
+          <PlayerCard source={current} onSave={onSave} onText={onText} />
           <PlayerList source={current} />
         </div>
       )}
