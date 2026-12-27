@@ -24,6 +24,8 @@ export const ERROR_CODES = [
   'cancelled',
   'bookmark-mismatch',
   'bookmark-ambiguous',
+  'queue-full',
+  'queue-lost',
   'downloads-off',
   'already-saving',
   'not-eligible',

@@ -4,6 +4,7 @@ import {
   inScope,
   judgeFile,
   parseHistory,
+  placeInQueue,
   readItem,
   safeName,
   serializeHistory,
@@ -166,4 +167,31 @@ test('damaged or foreign history is dropped, entry by entry', () => {
   expect(parseHistory(damaged, 1_000_000_000_000)).toHaveLength(1);
   for (const raw of [undefined, null, 'x', {}, { version: 99, items: good.items }, { version: 1, items: 5 }])
     expect(parseHistory(raw, 0)).toEqual([]);
+});
+
+test('the queue is first come first served, and a file that waits is never written to disk', () => {
+  const at = (key: string, status: DownloadRecord['status'], startedAt: number) =>
+    ({
+      key,
+      chromeId: null,
+      chromeStart: null,
+      name: `${key}.mp4`,
+      format: 'mp4',
+      status,
+      error: null,
+      received: 0,
+      total: null,
+      startedAt,
+      endedAt: null,
+      source: null,
+      scope: null,
+    }) satisfies DownloadRecord;
+  const records = [
+    at('c', 'queued', 4),
+    at('b', 'queued', 3),
+    at('a', 'preparing', 2),
+    at('z', 'completed', 1),
+  ];
+  expect(['a', 'b', 'c', 'z'].map((key) => placeInQueue(records, key))).toEqual([null, 1, 2, null]);
+  expect(serializeHistory(records, 10).items.map((i) => i.key)).toEqual(['a', 'z']);
 });

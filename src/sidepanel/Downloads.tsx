@@ -48,12 +48,23 @@ function PermissionNotice() {
 export function Downloads() {
   const { state, settings, send } = useAlloy();
   const downloads = state?.downloads ?? [];
-  useProgress(downloads.some(isActive));
+  useProgress(downloads.some((d) => isActive(d) && d.status !== 'queued'));
   const players = (state ? listSources(state) : []).flatMap((source) =>
     source.players.map((player, index) => ({ source, player, index })),
   );
   const ready = players.filter(({ player }) => player.can.save.status === 'supported');
   const blocked = players.filter(({ player }) => player.can.save.status !== 'supported');
+  const working = downloads.filter(isActive);
+  /** Ready files that nobody asked for yet, in the order they are shown. */
+  const open = ready.flatMap(({ source, player, index }) => {
+    const file = player.element.saving.files[0];
+    const { target } = player;
+    if (!file) return [];
+    const key = [target.tabId, target.documentId, target.mediaId, file.fileId].join(':');
+    const name = index > 0 ? `${source.title} ${index + 1}` : source.title;
+    return [{ key, target, fileId: file.fileId, name, saving: working.some((d) => d.source === key) }];
+  });
+  const left = open.filter((f) => !f.saving);
   const finished = downloads.filter((d) => !isActive(d));
   const saved = finished.filter((d) => d.status === 'completed').length;
   return (
@@ -63,6 +74,16 @@ export function Downloads() {
         <section className="section">
           <div className="section-head">
             <h2>Ready to save</h2>
+            {left.length > 1 && state?.canDownload && (
+              <Button
+                onClick={() => {
+                  for (const { target, fileId, name } of left)
+                    void send('download.start', { target, fileId, name });
+                }}
+              >
+                {`Save all ${left.length}`}
+              </Button>
+            )}
           </div>
           <ul className="rows">
             {ready.map(({ source, player, index }) => (
@@ -76,7 +97,8 @@ export function Downloads() {
           </ul>
           <p className="small quiet">
             Save only what you own or are allowed to keep. Keep the media tab open while Alloy prepares the
-            file. Direct files up to 64 MiB can be saved without signing in.
+            file. Files are read one at a time, in the order you choose them. Direct files up to 64 MiB can be
+            saved without signing in.
           </p>
         </section>
       ) : (
@@ -99,17 +121,39 @@ export function Downloads() {
         </details>
       )}
       {ready.length === 0 && <SiteAccessNotice />}
-      {downloads.length > 0 && (
+      {working.length > 0 && (
+        <section className="section">
+          <div className="section-head">
+            <h2>Queue</h2>
+          </div>
+          <ul className="rows">
+            {[...working].reverse().map((d) => (
+              <DownloadRow key={d.key} download={d} canRetry={false} />
+            ))}
+          </ul>
+          <p className="small quiet">
+            Files that wait are read when their turn comes, so leave their tabs open. If Chrome stops Alloy
+            meanwhile, they do not start by themselves.
+          </p>
+        </section>
+      )}
+      {finished.length > 0 && (
         <section className="section">
           <div className="section-head">
             <h2>Saved with Alloy</h2>
-            {finished.length > 0 && (
-              <Button onClick={() => void send('download.clear', { key: null })}>Clear list</Button>
-            )}
+            <Button onClick={() => void send('download.clear', { key: null })}>Clear list</Button>
           </div>
           <ul className="rows">
-            {downloads.map((d) => (
-              <DownloadRow key={d.key} download={d} />
+            {finished.map((d) => (
+              <DownloadRow
+                key={d.key}
+                download={d}
+                canRetry={
+                  d.status !== 'completed' &&
+                  Boolean(state?.canDownload) &&
+                  left.some((f) => f.key === d.source)
+                }
+              />
             ))}
           </ul>
           <p className="small quiet">
@@ -119,6 +163,7 @@ export function Downloads() {
       )}
       <p role="status" className="visually-hidden">
         {saved > 0 && `${saved} saved`}
+        {working.length > 1 && `. ${working.length} in the queue`}
       </p>
       <ul className="rows">
         <Setting

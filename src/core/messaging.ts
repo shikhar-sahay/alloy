@@ -88,6 +88,8 @@ export const workerContract = {
     UI,
     object({ target: isMediaTarget, fileId: text(20), name: nullable(text(LIMITS.text)) }),
   ),
+  /** Asks for a file again that did not arrive. Only while its player still holds it. */
+  'download.retry': request(UI, object({ key: text(64) })),
   'download.refresh': request(UI, object({})),
   'download.cancel': request(UI, object({ key: text(64) })),
   'download.show': request(UI, object({ key: text(64) })),

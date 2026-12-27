@@ -1,6 +1,12 @@
-import { FolderOpen, X } from 'lucide-react';
+import { FolderOpen, RotateCcw, X } from 'lucide-react';
 import { useId, useState } from 'react';
-import { isActive, safeName, type DownloadRecord, type DownloadStatus } from '../../core/downloads.ts';
+import {
+  isActive,
+  placeInQueue,
+  safeName,
+  type DownloadRecord,
+  type DownloadStatus,
+} from '../../core/downloads.ts';
 import type { Player, Source } from '../../core/sources.ts';
 import { ERROR_COPY, formatBytes, formatTime } from '../copy.ts';
 import { useAlloy } from '../store.ts';
@@ -70,6 +76,7 @@ export function FileRow({ source, player, index }: { source: Source; player: Pla
 }
 
 const STATUS: Record<DownloadStatus, string> = {
+  queued: 'Waiting',
   preparing: 'Preparing',
   starting: 'Starting',
   'in-progress': 'Saving',
@@ -102,11 +109,12 @@ function detail(d: DownloadRecord): string | null {
 }
 
 /** One file saved through Alloy. Numbers are Chrome's own. */
-export function DownloadRow({ download }: { download: DownloadRecord }) {
-  const { send } = useAlloy();
+export function DownloadRow({ download, canRetry }: { download: DownloadRecord; canRetry: boolean }) {
+  const { state, send } = useAlloy();
+  const place = placeInQueue(state?.downloads ?? [], download.key);
   const { key, name, status, received, total, error } = download;
   const active = isActive(download);
-  const extra = detail(download);
+  const extra = place === null ? detail(download) : place === 1 ? 'Next' : `Number ${place} in line`;
   return (
     <li className="row">
       <div className="identity">
@@ -133,6 +141,14 @@ export function DownloadRow({ download }: { download: DownloadRecord }) {
               onClick={() => void send('download.show', { key })}
             />
           )}
+          {canRetry && (
+            <IconButton
+              icon={RotateCcw}
+              label={`Try ${name} again`}
+              tip="end up"
+              onClick={() => void send('download.retry', { key })}
+            />
+          )}
           {!active && (
             <IconButton
               icon={X}
@@ -143,7 +159,7 @@ export function DownloadRow({ download }: { download: DownloadRecord }) {
           )}
         </div>
       </div>
-      {active && (
+      {active && place === null && (
         // Without a value the browser shows a moving bar, which claims nothing about how far it is.
         <progress
           className="bar"

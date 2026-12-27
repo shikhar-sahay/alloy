@@ -11,7 +11,9 @@ const MP4 = hash(join(MEDIA, 'clip.mp4'));
 const WEBM = hash(join(MEDIA, 'clip.webm'));
 
 const save = (panel: Page) => panel.getByRole('button', { name: /^Save / }).first();
-const list = (panel: Page) => panel.locator('section', { hasText: 'Saved with Alloy' }).getByRole('listitem');
+/** Files on their way are listed under Queue, the others below. */
+const list = (panel: Page) =>
+  panel.locator('section', { hasText: /^(Queue|Saved with Alloy)/ }).getByRole('listitem');
 const records = (alloy: Alloy): Promise<DownloadRecord[]> => alloy.state().then((s) => s.downloads);
 /** What Chrome itself says, for comparison. */
 const inChrome = (panel: Page) =>
@@ -226,6 +228,88 @@ test('a worker stopped before handoff does not attach the pending read to anothe
   );
   await expect(list(panel).getByText('Chrome has no record of how this ended')).toBeVisible();
   expect(await inChrome(panel)).toEqual([]);
+});
+
+/** One tab per file, because a queue is about files from different places. */
+async function line(alloy: Alloy, files: Record<string, string>): Promise<Page> {
+  for (const [title, path] of Object.entries(files))
+    await alloy.open(`files.html?src=${path}&title=${title}`);
+  const panel = await alloy.panel('Downloads');
+  await expect(panel.getByRole('button', { name: /^Save / })).toHaveCount(Object.keys(files).length + 1); // And Save all.
+  for (const title of Object.keys(files))
+    await panel.getByRole('button', { name: `Save ${title}`, exact: true }).click();
+  return panel;
+}
+const entry = (panel: Page, name: string) => list(panel).filter({ hasText: name });
+
+test('files wait their turn, and one that fails does not hold up the next', async ({ alloy }) => {
+  const panel = await line(alloy, {
+    First: '/slow/clip.mp4',
+    Second: '/gone/clip.mp4',
+    Third: '/slow/clip.webm',
+    Fourth: '/media/clip.mp4',
+  });
+  await expect(entry(panel, 'Second.mp4')).toContainText('Next');
+  await expect(entry(panel, 'Fourth.mp4')).toContainText('Number 3 in line');
+  // One bar, for the one file that is being read. The others claim no progress.
+  await expect(panel.getByRole('progressbar')).toHaveCount(1);
+  await panel.screenshot({ path: `${SHOTS}/downloads-queue.png`, fullPage: true });
+  await expect(entry(panel, 'Second.mp4')).toContainText('The site did not provide this file.');
+  await expect
+    .poll(() => Object.keys(alloy.files()).sort(), { timeout: 15_000 })
+    .toEqual(['First.mp4', 'Fourth.mp4', 'Third.webm']);
+  expect(alloy.files()).toEqual({ 'First.mp4': MP4, 'Third.webm': WEBM, 'Fourth.mp4': MP4 });
+  // Chrome got them in the order they were asked for.
+  const order = (await records(alloy)).filter((d) => d.chromeId !== null).map((d) => d.name);
+  expect(order.reverse()).toEqual(['First.mp4', 'Third.webm', 'Fourth.mp4']);
+});
+
+test('a waiting and an active file can be cancelled, and the rest goes on', async ({ alloy }) => {
+  const panel = await line(alloy, {
+    First: '/slow/clip.mp4',
+    Second: '/slow/clip.webm',
+    Third: '/media/clip.mp4',
+  });
+  await panel.getByRole('button', { name: 'Cancel Second.webm' }).click();
+  await expect(entry(panel, 'Second.webm')).toContainText('Cancelled');
+  await panel.getByRole('button', { name: 'Cancel First.mp4' }).click();
+  await expect.poll(() => alloy.files()).toEqual({ 'Third.mp4': MP4 });
+  await expect(entry(panel, 'First.mp4')).toContainText('Cancelled');
+  // Asking again is a new wish, and takes the old entry's place.
+  await panel.getByRole('button', { name: 'Try Second.webm again' }).click();
+  await expect.poll(() => alloy.files()['Second.webm']).toBe(WEBM);
+  await expect(entry(panel, 'Second.webm')).toHaveCount(1);
+});
+
+test('a page that moved on before its turn is refused, and the next one is not', async ({ alloy }) => {
+  const first = await alloy.open('files.html?src=/slow/clip.mp4&title=First');
+  const second = await alloy.open('files.html?title=Second');
+  await alloy.open('files.html?title=Third');
+  const panel = await alloy.panel('Downloads');
+  for (const title of ['First', 'Second', 'Third'])
+    await panel.getByRole('button', { name: `Save ${title}`, exact: true }).click();
+  // Same address, new document. It is not the page the user chose from.
+  await second.reload();
+  await expect(entry(panel, 'Second.mp4').filter({ hasText: 'Not saved' })).toHaveCount(1, {
+    timeout: 12_000,
+  });
+  await expect.poll(() => alloy.files()).toEqual({ 'First.mp4': MP4, 'Third.mp4': MP4 });
+  await expect(first.locator('video')).toHaveCount(1);
+});
+
+test('a new worker neither starts the files that waited nor forgets them', async ({ alloy }) => {
+  const panel = await line(alloy, { First: '/slow/clip.mp4', Second: '/media/clip.webm' });
+  await expect(entry(panel, 'Second.webm')).toContainText('Next');
+  await alloy.stopWorker();
+  await panel.evaluate(() =>
+    chrome.runtime.sendMessage({ to: 'worker', type: 'download.refresh', params: {} }),
+  );
+  await expect(entry(panel, 'Second.webm')).toContainText('Interrupted');
+  await panel.screenshot({ path: `${SHOTS}/downloads-queue-lost.png`, fullPage: true });
+  await panel.waitForTimeout(2000);
+  expect(alloy.files()).toEqual({});
+  await panel.getByRole('button', { name: 'Try Second.webm again' }).click();
+  await expect.poll(() => alloy.files()).toEqual({ 'Second.webm': WEBM });
 });
 
 test('the list goes only when asked, and takes neither the file nor Chrome’s record with it', async ({

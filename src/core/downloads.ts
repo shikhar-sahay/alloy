@@ -82,8 +82,8 @@ const UNSAFE = /[<>:"/\\|?*%~\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu;
 const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])\s*(\..*)?$/i;
 const MAX_NAME_BYTES = 150;
 
-/** A file name that is valid on Windows, macOS and Linux. Never a path. */
-export function safeName(wanted: string | null, format: Format, asciiOnly = false): string {
+/** The part before the ending, valid on Windows, macOS and Linux. Never a path. */
+export function baseName(wanted: string | null, fallback: string, asciiOnly = false): string {
   const trim = (s: string) => s.replace(/^[\s.]+|[\s.]+$/g, '');
   let base = (wanted ?? '').normalize('NFC').replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ');
   if (asciiOnly) base = base.normalize('NFKD').replace(/[^\x20-\x7e]/g, '');
@@ -92,11 +92,16 @@ export function safeName(wanted: string | null, format: Format, asciiOnly = fals
   const size = new TextEncoder();
   while (size.encode(base).length > MAX_NAME_BYTES) base = base.replace(/.$/su, '');
   base = trim(base);
-  if (RESERVED.test(base)) base = `Video ${base}`;
-  return `${base || 'Video'}.${format}`;
+  if (RESERVED.test(base)) base = `${fallback} ${base}`;
+  return base || fallback;
 }
 
+export const safeName = (wanted: string | null, format: Format, asciiOnly = false) =>
+  `${baseName(wanted, 'Video', asciiOnly)}.${format}`;
+
 export const DOWNLOAD_STATUSES = [
+  /** Waiting for its turn. Nothing has been read yet. */
+  'queued',
   'preparing',
   'starting',
   'in-progress',
@@ -110,8 +115,28 @@ export const DOWNLOAD_STATUSES = [
 ] as const;
 export type DownloadStatus = (typeof DOWNLOAD_STATUSES)[number];
 
-const ACTIVE: readonly DownloadStatus[] = ['preparing', 'starting', 'in-progress', 'paused', 'attention'];
+const ACTIVE: readonly DownloadStatus[] = [
+  'queued',
+  'preparing',
+  'starting',
+  'in-progress',
+  'paused',
+  'attention',
+];
 export const isActive = (d: { status: DownloadStatus }) => ACTIVE.includes(d.status);
+
+/** Files that may wait at once. */
+export const MAX_QUEUED = 25;
+/** Place in the queue, by the order the files were asked for. The first to wait is 1. */
+export function placeInQueue(
+  records: readonly { key: string; status: DownloadStatus }[],
+  key: string,
+): number | null {
+  // Newest first in the list, oldest first in the queue.
+  const waiting = records.filter((d) => d.status === 'queued').reverse();
+  const at = waiting.findIndex((d) => d.key === key);
+  return at < 0 ? null : at + 1;
+}
 
 /** What may be kept after Chrome closes, and only if the user asks. No address, no site. */
 const kept = {
@@ -182,12 +207,18 @@ export function serializeHistory(records: readonly DownloadRecord[], now: number
   return { version: HISTORY_VERSION, items };
 }
 
-function boundedHistory<T extends { startedAt: number }>(records: readonly T[], now: number): T[] {
+function boundedHistory<T extends { startedAt: number; status: DownloadStatus }>(
+  records: readonly T[],
+  now: number,
+): T[] {
   const oldest = now - HISTORY_DAYS * 24 * 3600 * 1000;
-  return records
-    .filter((d) => d.startedAt >= oldest && d.startedAt <= now)
-    .sort((a, b) => b.startedAt - a.startedAt)
-    .slice(0, HISTORY_LIMIT);
+  return (
+    records
+      // A file that waits is a wish of this moment. After a restart nothing may act on it, so it is not kept.
+      .filter((d) => d.status !== 'queued' && d.startedAt >= oldest && d.startedAt <= now)
+      .sort((a, b) => b.startedAt - a.startedAt)
+      .slice(0, HISTORY_LIMIT)
+  );
 }
 
 /** Chrome's reasons, grouped by what the user can do about them. */

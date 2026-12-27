@@ -32,6 +32,8 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
     'The page is open, but no player there matches this bookmark. Start the video if it has not loaded, then choose the bookmark again.',
   'bookmark-ambiguous':
     'Several players on that page match this bookmark, so Alloy did not guess. Its time is shown in the list.',
+  'queue-full': 'The queue is full. Wait until a file is done, or cancel one.',
+  'queue-lost': 'Chrome stopped Alloy before this file’s turn. Nothing was read. Try again to save it.',
   'downloads-off': 'Allow downloads first. Chrome asks when you choose Allow.',
   'already-saving': 'This file is already being saved.',
   'not-eligible': 'This file can no longer be saved. Load it again, then try again.',

@@ -102,6 +102,7 @@ serve('worker', {
   'group.playback': ({ action, targets }) => groups.playback(action, targets),
   'group.mute': ({ tabIds, muted }) => groups.mute(tabIds, muted),
   'download.start': ({ target, fileId, name }) => downloads.start(target, fileId, name),
+  'download.retry': ({ key }) => downloads.retry(key),
   'download.refresh': () => downloads.refresh(),
   'download.cancel': ({ key }) => downloads.cancel(key),
   'download.show': ({ key }) => downloads.show(key),
