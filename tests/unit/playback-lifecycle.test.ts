@@ -100,6 +100,25 @@ test('a repeat stops scheduling at a stalled clock and releases every timer on c
   expect(vi.getTimerCount()).toBe(0);
 });
 
+test('a position that moves late after a change of speed is waited for, and only for a moment', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('HTMLMediaElement', Media);
+  const media = new Media();
+  const repeats = new Repeater(vi.fn());
+  repeats.set(media as unknown as HTMLMediaElement, { start: 1, end: 2, on: true }, bounds);
+  // Seen in Chrome 159: “playing” comes about 25 ms before the position moves, and timeupdate much later.
+  media.dispatchEvent(new Event('playing'));
+  await vi.advanceTimersByTimeAsync(30);
+  media.currentTime = 2.01;
+  await vi.advanceTimersByTimeAsync(5);
+  expect(media.currentTime).toBe(1);
+  media.dispatchEvent(new Event('seeked'));
+  media.currentTime = 1.999;
+  media.dispatchEvent(new Event('playing'));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 test('a clamped seek before A cannot count as a successful landing', () => {
   vi.useFakeTimers();
   vi.stubGlobal('HTMLMediaElement', Media);

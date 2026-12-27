@@ -18,6 +18,8 @@ interface Repeat {
   last: number;
   stalled: boolean;
   jumpAt: number;
+  /** When the player last said that it plays, or plays at another speed. */
+  startedAt: number;
 }
 
 /** The player's own signs that the time left until the end has changed. timeupdate also covers late timers. */
@@ -38,6 +40,8 @@ const LAST_CHANCE = 0.08;
 const MAX_MISSES = 3;
 const AFTERMATH = 300;
 const MAX_WAIT = 60_000;
+/** After a change of speed Chrome says “playing” a moment before the position moves. Longer than this is a stall. */
+const STANDSTILL = 400;
 
 export class Repeater {
   private readonly active = new Map<HTMLMediaElement, Repeat>();
@@ -90,6 +94,7 @@ export class Repeater {
       last: el.currentTime,
       stalled: false,
       jumpAt: 0,
+      startedAt: -Infinity,
     };
     this.active.set(el, repeat);
     if (!range.on || !complete(range)) return true;
@@ -122,6 +127,7 @@ export class Repeater {
     if (!(el instanceof HTMLMediaElement)) return;
     const repeat = this.active.get(el);
     if (!repeat || !complete(repeat.range)) return;
+    if (event.type === 'playing' || event.type === 'ratechange') repeat.startedAt = performance.now();
     if (event.type === 'waiting') {
       repeat.stalled = true;
       if (!repeat.jumping) clearTimeout(repeat.timer);
@@ -177,8 +183,9 @@ export class Repeater {
     const position = el.currentTime;
     repeat.timer = setTimeout(
       () => {
-        if (el.currentTime === position) repeat.stalled = true;
-        else this.check(el, repeat);
+        if (el.currentTime !== position) this.check(el, repeat);
+        else if (performance.now() - repeat.startedAt < STANDSTILL) this.aim(el, repeat);
+        else repeat.stalled = true;
       },
       Math.min(MAX_WAIT, Math.max(4, left)),
     );
