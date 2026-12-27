@@ -154,3 +154,57 @@ test('no step in level or preset can be heard as a click', async ({ alloy }) => 
   expect(peak).toBeLessThan(32_768 * 10 ** (-1 / 20));
   expect(step / peak).toBeLessThan(2 * Math.sin((Math.PI * 440) / 48_000) * 1.5);
 });
+
+test('a level that was just set arrives, also if the view changes at once', async ({ alloy }) => {
+  const tab = await alloy.tone(440);
+  await alloy.capture(tab);
+  const panel = await alloy.panel('Overview');
+  await expect(panel.getByRole('slider', { name: 'Volume of 440 Hz tone' })).toBeVisible();
+  await panel.evaluate(async () => {
+    const slider = document.querySelector<HTMLInputElement>('[aria-label="Volume of 440 Hz tone"]');
+    const mixer = [...document.querySelectorAll<HTMLElement>('nav button')].find(
+      (b) => b.textContent === 'Mixer',
+    );
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(slider, '50');
+    slider?.dispatchEvent(new Event('input', { bubbles: true }));
+    await Promise.resolve();
+    mixer?.click();
+  });
+  await expect(panel.getByRole('heading', { name: 'Master' })).toBeVisible();
+  await expect.poll(async () => (await alloy.sessions())[0]?.volume).toBe(0.5);
+});
+
+test('a level set in the popup arrives, also if the popup closes at once', async ({ alloy }) => {
+  const tab = await alloy.tone(440);
+  await alloy.capture(tab);
+  const popup = await alloy.popup(tab);
+  // The popup can be gone before it answers. What counts is what the tab got.
+  const gone = (e: unknown) => {
+    if (!String(e).includes('The popup closed')) throw e;
+  };
+  await popup
+    .evaluate(
+      `(() => {
+    const slider = document.querySelector('[aria-label^=Volume]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '50');
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    setTimeout(() => window.close(), 0);
+  })()`,
+    )
+    .catch(gone);
+  await expect.poll(async () => (await alloy.sessions())[0]?.volume).toBe(0.5);
+});
+
+test('a level set while the view is changing arrives', async ({ alloy }) => {
+  const tab = await alloy.tone(440);
+  await alloy.capture(tab);
+  const panel = await alloy.panel('Overview');
+  for (const percent of [20, 40, 60, 80, 30, 50]) {
+    await panel.getByRole('button', { name: 'Overview', exact: true }).click();
+    await expect(panel.locator('.sound-card input[type=range]')).toBeVisible();
+    // No wait here: the slider of the Overview is still there, and goes away with the next render.
+    await panel.getByRole('button', { name: 'Mixer', exact: true }).click();
+    await panel.getByRole('slider', { name: 'Volume of 440 Hz tone' }).fill(String(percent));
+    await expect.poll(async () => (await alloy.sessions())[0]?.volume, { timeout: 3000 }).toBe(percent / 100);
+  }
+});

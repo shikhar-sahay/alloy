@@ -192,25 +192,52 @@ export function useNow(active: boolean): number {
   return now;
 }
 
-/** Shows a dragged value at once, sends it at a steady pace, and then follows the confirmed one. */
+/** Changes closer together than this are one movement, of which the end is sent. */
+const PACE_MS = 30;
+
+/** Shows a dragged value at once, sends it when the movement pauses, and then follows the confirmed one. */
 export function useDraft<T extends number | object>(
   value: T,
   commit: (value: T) => void,
 ): [T, (value: T) => void] {
   const [draft, setDraft] = useState<T | null>(null);
-  // Only a new draft may send. A new callback, which every render can bring, must not send the old one again.
   const latest = useRef(commit);
   useEffect(() => {
     latest.current = commit;
   });
-  useEffect(() => {
-    if (draft === null) return;
-    const send = setTimeout(() => latest.current(draft), 30);
-    const settle = setTimeout(() => setDraft(null), 600);
-    return () => {
-      clearTimeout(send);
-      clearTimeout(settle);
+  // Sending belongs to the event, not to an effect: the next render can remove this control, and with it every
+  // effect that has not run. What was set still counts then.
+  const [movement] = useState(() => {
+    let waiting: { value: T } | null = null;
+    let changed = -Infinity;
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const send = () => {
+      clearTimeout(soon);
+      const last = waiting;
+      waiting = null;
+      if (last) latest.current(last.value);
     };
-  }, [draft]);
-  return [draft ?? value, setDraft];
+    return {
+      set: (next: T) => {
+        const now = performance.now();
+        const series = now - changed < PACE_MS;
+        changed = now;
+        waiting = { value: next };
+        setDraft(next);
+        clearTimeout(soon);
+        clearTimeout(settle);
+        settle = setTimeout(() => setDraft(null), 600);
+        // One change goes out at once, because a popup can close right after it. A series waits for its end.
+        if (series) soon = setTimeout(send, PACE_MS);
+        else send();
+      },
+      end: () => {
+        clearTimeout(settle);
+        send();
+      },
+    };
+  });
+  useEffect(() => movement.end, [movement]);
+  return [draft ?? value, movement.set];
 }
