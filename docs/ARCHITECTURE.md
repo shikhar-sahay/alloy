@@ -82,7 +82,7 @@ To add a request, add it to the contract. The compiler then requires a handler.
 - It listens for media events and added elements. It reports on real changes only.
 - A target is a tab, a `documentId` and an element id. The agent rotates the id when the media resource changes and discards detached references. Discovery ranks playing, usable and visible players, using recent playback to break ties.
 - Commands go through `chrome.scripting.executeScript`. Chrome checks the grant again each time, and a click in Alloy counts as a user action in the page, which playback and Picture-in-Picture need.
-- The agent clamps seeks to the nearest reachable range and waits for browser completion. It reads back playback and rate outcomes. The worker applies the result snapshot before it acknowledges the command and prefers newer frame observations over older scan data.
+- The agent clamps ordinary scrubber seeks to the nearest reachable range. Exact navigation refuses an unreachable timestamp and waits up to five seconds for an observed landing. It reads back playback and rate outcomes. The worker applies the result snapshot before it acknowledges the command and prefers newer frame observations over older scan data.
 
 ## Playback tools
 

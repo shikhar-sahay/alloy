@@ -81,7 +81,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | VID-002 · Remember site speed | Tested | `background/playback.ts`, `ui/components/playback.tsx` | playback, library | A start for each new media, not a rule: later changes by the page or the user stand |
 | VID-003 · Custom speed preferences | Tested | `core/settings.ts`, `ui/components/playback.tsx` | playback | Eight speeds of the user's own |
 | VID-004 · Skip forward and back | Tested | `content/agent.ts` | media | 5, 10, 15 or 30 seconds |
-| VID-005 · Video seeking | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Drag preview commits on release. Browser completion is checked within 0.35 s |
+| VID-005 · Video seeking | Tested | `content/agent.ts`, `ui/components/source.tsx` | media, portable | Drag preview commits on release. Completion requires an observed landing within 0.35 s of the target |
 | VID-006 · Continuous loop | Tested | `content/agent.ts` | playback | Uses the player's own repeat, which the site can change too |
 | VID-007 · A–B repeat | Tested | `content/repeat.ts`, `ui/components/playback.tsx` | playback, cost | Half a second or longer, within one stretch that can be reached. Not kept with the page |
 | VID-008 · Frame navigation | Tested | `content/frames.ts` | playback | Exact requires the final observed adjacent frame. Approximate and unconfirmed outcomes have distinct explanations. Protected and live streams were not tried |

@@ -124,6 +124,7 @@ For regressions, record the reproduction and expected behavior, then add the sma
 For a feature, cite the feature ID, commit, exact commands or manual steps, Chrome version, OS, permissions, inputs, expected and observed results, and limitations. Demonstrate the user-facing acceptance criteria through normal entry points, plus relevant errors and lifecycle transitions. Record compatibility only within the configurations observed. Document failures and skips. A passing unit test, documentation claim, or API reference alone cannot establish a browser behavior.
 
 For a milestone, link the deliverables and check each acceptance and exit criterion in the [roadmap](ROADMAP.md). Identify blocked claims, deferred scope and related decision records. Use sanitized logs or measurements where helpful and update [status](STATUS.md) after validation.
+
 ## M5.5 desktop suites
 
 Build once with `npm ci` and `npm run build`. Set `ALLOY_BROWSER_SUITE` before `npm run test:browser`. In PowerShell use `$env:ALLOY_BROWSER_SUITE='windows'`. In a POSIX shell use `ALLOY_BROWSER_SUITE=linux npm run test:browser`.
@@ -135,6 +136,8 @@ Build once with `npm ci` and `npm run build`. Set `ALLOY_BROWSER_SUITE` before `
 | `minimum` | Focused WebM compatibility and real Incognito tests. Set `ALLOY_FIXTURE_CHROME` to an existing Chrome 116 executable before running. |
 | `linux` | Full Linux coverage using Xvfb, Openbox, xdotool and PulseAudio's null sink. Default on Linux and used by hosted CI. |
 | `real` | Optional direct MDN HTML5 playback smoke in an isolated profile. Run independently of deterministic CI. |
+
+The preceding audit ran four portable cases on Windows. M5.5 passed all 47 configured Windows cases in the full run. The Chrome 116 check passed the three `minimum` cases and the two targeted cases in the `portable` suite selected with `-- --grep "replaced player targets|preset, custom"`.
 
 Use `-- --list` after `npm run test:browser` to enumerate cases and `-- --grep 'real Incognito'` to select the actual Incognito test. Minimum-version runs use the given executable. A current installed browser may restrict unpacked extensions, in which case use Chromium or Chrome for Testing and record the actual build. Screenshots and axe exercise extension pages. For manual acceptance use native 200% browser zoom, keyboard navigation including focus return, and a screen reader to check the save dialog, status announcements and disabled reasons.
 

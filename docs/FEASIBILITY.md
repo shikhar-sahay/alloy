@@ -72,6 +72,8 @@ Use owned or explicitly authorized fixtures. Use normal browser permission and a
 - **Consequences and evidence** Choose capability flags, control ranges, partial-outcome behavior and feature follow-ups. Keep a command/activation matrix and fixture timings.
 - **Reference** [HTML media standard](https://html.spec.whatwg.org/multipage/media.html)
 
+M5.5 verified exact navigation on owned WebM fixtures and observed a delayed landing on the Wikimedia Apollo 15 video. The reported clock position was already correct while Chrome still marked the player as seeking. The exact path uses a bounded observation window and still requires a settled position. See the [M5.5 seek investigation](findings/ALLOY-M5.5.md#wikimedia-seek-investigation).
+
 ## F-PIP — Native and Document Picture-in-Picture
 
 - **Question and value** Which activation paths and floating controls work without introducing a custom player unnecessarily?

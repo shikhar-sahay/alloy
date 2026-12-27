@@ -13,7 +13,7 @@ export const ERROR_COPY: Record<ErrorCode, string> = {
   'left-site': 'Volume control stopped because the tab went to a different site.',
   'playback-blocked': 'The site has not allowed playback yet. Click once on its page, then try again.',
   'rate-rejected': 'The browser or player did not keep the requested speed.',
-  'seek-failed': 'The player did not reach the requested position.',
+  'seek-failed': 'Alloy could not confirm the requested position. The player may still be seeking.',
   'stale-target': 'That player is no longer there.',
   unsupported: 'This player did not accept that.',
   'not-kept': 'The site changed it back straight away.',

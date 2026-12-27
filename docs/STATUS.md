@@ -14,7 +14,7 @@
 | [ALLOY-M4](findings/ALLOY-M4.md) | Complete within verified scope | Protected audio engine, equalizer, profiles, dynamics, focus and ducking, live meters, remembered sites, and the new Mixer. |
 | [ALLOY-M4-02](findings/ALLOY-M4-02.md) | Complete within verified scope, owner acceptance pending | Audit findings corrected: recovery from failed audio processors, focus and mute ownership, remembered-site privacy, and about half the processor time. |
 | [ALLOY-M5](findings/ALLOY-M5.md) | Complete within verified scope, owner acceptance pending | Repeat, exact frame steps, picture controls, remembered speeds and pictures, bookmarks, playback keys, complete native Picture-in-Picture, and floating controls. |
-| [ALLOY-M5.5](findings/ALLOY-M5.5.md) | Corrective work | Bookmark, playback and desktop hardening. See the findings for verified scope and remaining checks. |
+| [ALLOY-M5.5](findings/ALLOY-M5.5.md) | Owner acceptance pending | Bookmark safety, exact timestamp navigation, playback corrections and Windows browser coverage. See the findings for evidence and remaining checks. |
 
 Version 0.5.1 builds to `dist/` and loads in Chrome. [88 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 83 Tested and five Implemented with part of the evidence or scope missing. The other 83 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
 
@@ -51,7 +51,7 @@ These measurements use a virtual speaker. One flat managed tab takes about 3% of
 
 ## Limits of the evidence
 
-- M5.5 adds owned-fixture coverage on Windows Chromium, a focused Chrome 116 path, and an external MDN smoke. Broad real-site compatibility, macOS, hardware media keys and screen readers remain open. [Evidence](findings/ALLOY-M5.5.md)
+- M5.5 adds owned-fixture coverage on Windows Chromium, a focused Chrome 116 path, and isolated MDN and Wikimedia checks. Broad real-site compatibility, macOS, hardware media keys and screen readers remain open. [Evidence](findings/ALLOY-M5.5.md)
 
 - M3-02 verified owned direct files on Windows Chromium 153 and group playback on two public Wikimedia media documents. YouTube, Shorts, public queues, and native macOS are still open. [Audit evidence](findings/ALLOY-M3-02.md#windows-and-public-media)
 - Public YouTube and Shorts checks in M2-02 covered play, pause and resume in one sample each. Broad site compatibility remains open.

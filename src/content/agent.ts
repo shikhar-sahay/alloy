@@ -6,7 +6,6 @@ import {
   LIMITS,
   MAX_SEEK_RANGES,
   PLAYBACK_RATE,
-  SEEK_TOLERANCE,
   artworkUrl,
   type ElementState,
   type FrameReport,
@@ -20,6 +19,7 @@ import { FileFinder } from './files.ts';
 import { FrameStepper } from './frames.ts';
 import { Pictures } from './picture.ts';
 import { Repeater } from './repeat.ts';
+import { EXACT_SEEK_CONFIRM_MS, observeSeek } from './seek.ts';
 
 type ActionResult = { ok: true } | { ok: false; code: ErrorCode };
 export type CommandResult = ActionResult & { report: FrameReport; changed: boolean };
@@ -616,14 +616,14 @@ async function act(
         value !== null &&
         Number.isFinite(value) &&
         seekRanges(el).some(({ start, end }) => value >= start && value <= end) &&
-        seek(el, value)
+        observeSeek(el, value, EXACT_SEEK_CONFIRM_MS)
       );
     case 'skip':
     case 'seek': {
       if (value === null) return false;
       const wanted = action === 'skip' ? el.currentTime + value : value;
       const target = seekPosition(seekRanges(el), wanted);
-      return target !== null && seek(el, target);
+      return target !== null && observeSeek(el, target);
     }
     case 'rate':
       if (value === null || value < PLAYBACK_RATE.min || value > PLAYBACK_RATE.max) return false;
@@ -661,23 +661,4 @@ function seekRanges(el: HTMLMediaElement) {
     const i = index + Math.max(0, ranges.length - MAX_SEEK_RANGES);
     return { start: ranges.start(i), end: ranges.end(i) };
   }).filter(({ start, end }) => Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start);
-}
-
-async function seek(el: HTMLMediaElement, target: number): Promise<boolean> {
-  const settled = () => !el.seeking && Math.abs(el.currentTime - target) <= SEEK_TOLERANCE;
-  if (!el.seeking && Math.abs(el.currentTime - target) < 0.001) return true;
-  let finish: () => void = () => undefined;
-  const event = new Promise<void>((resolve) => (finish = resolve));
-  const timer = setTimeout(finish, 1500);
-  el.addEventListener('seeked', finish, { once: true });
-  el.addEventListener('emptied', finish, { once: true });
-  try {
-    el.currentTime = target;
-    if (el.seeking) await event;
-    return settled();
-  } finally {
-    clearTimeout(timer);
-    el.removeEventListener('seeked', finish);
-    el.removeEventListener('emptied', finish);
-  }
 }
