@@ -42,11 +42,11 @@ describe('identify', () => {
 });
 
 describe('contracts', () => {
-  test('page content may only report', () => {
+  test('page content may only report, and say which corner the speed control was dragged to', () => {
     const open = Object.entries({ ...workerContract, ...offscreenContract }).filter(([, r]) =>
       (r.from as readonly string[]).includes('content'),
     );
-    expect(open.map(([name]) => name)).toEqual(['agent.report']);
+    expect(open.map(([name]) => name)).toEqual(['agent.report', 'agent.corner']);
   });
 
   test.each([

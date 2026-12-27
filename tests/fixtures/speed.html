@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Speed film</title>
+<style>
+  body {
+    margin: 0;
+    font: 16px sans-serif;
+  }
+  #player {
+    width: 640px;
+    background: #000;
+  }
+  #player video {
+    display: block;
+    width: 640px;
+    height: 360px;
+  }
+</style>
+<h1>Speed film</h1>
+<div id="player"><video src="media/frames24.mp4" preload="auto" playsinline></video></div>
+<p>
+  <input id="text" /> <textarea id="area"></textarea> <input id="search" type="search" />
+  <span id="rich" contenteditable="true"></span>
+  <span id="role" role="textbox" tabindex="0">Field</span>
+  <span id="shadow"></span>
+</p>
+<script>
+  // A site that listens to its player and to the whole page, as most do.
+  var heard = [];
+  const player = document.querySelector('#player');
+  for (const type of ['click', 'dblclick', 'pointerdown', 'mousedown'])
+    player.addEventListener(type, () => heard.push(type));
+  document.addEventListener('keydown', () => heard.push('keydown'));
+  addEventListener('keydown', () => heard.push('window keydown'), true);
+  const root = document.querySelector('#shadow').attachShadow({ mode: 'open' });
+  root.append(document.createElement('input'));
+  Object.assign(document.querySelector('#rich').style, {
+    display: 'inline-block',
+    minWidth: '40px',
+    border: '1px solid',
+  });
+</script>

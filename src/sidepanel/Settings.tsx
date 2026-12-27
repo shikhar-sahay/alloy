@@ -7,6 +7,7 @@ import { describeLook } from '../ui/components/playback.tsx';
 import { Setting } from '../ui/components/setting.tsx';
 import { PLAYBACK_KEYS } from '../ui/keys.ts';
 import { useAlloy } from '../ui/store.ts';
+import { SpeedSettings } from './SpeedSettings.tsx';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -51,6 +52,7 @@ export function Settings() {
           </div>
         </Setting>
       </Group>
+      <SpeedSettings />
       <RememberedSites />
       <Group title="Sound">
         <Setting title="Fades" detail="How long mute, unmute and focus take in tabs under volume control.">
@@ -219,7 +221,7 @@ function Shortcuts() {
     <Group title="Keyboard shortcuts">
       <Setting
         title="Playback keys"
-        detail="Single keys that work while the popup, Overview or the floating controls have the keyboard."
+        detail="Single keys that work while the popup, Overview or the floating controls have the keyboard. The keys for pages are under Speed on videos."
       >
         <Switch
           label="Playback keys"

@@ -1,6 +1,7 @@
 // User preferences. Stored locally, versioned, and never trusted when read back.
 import { isSpeeds } from './playback.ts';
 import { DEFAULT_CAPTION_STYLE, isCaptionStyle } from './timedtext.ts';
+import { DEFAULT_SPEED_OVERLAY, isSpeedOverlay } from './speed.ts';
 import { FADES, isMasterSound, NEUTRAL_MASTER } from './sound.ts';
 import { bool, isRecord, oneOf, partial, range, type Check, type Checked } from './validate.ts';
 
@@ -20,6 +21,8 @@ const shape = {
   playbackKeys: bool,
   /** How captions look that Alloy shows itself. */
   captions: isCaptionStyle,
+  /** The speed control on videos, and the keys that work on pages. */
+  speedOverlay: isSpeedOverlay,
   /** Show eligible artwork from the media's site. */
   loadArtwork: bool,
   /** Add the script that notices a site's own previous and next commands. */
@@ -48,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speeds: [],
   playbackKeys: true,
   captions: DEFAULT_CAPTION_STYLE,
+  speedOverlay: DEFAULT_SPEED_OVERLAY,
   loadArtwork: true,
   trackButtons: false,
   askWhere: false,

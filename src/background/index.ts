@@ -133,6 +133,10 @@ serve('worker', {
     await downloads.retentionChanged();
   },
   'agent.report': (report, sender) => tabs.report(report, sender),
+  'agent.corner': async ({ corner }) => {
+    const { speedOverlay } = await preferences.read();
+    await preferences.update({ speedOverlay: { ...speedOverlay, corner } });
+  },
   // The audio page has already let go. What it still holds decides, so late news cannot end a new session.
   'audio.ended': () => capture.reconcile(),
 });

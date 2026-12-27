@@ -78,7 +78,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | EQ-013 · Per-site processing | Tested | `background/preferences.ts`, `ui/components/strip.tsx` | sound | Same record as AUD-005. Never starts capture. Saved only after Chrome confirms the tab |
 | EQ-014 · Audio visualization | Tested | `offscreen/meters.ts`, `ui/components/tone.tsx` | sound | Forty bands of one signal at a time, behind its curve |
 | EQ-015 · Profile import and export | Tested | `core/sound.ts`, `sidepanel/Mixer.tsx` | sound | Files up to 64 KB. Remembered sites are not exported |
-| VID-001 · Playback speed | Tested | `content/agent.ts`, `ui/components/playback.tsx` | media, portable, playback | Requests 0.1×–16×. Applied speed and audible output depend on the player |
+| VID-001 · Playback speed | Tested | `content/agent.ts`, `ui/components/playback.tsx`, `content/speed.ts` | media, portable, playback, speed | Requests 0.1×–16×. Applied speed and audible output depend on the player. The control on the video is not in Chrome's floating window |
 | VID-002 · Remember site speed | Tested | `background/playback.ts`, `ui/components/playback.tsx` | playback, library | A start for each new media, not a rule: later changes by the page or the user stand |
 | VID-003 · Custom speed preferences | Tested | `core/settings.ts`, `ui/components/playback.tsx` | playback | Eight speeds of the user's own |
 | VID-004 · Skip forward and back | Tested | `content/agent.ts` | media | 5, 10, 15 or 30 seconds |
@@ -92,7 +92,7 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | VID-012 · Saturation | Tested | `content/picture.ts` | playback | 0 to 200%. Shown as Color |
 | VID-013 · Rotation | Tested | `content/picture.ts` | playback, together | Quarter turns, fitted to the player. Chrome ignores it when the site puts the bare video in full screen |
 | VID-014 · Mirroring | Tested | `content/picture.ts` | playback | As VID-013 |
-| VID-015 · Keyboard controls | Tested | `ui/keys.ts` | playback, floating | Work while an Alloy view has the keyboard. Can be turned off |
+| VID-015 · Keyboard controls | Tested | `ui/keys.ts`, `content/speed.ts`, `core/speed.ts` | playback, floating, speed | One set works while an Alloy view has the keyboard, one on pages with a video. Both can be turned off. The page keys can be changed. [ADR-043](DECISIONS.md#adr-043--page-keys-are-taken-only-when-they-did-something) |
 | VID-016 · Per-site playback profiles | Tested | `background/playback.ts`, `background/preferences.ts` | playback, library | Speed with its pitch setting, and the picture. Each part is kept and forgotten alone. 100 sites |
 | PIP-001 · One-click Picture-in-Picture | Tested | `content/agent.ts` | media | Sites can refuse it |
 | PIP-002 · Media Centre activation | Tested | `ui/components/source.tsx` | media, floating | Opened from the popup, the docked side panel and the floating controls |

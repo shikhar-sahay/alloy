@@ -494,3 +494,25 @@ Run a headed subset on Windows with an isolated profile and no system-audio capt
 - **Consequences** `Processing` gained a field. Remembered sites from earlier versions are read with a lift of 0. Presets are not saved as profiles, which still hold tone only.
 - **Evidence** `sound.test.ts`, `level.spec.ts`, and the [comparison](findings/ALLOY-M6.5.md#presets)
 - **Reconsider when** People have listened to them on real speakers and headphones
+
+### ADR-042 — The speed control is an element of Alloy's above each video
+
+- **Status** Accepted for M6.5 on the owner's request. Details chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-27
+- **Options considered** A control in the page's own player, an element per video in a popover, or a window of Alloy's.
+- **Decision** One popover with a closed shadow root per video, from the same code as Alloy's captions. The page agent makes it, and its report cycle removes it when the video, the setting, the permission or the extension goes. It shows `playbackRate` as the player reports it and changes it only through the agent's one rate command. Small previews and silent loops without controls get none. On by default in tabs Alloy may already see. No permission was added.
+- **Full screen** Chrome makes everything outside the element in full screen inert. So the control moves into that element for as long as it lasts. If the bare video is in full screen, nothing can be put inside. There, Alloy finds the button under the pointer itself, and typing a speed is not offered.
+- **Consequences** A site can see that an element called `alloy-speed` exists, and so that Alloy is there. It cannot read or press it. The setting that turns it off is in Settings. Chrome's own floating window shows the picture alone, without the control.
+- **Evidence** `speed.spec.ts`, `lifecycle.spec.ts`
+- **Reconsider when** The maintainers want it off until asked for, or Chrome lets pages draw on its floating window
+
+### ADR-043 — Page keys are taken only when they did something
+
+- **Status** Accepted for M6.5 with the keys the owner named. **The default needs maintainer approval**, because it takes letters from pages
+- **Date** 2026-12-27
+- **Context** S, D, R and V are letters. Sites use them too, and people type them.
+- **Options considered** Chrome's own shortcuts, which allow four and no single letters. Keys with a modifier. Or single letters handled in the page with rules.
+- **Decision** Single letters on the page: S slower, D faster, R back to 1×, V shows or hides the control. A key counts only if it is real, alone, not typed into anything, not already handled by the page, and if a video is in view. It is kept from the page only if the speed or the control really changed. Every key can be changed, removed or all of them turned off. Two actions cannot share one.
+- **Consequences** A site that uses the same key loses it while a video is in view, if it listens anywhere below the window. A listener the site put on the window before Alloy arrived still hears it. The letters mean other things inside Alloy's own views, where R repeats and S sets a bookmark.
+- **Evidence** `speed.spec.ts`, `speed.test.ts`
+- **Reconsider when** Reports name a site whose own keys matter more. Per-site exceptions belong to CFG-002

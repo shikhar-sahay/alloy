@@ -13,6 +13,7 @@ import {
   isTone,
   MAX_PROFILES,
 } from './sound.ts';
+import { CORNERS } from './speed.ts';
 import { EXPORT_FORMATS, isCues, isOffset } from './timedtext.ts';
 import {
   bool,
@@ -121,6 +122,8 @@ export const workerContract = {
   'settings.update': request(UI, isSettingsPatch),
   'settings.reset': request(UI, object({})),
   'agent.report': request(['content'], isFrameReport),
+  /** The user dragged the speed control of a page to another corner. */
+  'agent.corner': request(['content'], object({ corner: oneOf(CORNERS) })),
   'audio.ended': request(['offscreen'], tab),
 };
 

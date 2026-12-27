@@ -1,6 +1,7 @@
 // Runs inside web pages, in Chrome's isolated world. It watches audio and video elements, reports what it
 // sees, and acts only on the element it is told to. It changes two things on a page: the inline style of a video
-// whose picture the user adjusts, which picture.ts puts back, and captions of its own, which overlay.ts removes.
+// whose picture the user adjusts, which picture.ts puts back, and elements of its own above a video, which are
+// captions (overlay.ts) and the speed control (speed.ts).
 import type { ErrorCode } from '../core/errors.ts';
 import {
   LIMITS,
@@ -15,13 +16,15 @@ import { MIN_RANGE, type Look, type PlaybackProfile, type RepeatRange } from '..
 import { seekPosition } from '../core/sources.ts';
 import type { CueSet } from '../core/timedtext.ts';
 import { TRACK_EVENTS } from '../core/tracks.ts';
+import { parseSettings, SETTINGS_KEY } from '../core/settings.ts';
 import { isRecord } from '../core/validate.ts';
 import { FileFinder } from './files.ts';
 import { FrameStepper } from './frames.ts';
 import { Pictures } from './picture.ts';
 import { Repeater } from './repeat.ts';
-import { OVERLAY_TAG } from './overlay.ts';
+import { CAPTIONS_TAG, SPEED_TAG } from './pin.ts';
 import { EXACT_SEEK_CONFIRM_MS, observeSeek } from './seek.ts';
+import { SpeedOverlays } from './speed.ts';
 import { TextTracks, type TextRequest } from './text.ts';
 
 type ActionResult = { ok: true } | { ok: false; code: ErrorCode };
@@ -108,6 +111,16 @@ class Agent implements AgentApi {
   private readonly repeater = new Repeater(() => this.news());
   private readonly pictures = new Pictures(() => this.news());
   private readonly texts = new TextTracks(() => this.schedule());
+  private readonly speeds = new SpeedOverlays({
+    rate: async (video, value) => (await this.command(this.identify(video), 'rate', value)).ok,
+    moved: (corner) => {
+      chrome.runtime
+        .sendMessage({ to: 'worker', type: 'agent.corner', params: { corner } })
+        .catch(() => undefined);
+    },
+  });
+  /** The access to this page was taken back. Nothing of Alloy's is shown until the worker asks again. */
+  private released = false;
   private readonly frames = new FrameStepper();
   private readonly steps = new WeakMap<HTMLMediaElement, { result: 'exact' | 'approximate'; time: number }>();
   /** Media whose site preferences are settled: applied, or overtaken by the user. */
@@ -144,7 +157,21 @@ class Agent implements AgentApi {
     addEventListener('scroll', this.onScroll, { capture: true, passive: true });
     document.addEventListener(TRACK_EVENTS.tell, this.onTracks);
     chrome.runtime.onMessage.addListener(this.onMessage);
+    chrome.storage.onChanged.addListener(this.onSettings);
+    void this.configure();
   }
+
+  /** The user's settings for what Alloy shows on pages. Read from storage, so no page has to wake the worker. */
+  private async configure(): Promise<void> {
+    const stored = await chrome.storage.local.get(SETTINGS_KEY).catch(() => null);
+    if (!stored || this.released) return;
+    this.speeds.configure(parseSettings(stored[SETTINGS_KEY]).speedOverlay);
+    this.schedule();
+  }
+
+  private readonly onSettings = (changes: Record<string, unknown>, area: string): void => {
+    if (area === 'local' && SETTINGS_KEY in changes) void this.configure();
+  };
 
   /** The worker says that the user took the access to this page back. Only the extension can send this. */
   private readonly onMessage = (message: unknown): undefined => {
@@ -157,6 +184,14 @@ class Agent implements AgentApi {
   }
 
   report(): FrameReport {
+    if (this.released) {
+      this.released = false;
+      void this.configure();
+    }
+    return this.observe();
+  }
+
+  private observe(): FrameReport {
     const observedAt = sampleTime();
     const found = this.players();
     for (const [id, ref] of this.elements) {
@@ -208,7 +243,7 @@ class Agent implements AgentApi {
     const el = this.elements.get(mediaId)?.deref();
     const finish = (result: ActionResult, changed = result.ok): CommandResult => ({
       ...result,
-      report: this.report(),
+      report: this.observe(),
       changed,
     });
     // A track command is about this page's queue. The player it names may be swapped at any moment by the
@@ -243,7 +278,7 @@ class Agent implements AgentApi {
     const el = this.elements.get(mediaId)?.deref();
     const finish = (result: ActionResult, changed = result.ok): CommandResult => ({
       ...result,
-      report: this.report(),
+      report: this.observe(),
       changed,
     });
     if (!el || !this.matches(el, mediaId)) return finish({ ok: false, code: 'stale-target' });
@@ -275,7 +310,7 @@ class Agent implements AgentApi {
     const same = () => el !== undefined && this.matches(el, mediaId);
     const result = el && same() ? await this.texts.run(el, request, same) : null;
     this.watchExtension();
-    const about = { report: this.report(), changed: true };
+    const about = { report: this.observe(), changed: true };
     if (!result || !same()) return { ok: false, code: 'stale-target', text: null, ...about };
     return result.ok ? { ...result, ...about } : { ...result, text: null, ...about };
   }
@@ -284,6 +319,8 @@ class Agent implements AgentApi {
     this.repeater.clearAll();
     this.texts.clearAll();
     this.pictures.resetAll();
+    this.speeds.clearAll();
+    this.released = true;
     clearInterval(this.aliveTimer);
     this.aliveTimer = undefined;
   }
@@ -308,6 +345,7 @@ class Agent implements AgentApi {
   private setLook(el: HTMLMediaElement, look: Look): ActionResult {
     if (!(el instanceof HTMLVideoElement)) return { ok: false, code: 'unsupported' };
     const shown = this.pictures.set(el, look);
+    this.speeds.place();
     this.watchExtension();
     return shown ? { ok: true } : { ok: false, code: 'look-rejected' };
   }
@@ -349,7 +387,7 @@ class Agent implements AgentApi {
 
   /** Chrome tells a page nothing when an extension is updated or removed, so look now and then. */
   private watchExtension(): void {
-    const busy = this.repeater.busy || this.pictures.busy || this.texts.busy;
+    const busy = this.repeater.busy || this.pictures.busy || this.texts.busy || this.speeds.busy;
     if (busy)
       this.aliveTimer ??= setInterval(() => {
         if (!this.isAlive()) this.retire();
@@ -505,7 +543,7 @@ class Agent implements AgentApi {
   }
 
   private watchShadow(el: Element): void {
-    if (el.localName === OVERLAY_TAG) return;
+    if (el.localName === CAPTIONS_TAG || el.localName === SPEED_TAG) return;
     const shadow = el instanceof HTMLElement ? chrome.dom.openOrClosedShadowRoot(el) : null;
     if (shadow) this.watch(shadow);
   }
@@ -586,8 +624,9 @@ class Agent implements AgentApi {
       this.repeater.sweep(here);
       this.pictures.sweep(here);
       this.texts.sweep(here);
+      if (!this.released) this.speeds.sync(this.players().filter((el) => el instanceof HTMLVideoElement));
       this.watchExtension();
-      const report = this.report();
+      const report = this.observe();
       // Playback moves the position all the time, and a busy page changes all the time. Neither is news.
       const summary = JSON.stringify(report, (key, value: unknown) =>
         key === 'observedAt' || key === 'at' || key === 'time' ? undefined : value,
@@ -612,6 +651,7 @@ class Agent implements AgentApi {
 
   private retire(): void {
     this.letGo();
+    // Chrome takes the storage events of a removed extension away by itself, and its API may be gone.
     this.observer.disconnect();
     removeEventListener('scroll', this.onScroll, true);
     removeEventListener('pageshow', this.onEvent);

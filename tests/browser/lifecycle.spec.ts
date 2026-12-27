@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, hash, launch, NORMAL, test, type Alloy } from './support/alloy.ts';
 import { run } from './support/desktop.ts';
 import { command, film, get, play, player, send } from './support/film.ts';
+import { speeds } from './support/overlay.ts';
 
 const MP4 = hash(join(import.meta.dirname, '../fixtures/media/clip.mp4'));
 const SHOTS = 'test-results/screens';
@@ -166,7 +167,9 @@ test.describe('with access to all sites', () => {
     await expect.poll(async () => (await player(alloy, tab)).e.look).toBeNull();
   });
 
-  test('an update takes Alloy’s captions off the page and gives the site’s back', async ({ alloy }) => {
+  test('an update takes Alloy’s captions off the page, gives the site’s back and leaves one speed control', async ({
+    alloy,
+  }) => {
     const tab = await alloy.open('captions.html?show=0');
     const { target, e } = await player(alloy, tab);
     const trackId = e.textTracks[0]?.trackId;
@@ -178,6 +181,12 @@ test.describe('with access to all sites', () => {
     await expect(tab.locator('alloy-captions')).toHaveCount(0);
     expect(await mode()).toBe('showing');
     await expect.poll(async () => (await player(alloy, tab)).e.layer).toBeNull();
+    // One speed control, of the new version, and one step for one key.
+    await expect.poll(() => speeds(tab)).toEqual(['1.00×']);
+    await tab.bringToFront();
+    await tab.keyboard.press('d');
+    await expect.poll(() => speeds(tab)).toEqual(['1.10×']);
+    expect(await get(tab, 'playbackRate')).toBe(1.1);
   });
 
   test('an update keeps the user’s mute, and the new version claims none', async ({ alloy }) => {
@@ -258,6 +267,33 @@ async function updateExtension(alloy: Alloy, panel: Page): Promise<void> {
     })
     .toBe('9.9.9');
 }
+
+test('the speed control comes and goes with the access to a site', async ({ alloy }) => {
+  const page = await alloy.open('speed.html');
+  await page.waitForTimeout(500);
+  expect(await speeds(page)).toEqual([]);
+  const panel = await alloy.panel('Settings');
+  const allow = panel.getByRole('button', { name: 'Allow on all sites' });
+  await allow.click();
+  await answerPrompt(panel, 'Tab', 'Return');
+  await expect.poll(() => speeds(page)).toEqual(['1.00×']);
+  await panel.getByRole('button', { name: 'Remove access' }).first().click();
+  await expect.poll(() => speeds(page)).toEqual([]);
+  await page.bringToFront();
+  await page.keyboard.press('d');
+  // Nothing that happens on the page brings it back either.
+  await play(page);
+  await page.waitForTimeout(700);
+  expect(await get(page, 'playbackRate')).toBe(1);
+  expect(await speeds(page)).toEqual([]);
+  // Chrome does not ask twice for something the user already agreed to.
+  await panel.bringToFront();
+  await allow.click();
+  await expect.poll(() => speeds(page)).toEqual(['1.00×']);
+  await page.bringToFront();
+  await page.keyboard.press('d');
+  await expect.poll(() => speeds(page)).toEqual(['1.10×']);
+});
 
 test.describe('with a folder prompt', () => {
   test.use({ allSites: true, mayDownload: true });

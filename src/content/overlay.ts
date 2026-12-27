@@ -2,8 +2,8 @@
 // layout, and leave with it. The site's tracks and their cues are never written to. If the site shows native
 // captions, they can be hidden meanwhile, and are put back unless the site changed them itself.
 import { cuesAt, firstAfter, runsOf, type CaptionStyle, type Cue, type Layer } from '../core/timedtext.ts';
+import { CAPTIONS_TAG, inView, Pin } from './pin.ts';
 
-export const OVERLAY_TAG = 'alloy-captions';
 const PLAYER_EVENTS = [
   'play',
   'playing',
@@ -27,9 +27,8 @@ export class Overlay {
   readonly video: HTMLVideoElement;
   layer: Layer;
   private readonly cues: readonly Cue[];
-  private readonly host = document.createElement(OVERLAY_TAG);
   private readonly box = document.createElement('div');
-  private readonly room = new ResizeObserver(() => this.place());
+  private readonly pin: Pin;
   private readonly hidden = new Set<TextTrack>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Which cues are drawn. Null when they have to be drawn anew. */
@@ -39,15 +38,10 @@ export class Overlay {
     this.video = video;
     this.layer = layer;
     this.cues = cues;
-    this.host.popover = 'manual';
-    this.host.attachShadow({ mode: 'closed' }).append(this.box);
-    document.documentElement.append(this.host);
+    this.pin = new Pin(video, CAPTIONS_TAG, (rect) => this.place(rect));
+    this.pin.root.append(this.box);
     for (const type of PLAYER_EVENTS) video.addEventListener(type, this.update);
-    this.room.observe(video);
-    addEventListener('scroll', this.place, { capture: true, passive: true });
-    addEventListener('resize', this.place);
-    document.addEventListener('fullscreenchange', this.raise);
-    this.raise();
+    this.pin.attach();
     this.change(layer);
   }
 
@@ -61,12 +55,8 @@ export class Overlay {
 
   remove(): void {
     clearTimeout(this.timer);
-    this.room.disconnect();
     for (const type of PLAYER_EVENTS) this.video.removeEventListener(type, this.update);
-    removeEventListener('scroll', this.place, true);
-    removeEventListener('resize', this.place);
-    document.removeEventListener('fullscreenchange', this.raise);
-    this.host.remove();
+    this.pin.remove();
     this.showSite();
   }
 
@@ -83,14 +73,6 @@ export class Overlay {
     this.hidden.clear();
   }
 
-  /** Full screen puts its element above everything that was there before, so the captions go on top again. */
-  private readonly raise = (): void => {
-    if (!this.host.isConnected) document.documentElement.append(this.host);
-    if (this.host.matches(':popover-open')) this.host.hidePopover();
-    this.host.showPopover();
-    this.place();
-  };
-
   /** Draws what belongs to the present position, and wakes up again when that changes. */
   private readonly update = (): void => {
     clearTimeout(this.timer);
@@ -101,7 +83,7 @@ export class Overlay {
     if (key !== this.shown) {
       this.shown = key;
       this.box.replaceChildren(...now.map((i) => this.line(this.cues[i])));
-      this.place();
+      this.pin.place();
     }
     if (this.video.paused || this.video.seeking || !(this.video.playbackRate > 0)) return;
     const next = Math.min(
@@ -135,21 +117,14 @@ export class Overlay {
     return line;
   }
 
-  private readonly place = (): void => {
-    const { left, top, width, height } = this.video.getBoundingClientRect();
+  private place(rect: DOMRect): void {
+    const { left, top, width, height } = rect;
     const { size, place } = this.layer.style;
-    const seen =
-      Boolean(this.shown) &&
-      width > 0 &&
-      height > 0 &&
-      left + width > 0 &&
-      top + height > 0 &&
-      left < innerWidth &&
-      top < innerHeight;
+    const seen = Boolean(this.shown) && inView(rect);
     const font = Math.min(48, Math.max(12, height * 0.055)) * size;
     // Room for the player's own controls, which sit at the lower edge.
     const margin = Math.max(height * 0.06, this.video.controls && place === 'bottom' ? 56 : 0);
-    const style: Record<string, string> = {
+    this.pin.style({
       all: 'initial',
       display: seen ? 'flex' : 'none',
       position: 'fixed',
@@ -168,8 +143,7 @@ export class Overlay {
       background: 'none',
       'pointer-events': 'none',
       'z-index': '2147483647',
-    };
-    for (const [name, value] of Object.entries(style)) this.host.style.setProperty(name, value, 'important');
+    });
     this.box.style.cssText = `font:500 ${font}px/1.4 system-ui,sans-serif;text-align:center;display:grid;gap:.18em`;
-  };
+  }
 }

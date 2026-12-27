@@ -60,3 +60,31 @@ Speech intelligibility is estimated with the band method of ANSI S3.5 (SII, 0 to
 - The last row is why presets now have a lift. The old curve alone made speech quieter, and by this estimate harder to follow.
 - **No preset separates a voice from music that plays under it.** That column hardly moves. It would take source separation, which Alloy does not do.
 - Bass Boost works at 100 to 300 Hz, because a laptop speaker plays little below that. It cannot add bass a speaker does not have.
+
+## Speed on the video
+
+A small number at the top left of each video says what the player does now, such as 1.00×. Pressed, it opens to −, +, 1×, five common speeds and a field for any speed from 0.1× to 16×. [ADR-042](../DECISIONS.md#adr-042--the-speed-control-is-an-element-of-alloys-above-each-video)
+
+| Key | Does | Taken from the page when |
+| --- | --- | --- |
+| S | One step slower | The speed changed |
+| D | One step faster | The speed changed |
+| R | Back to 1× | It was not 1× before |
+| V | Shows or hides the control on this page | A video is in view |
+
+The step is 0.1× and can be 0.05, 0.25 or 0.5×. Keys never work while typing, with another key held, in an input method, or if the page already used the press. [ADR-043](../DECISIONS.md#adr-043--page-keys-are-taken-only-when-they-did-something)
+
+| Situation | Observed |
+| --- | --- |
+| Changed by the site, a view of Alloy's, a key or the control | The number follows the player, and so do the views |
+| A site that puts its speed back | The number shows the site's speed, not the wish |
+| Several videos | One control each. A key goes to the one in full screen, else to a playing one, else to the largest |
+| Previews under 200 × 110, silent loops without controls | None |
+| Another film in the same player, a removed player, back and forward, a page change without loading | One control or none, never two |
+| A frame of another site | Its own control, inside that frame |
+| Full screen of the site's player | Works as usual |
+| Full screen of the bare video | Works with the mouse and the keys. No field for other speeds |
+| Site access withdrawn, extension updated | Gone at once. After an update, one control of the new version |
+| Picture-in-Picture | Chrome's window has the picture only. The control stays in the page |
+
+**Found on the way** Chrome makes everything outside the element in full screen inert. A popover is drawn above it and cannot be pressed. That is why the control moves into the site's player for the time being. Captions do not need to be pressed and stay where they were.
