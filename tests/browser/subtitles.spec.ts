@@ -150,6 +150,50 @@ test('text inside the media file is out of reach in this browser, and Alloy says
   await expect(panel.getByText('Save as a file')).toHaveCount(0);
 });
 
+test('a track made by a script is read as well, and grows while it is open', async ({ alloy }) => {
+  const page = await alloy.open('captions.html?tracks=');
+  await page.evaluate(() => {
+    const v = document.querySelector('video');
+    const track = v?.addTextTrack('captions', 'Live', 'en');
+    track?.addCue(new VTTCue(0.5, 1.5, 'Said <b>first</b>'));
+    (globalThis as unknown as { more: () => void }).more = () =>
+      track?.addCue(new VTTCue(1.5, 2.5, 'Said next'));
+  });
+  const panel = await alloy.panel('Subtitles');
+  await panel.getByRole('button', { name: 'Open Live' }).click();
+  await expect(rows(panel)).toHaveCount(1);
+  await panel.getByRole('searchbox').fill('said');
+  await page.evaluate(() => (globalThis as unknown as { more: () => void }).more());
+  // Chrome announces no new cues. The next news from the player brings them.
+  await play(page);
+  await expect(rows(panel)).toHaveCount(2);
+  await expect(panel.getByRole('search').getByRole('status')).toHaveText('1 of 2');
+  expect(await modes(page)).toEqual(['hidden']);
+});
+
+test('two views can read the same track at once', async ({ alloy }) => {
+  const page = await alloy.open('captions.html');
+  const { target, e } = await player(alloy, page);
+  const panel = await alloy.panel();
+  const counts = await panel.evaluate(
+    (params) =>
+      Promise.all(
+        [1, 2, 3].map(() =>
+          chrome.runtime
+            .sendMessage<unknown, { value?: { cues: unknown[] } }>({
+              to: 'worker',
+              type: 'text.open',
+              params,
+            })
+            .then((r) => r.value?.cues.length),
+        ),
+      ),
+    { target, trackId: e.textTracks[0]?.trackId },
+  );
+  expect(counts).toEqual([5, 5, 5]);
+  expect(await modes(page)).toEqual(['disabled', 'disabled', 'disabled']);
+});
+
 test('search finds words across segments, and goes round with buttons and keys', async ({ alloy }) => {
   const { panel } = await ready(alloy, '', 'English');
   const box = panel.getByRole('searchbox', { name: 'Search this transcript' });

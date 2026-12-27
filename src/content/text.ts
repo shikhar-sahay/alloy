@@ -52,6 +52,8 @@ export class TextTracks {
   private readonly watched = new WeakSet<HTMLMediaElement>();
   private readonly files = new WeakMap<HTMLMediaElement, Opened[]>();
   private readonly overlays = new Map<HTMLMediaElement, Overlay>();
+  /** Tracks Alloy switched on to read them, and how many readers still need them. */
+  private readonly reading = new Map<TextTrack, number>();
   private nextId = 1;
   private readonly changed: () => void;
   constructor(changed: () => void) {
@@ -173,8 +175,9 @@ export class TextTracks {
     const track = find();
     if (!track) return { ok: false, code: 'track-gone' };
     if (track.kind === 'metadata') return { ok: false, code: 'unsupported' };
-    const wasOff = track.mode === 'disabled';
-    if (wasOff) track.mode = 'hidden';
+    const borrowed = track.mode === 'disabled' || this.reading.has(track);
+    if (borrowed) this.reading.set(track, (this.reading.get(track) ?? 0) + 1);
+    if (track.mode === 'disabled') track.mode = 'hidden';
     try {
       const state = await loaded(elementOf(el, track));
       if (!same()) return { ok: false, code: 'stale-target' };
@@ -193,8 +196,13 @@ export class TextTracks {
       if (cues.length === 0) return { ok: false, code: dropped > 0 ? 'text-format' : 'track-empty' };
       return { ok: true, text: { trackId, revision: revisionOf(cues), cues, dropped } };
     } finally {
-      // Back to how the site had it, unless the site changed its mind meanwhile.
-      if (wasOff && track.mode === 'hidden') track.mode = 'disabled';
+      const left = (this.reading.get(track) ?? 0) - 1;
+      if (borrowed && left > 0) this.reading.set(track, left);
+      else if (borrowed) {
+        this.reading.delete(track);
+        // Back to how the site had it, unless the site changed its mind meanwhile.
+        if (track.mode === 'hidden') track.mode = 'disabled';
+      }
     }
   }
 }
