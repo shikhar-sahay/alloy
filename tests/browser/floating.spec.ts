@@ -93,7 +93,13 @@ test('the floating controls say so when the media ends, changes, moves on or clo
   await expect(controls.getByRole('heading', { name: 'Again' })).toBeVisible();
   await tab.close();
   await expect(controls.getByText('This tab was closed')).toBeVisible();
-  await controls.getByRole('button', { name: 'Close controls' }).click();
+  // The button closes the page it is on, often before Playwright has finished the click.
+  const closed = controls.waitForEvent('close');
+  void controls
+    .getByRole('button', { name: 'Close controls' })
+    .click()
+    .catch(() => undefined);
+  await closed;
   await expect.poll(() => windows(alloy).length).toBe(0);
   expect(await send(alloy, 'media.source', { target })).toBe('stale-target');
 });
