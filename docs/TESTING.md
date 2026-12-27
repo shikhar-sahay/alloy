@@ -34,13 +34,14 @@ On Windows and macOS, run `npx playwright install chromium`, `npm run check`, th
 | `cost.spec.ts` | Records processor time and memory by number of tabs and by feature. Its limits only catch a serious regression |
 | `groups.spec.ts` | Pause, resume and mute across tabs and windows, on real players and recorded sound. Partial failure, stale targets, chosen tabs, activity words |
 | `tracks.spec.ts` | The page's own world stays untouched until the setting is on. Queue, navigation, ignored commands, a hostile page |
-| `downloads.spec.ts` | Files saved by Chrome compared with the fixtures by SHA-256. Names, progress, cancel, rejected redirects, wrong types, refusals, broken connections, explanations, history |
+| `downloads.spec.ts` | Files saved by Chrome compared with the fixtures by SHA-256. The queue: order, failure, cancel, a page that moved on, a stopped worker. Names, progress, cancel, rejected redirects, wrong types, refusals, broken connections, explanations, history |
 | `lifecycle.spec.ts` | Chrome's own permission prompt dismissed, denied, allowed and revoked. The Save As dialog. An extension update, also with sound changes, focus and mutes active. A browser restart |
 | `surfaces.spec.ts` | Every state at several sizes, overflow, accessibility audit, keyboard, settings, agreement between views |
 | `timing.spec.ts` | Records the start gap, the added delay, and when each step of a cold and a warm start happens. Its limits only catch a serious regression. |
 | `playback.spec.ts` | Repeats at six speeds, watched at every screen refresh. Frame steps, read from the number drawn into each frame. The picture, compared with the page and a screenshot before and after. Real withdrawal of site access, a reload, speed, and the keyboard |
 | `library.spec.ts` | Bookmarks saved, found, opened, refused and deleted. Speeds and pictures remembered for one site only, and forgotten apart. Without site access |
 | `floating.spec.ts` | Picture-in-Picture from the docked side panel. The floating controls through end, replacement, navigation, closing and a worker restart. What cannot float, and why |
+| `subtitles.spec.ts` | Tracks found, named, read and put back. Broken, missing, foreign and in-band ones. Search, seeking and keys. Replaced media. Saved files read from disk, and WebVTT read back by Chrome's parser. The user's own files. Shift, look, full screen and hiding the site's captions. Every width, both themes, 200% zoom |
 | `together.spec.ts` | Chrome's own buttons on the floating video, pressed on the desktop. Full screen. Captured sound during repeats, a changed picture, floating and speed changes |
 | `portable.spec.ts` | Group and track controls, owned file verification, held-input seek reconciliation at a 0.35-second tolerance, play/pause/resume and feed replacement, speed and reset, artwork with opt-out, responsive layouts, axe accessibility, and synthetic graph peaks |
 
@@ -70,7 +71,7 @@ The slow-file fixtures now exercise progress and cancellation during the isolate
 - Appearance on Windows and macOS, and use with a screen reader.
 - A few real sites the tester is allowed to use.
 - Hardware media keys, and Chrome's media hub in the toolbar.
-- The acceptance tables of [M5](findings/ALLOY-M5.md#owner-acceptance) and [M4-02](findings/ALLOY-M4-02.md#owner-acceptance).
+- The acceptance tables of [M6](findings/ALLOY-M6.md#owner-acceptance), [M5](findings/ALLOY-M5.md#owner-acceptance) and [M4-02](findings/ALLOY-M4-02.md#owner-acceptance).
 
 Lessons for later harnesses:
 
@@ -125,6 +126,19 @@ For a feature, cite the feature ID, commit, exact commands or manual steps, Chro
 
 For a milestone, link the deliverables and check each acceptance and exit criterion in the [roadmap](ROADMAP.md). Identify blocked claims, deferred scope and related decision records. Use sanitized logs or measurements where helpful and update [status](STATUS.md) after validation.
 
+## M6 text and queue
+
+`tests/fixtures/captions.html` builds tracks from `?tracks=en,hi,de`. A dash in front of a name leaves out language and label. `broken`, `wrong`, `empty` and `missing` are files that go wrong in one way each. `inband.mp4` and `inband.webm` carry a text track inside, made with ffmpeg.
+
+Alloy's captions are in a closed shadow root. The tests read them through the debugger, which can enter one.
+
+```sh
+npm run test:browser -- tests/browser/subtitles.spec.ts
+npm run test:browser -- tests/browser/cost.spec.ts --grep transcripts --reporter=json
+```
+
+The second one writes its numbers as `cost` annotations. Times are taken on the page's own clock: Playwright looks up names among all buttons, and with 20,000 segments that takes longer than the work being measured.
+
 ## M5.5 desktop suites
 
 Build once with `npm ci` and `npm run build`. Set `ALLOY_BROWSER_SUITE` before `npm run test:browser`. In PowerShell use `$env:ALLOY_BROWSER_SUITE='windows'`. In a POSIX shell use `ALLOY_BROWSER_SUITE=linux npm run test:browser`.
@@ -132,7 +146,7 @@ Build once with `npm ci` and `npm run build`. Set `ALLOY_BROWSER_SUITE` before `
 | Suite | What runs |
 | --- | --- |
 | `portable` | Headless local media, download, group, settings-adjacent and accessibility tests. Default outside Linux. |
-| `windows` | Portable plus headed playback, library, floating and UI tests. Linux-native input and recorded-audio cases are excluded by explicit tags. The headed browser is muted and uses a temporary profile. |
+| `windows` | Portable plus headed playback, library, floating, subtitles and UI tests. Linux-native input and recorded-audio cases are excluded by explicit tags. The headed browser is muted and uses a temporary profile. |
 | `minimum` | Focused WebM compatibility and real Incognito tests. Set `ALLOY_FIXTURE_CHROME` to an existing Chrome 116 executable before running. |
 | `linux` | Full Linux coverage using Xvfb, Openbox, xdotool and PulseAudio's null sink. Default on Linux and used by hosted CI. |
 | `real` | Optional direct MDN HTML5 playback smoke in an isolated profile. Run independently of deterministic CI. |

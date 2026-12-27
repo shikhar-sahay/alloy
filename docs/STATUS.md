@@ -15,8 +15,9 @@
 | [ALLOY-M4-02](findings/ALLOY-M4-02.md) | Complete within verified scope, owner acceptance pending | Audit findings corrected: recovery from failed audio processors, focus and mute ownership, remembered-site privacy, and about half the processor time. |
 | [ALLOY-M5](findings/ALLOY-M5.md) | Complete within verified scope, owner acceptance pending | Repeat, exact frame steps, picture controls, remembered speeds and pictures, bookmarks, playback keys, complete native Picture-in-Picture, and floating controls. |
 | [ALLOY-M5.5](findings/ALLOY-M5.5.md) | Owner acceptance pending | Bookmark safety, exact timestamp navigation, playback corrections and Windows browser coverage. See the findings for evidence and remaining checks. |
+| [ALLOY-M6](findings/ALLOY-M6.md) | Complete within verified scope, owner acceptance pending | Download queue, text tracks with export, conversion, timing and look, a searchable transcript, and five separate decisions on advanced processing. |
 
-Version 0.5.1 builds to `dist/` and loads in Chrome. [88 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 83 Tested and five Implemented with part of the evidence or scope missing. The other 83 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
+Version 0.6.0 builds to `dist/` and loads in Chrome. [103 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 98 Tested and five Implemented with part of the evidence or scope missing. The other 68 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
 
 ## What works
 
@@ -27,7 +28,9 @@ Version 0.5.1 builds to `dist/` and loads in Chrome. [88 of 171 features](FEATUR
 - Bookmark a moment and return to it later, in an open tab or a new one. Remember a speed or picture for a site.
 - Control one tab from a small window of its own, and most playback from the keyboard.
 - Pause, resume, play and mute several tabs together, with an outcome for each. Previous and next where a site offers them, once turned on.
-- Save a loaded same-origin MP4 or WebM video up to 64 MiB, with progress, cancel, safe names and an optional kept list.
+- Save a loaded same-origin MP4 or WebM video up to 64 MiB, with progress, cancel, safe names and an optional kept list. Several wait in a queue and are read one after another.
+- Read the subtitles and captions a page gives its player as a transcript. Search it, and press a segment to go there.
+- Shift captions, change how Alloy shows them, open a WebVTT or SubRip file of your own, and save text as WebVTT, SubRip or plain text where that is allowed.
 - Control each tab's volume separately after turning it on there, with one mute and a master level.
 - Shape each tab with an eight-band equalizer, bass and treble, compression, even loudness, balance and mono, and the mix with a tone of its own. Bypass any of it.
 - Save, rename, delete, export and import profiles, and let Alloy remember the sound of a site.
@@ -51,6 +54,7 @@ These measurements use a virtual speaker. One flat managed tab takes about 3% of
 
 ## Limits of the evidence
 
+- M6 was tested on owned fixtures in Chrome 159 on Linux. No real site was tried, and many large sites draw captions that Alloy cannot read. Chrome 116, Windows and macOS were not run for M6 itself. [Limits](findings/ALLOY-M6.md#limits)
 - M5.5 adds owned-fixture coverage on Windows Chromium, a focused Chrome 116 path, and isolated MDN and Wikimedia checks. Broad real-site compatibility, macOS, hardware media keys and screen readers remain open. [Evidence](findings/ALLOY-M5.5.md)
 
 - M3-02 verified owned direct files on Windows Chromium 153 and group playback on two public Wikimedia media documents. YouTube, Shorts, public queues, and native macOS are still open. [Audit evidence](findings/ALLOY-M3-02.md#windows-and-public-media)
@@ -67,13 +71,15 @@ These measurements use a virtual speaker. One flat managed tab takes about 3% of
 3. Agree the release browser and hardware matrix after fuller minimum-version and manual testing.
 4. Decide what should happen to tabs muted with Alloy when it updates. Chrome lifts those mutes. Keeping them would mean storing tab numbers across the update and muting again. [Ownership](findings/ALLOY-M4-02.md#group-mute-ownership)
 5. Review [ADR-028 to ADR-032](DECISIONS.md#adr-028--repeats-frames-and-pictures-live-in-the-page-agent), which the implementing agent chose for M5. In particular, whether floating controls that cannot stay on top are good enough until Document Picture-in-Picture is taken up.
-6. Choose a software license and a private security contact.
+6. Approve, change or reject [ADR-039](DECISIONS.md#adr-039--five-separate-answers-on-advanced-processing), one path at a time. The proposal is audio-only export next, and nothing for HLS, DASH and conversion now.
+7. Review [ADR-035 to ADR-038](DECISIONS.md#adr-035--the-queue-lives-in-the-workers-memory), which the implementing agent chose for M6. In particular, whether a player that turned off saving should also refuse to give its text.
+8. Choose a software license and a private security contact.
 
 ## Next step
 
-The owner tries the [acceptance table of M5](findings/ALLOY-M5.md#owner-acceptance), and that of [M4-02](findings/ALLOY-M4-02.md#owner-acceptance) if it is still open, on a real computer. Read the [M5.5 findings](findings/ALLOY-M5.5.md) and [M6 integration contract](M6-INTEGRATION.md) before assigning M6. M6 has not been started.
+An independent review of M6, from the [handoff](findings/ALLOY-M6.md#for-the-next-reviewer). The owner tries the [acceptance table of M6](findings/ALLOY-M6.md#owner-acceptance), and those of [M5](findings/ALLOY-M5.md#owner-acceptance) and [M4-02](findings/ALLOY-M4-02.md#owner-acceptance) if they are still open, on a real computer. M7 has not been started and needs its own assignment.
 
-1. Read [AGENTS.md](../AGENTS.md), the [M5.5 findings](findings/ALLOY-M5.5.md) and the [M6 integration contract](M6-INTEGRATION.md).
-2. Test authorized real-site workflows alongside owned fixtures. Keep exact navigation bound to verified media targets.
-3. Keep repeats and picture changes in the page agent, and every record behind `Preferences`.
-4. Keep the limiter in the only path to the output, and the [direct-file boundary](DECISIONS.md#adr-019--save-direct-files-through-chrome-and-check-what-arrives) unchanged until M6 reviews wider eligibility.
+1. Read [AGENTS.md](../AGENTS.md) and the [M6 findings](findings/ALLOY-M6.md). For M7, note that TRN-006 needs a decision on keeping a quotation, because [no text is stored today](DECISIONS.md#adr-036--text-is-read-on-demand-and-kept-nowhere).
+2. Test authorized real-site workflows alongside owned fixtures. Keep exact navigation bound to verified media targets, as the [integration contract](M6-INTEGRATION.md) says.
+3. Keep repeats, picture changes and captions in the page agent, and every record behind `Preferences`.
+4. Keep the limiter in the only path to the output, and the [direct-file boundary](DECISIONS.md#adr-019--save-direct-files-through-chrome-and-check-what-arrives) unchanged.

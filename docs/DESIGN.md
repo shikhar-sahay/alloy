@@ -71,7 +71,7 @@ Implemented in M2 under `src/ui/`. The references above were reviewed for densit
 
 The popup shows sample data. The Mixer pictures show owned fixtures being played and measured.
 
-**What makes it Alloy's** One element carries the identity: the volume fader. Its fill ends in a slanted, lighter edge, the same cut that divides the Alloy symbol. Everything around it stays quiet. Bass, treble and balance are the same kind of control and carry the same edge, filled from the middle. Do not repeat the cut elsewhere.
+**What makes it Alloy's** One element carries the identity: the volume fader. Its fill ends in a slanted, lighter edge, the same cut that divides the Alloy symbol. Everything around it stays quiet. Bass, treble and balance are the same kind of control and carry the same edge, filled from the middle. Do not repeat the cut elsewhere, except to mark the [present segment](#subtitles-and-transcript) of a transcript.
 
 ### Tokens
 
@@ -101,6 +101,7 @@ The popup shows sample data. The Mixer pictures show owned fixtures being played
 | `components/meter.tsx` | Meter | Left over right, −60 to 0 dBFS. Rises at once, falls smoothly, empties when readings stop. |
 | `components/group.tsx` | GroupBar | Every button says how many players or tabs it reaches. The result names what did not follow. |
 | `components/download.tsx` | FileRow, DownloadRow | Chrome's numbers only. A bar without a known size moves and shows no amount. |
+| `components/transcript.tsx` | Transcript | One Tab stop, arrows inside. The list scrolls alone and never moves the panel. |
 | `components/setting.tsx` | Setting | Shared by Settings and Downloads. |
 | `components/brand.tsx` | AlloySymbol, Brand | |
 
@@ -109,7 +110,7 @@ One main button style per row. No dialogs yet: resetting asks for a second press
 ### Layout
 
 - **Popup** Up to 380 px wide and 600 px high, with scrolling content. The active tab is preferred when it has a player. Other sources offer playback, mute and selection. Volume control stays in its own section.
-- **Side panel** Overview is for playback and source selection, Mixer separates managed audio from available sources, Downloads offers files, follows them and holds the settings that belong to them, and Settings owns the other preferences. Saving always goes through Downloads, where the file is described first.
+- **Side panel** Overview is for playback and source selection, Mixer separates managed audio from available sources, Downloads offers files, follows them and holds the settings that belong to them, Subtitles is for reading and captions, and Settings owns the other preferences. Saving always goes through Downloads, where the file is described first.
 - **Two sliders, two shapes** Position has a round thumb and 28 px hit area with a held preview. Volume keeps the faceted fill in a compact bar.
 - **Speed** A keyboard-operable disclosure shows the confirmed rate while closed. Open it for presets, precise input, reset and capability feedback.
 - **Navigation** Ship only implemented destinations. Group future Playback, Downloads, Subtitles and Transcripts, Library, Automation, and audio profiles by task when the current text navigation reaches capacity.
@@ -127,6 +128,18 @@ Loading, empty, permission needed, activation needed, starting, active, muted, i
 Speed, Timeline and Picture are one line each below the player, and say what is set while they are closed. The popup has the same three. Bookmarks live in the side panel, where their list has room, and the button that saves one is on every player. No new top-level view was added.
 
 The floating controls keep to identity, position, transport, speed, Picture-in-Picture and volume.
+
+### Subtitles and transcript
+
+One view, in the order of the work: the player, its tracks, the transcript, then what can be done with it. Show on the video, Timing, Look and Save are the same quiet lines as the playback tools and say what is set while they are closed. Nothing appears before there is text to use it on.
+
+- **The transcript is text first.** Time in a narrow column, words beside it, no cards. The present segment carries the cut edge of a fader, standing. That is the one exception to the rule above, because it means the same: this is where you are.
+- **Search** marks in the warning color, the present match solid and the others faint, and always gives a number in words.
+- **Look** shows a sample of the setting before it reaches a video. The sample's colors are tokens. Those of captions on a page are in `content/overlay.ts`, because pages have no tokens.
+- **A track that cannot be used** stays in the list with its reason and has no button.
+- **The queue** stands apart from what was saved. Only the file being read has a bar. The others say their place in words.
+
+**Navigation** The side panel has Overview, Mixer, Downloads and Subtitles. Settings moved to an icon in the header, as in the popup, so that four names fit at 290 px.
 
 ### Accessibility
 

@@ -18,7 +18,7 @@ Every entry is **Planned** unless it appears in the [implementation record](#imp
 
 ## Implementation record
 
-The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups`, `downloads` and `sound` exist in all three, `playback` too, `dsp` in unit and browser, and `reliability` in integration and browser. The portable M2-02 tests use local fixtures and render both production extension entry points.
+The initial records are from ALLOY-M2. Modules are under `src/`. Tests are `tests/browser/<name>.spec.ts`, except `sources` (`tests/unit`) and `worker` (`tests/integration`). `groups`, `downloads` and `sound` exist in all three, `playback` too, `dsp` in unit and browser, `queue` and `text` in integration, `timedtext` in unit, and `reliability` in integration and browser. The portable M2-02 tests use local fixtures and render both production extension entry points.
 
 | State | Meaning |
 | --- | --- |
@@ -104,9 +104,24 @@ These extend the states in [AGENTS.md](../AGENTS.md#evidence-and-completion). Fe
 | DLD-003 · Formats and resolutions | Implemented | `content/files.ts`, `ui/components/download.tsx` | downloads, portable | The loaded file's format and resolution are verified. Selecting additional variants requires separate eligibility evidence |
 | DLD-004 · Chrome download handoff | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Chrome's real prompt is answered in the test |
 | DLD-005 · Progress and status | Tested | `background/downloads.ts`, `core/downloads.ts` | downloads, lifecycle | Shows measured read bytes, then Chrome state. An interrupted file must be requested again |
+| DLD-006 · Download queue | Tested | `background/downloads.ts`, `core/downloads.ts`, `ui/components/download.tsx` | queue, downloads | First asked, first read, one at a time. 25 may wait. Nothing that waited starts after a worker restart |
 | DLD-007 · Download history | Tested | `background/downloads.ts`, `sidepanel/Downloads.tsx` | downloads, lifecycle | Kept after Chrome closes only on request. 100 entries, 30 days |
 | DLD-008 · File naming | Tested | `core/downloads.ts` | downloads | A name per file. No naming templates. Windows and macOS rules are unit-tested only |
 | DLD-013 · Unsupported explanations | Tested | `core/capabilities.ts`, `sidepanel/Downloads.tsx` | downloads | None known |
+| SUB-001 · Track detection | Tested | `content/text.ts`, `core/timedtext.ts` | subtitles, text | `<track>` elements and tracks made by scripts. Chrome does not expose tracks inside a media file |
+| SUB-002 · Available languages | Tested | `sidepanel/Subtitles.tsx` | subtitles | As the page declares them. Nothing is guessed |
+| SUB-003 · Track metadata | Tested | `content/text.ts`, `background/text.ts` | subtitles, text | SubRip carries the language in the file name only |
+| SUB-004 · VTT export | Tested | `core/timedtext.ts`, `background/text.ts` | subtitles, timedtext | Read back by Chrome's own parser. Comments, styles and regions are not kept |
+| SUB-005 · SRT export | Tested | `core/timedtext.ts`, `background/text.ts` | subtitles, timedtext | Read back by Alloy's parser. No other player has been tried |
+| SUB-006 · VTT and SRT conversion | Tested | `core/timedtext.ts`, `sidepanel/Subtitles.tsx` | subtitles, timedtext | [Losses](findings/ALLOY-M6.md#files) are named before saving |
+| SUB-007 · Synchronization | Tested | `content/overlay.ts`, `sidepanel/Subtitles.tsx` | subtitles, timedtext | Alloy's captions, transcript and files. The site's own captions are not shifted |
+| SUB-008 · Appearance controls | Tested | `content/overlay.ts`, `core/settings.ts` | subtitles | Alloy's captions only. Not in Picture-in-Picture |
+| SUB-010 · Inaccessible tracks | Tested | `core/capabilities.ts`, `sidepanel/Subtitles.tsx` | subtitles, text | Captions a site draws itself cannot be told apart from none |
+| TRN-001 · Transcript view | Tested | `ui/components/transcript.tsx` | subtitles, cost | Up to 20,000 segments |
+| TRN-002 · Text search | Tested | `core/timedtext.ts`, `ui/components/transcript.tsx` | subtitles, timedtext | 5,000 matches at most |
+| TRN-003 · Timestamp seeking | Tested | `ui/components/transcript.tsx`, `background/tabs.ts` | subtitles | Through the exact navigation of M5.5 |
+| TRN-004 · Segment navigation | Tested | `ui/components/transcript.tsx` | subtitles | No screen reader has been tried |
+| TRN-005 · Authorized transcript export | Tested | `core/timedtext.ts`, `background/text.ts` | subtitles, text | Start times in whole seconds |
 | LIB-001 · Timestamp bookmarks | Tested | `background/playback.ts`, `core/playback.ts` | playback, library | Explicit save after address review. Up to 200. Queries and fragments are removed. Unavailable for Incognito and live streams |
 | LIB-007 · Jump to bookmark | Tested | `background/playback.ts` | playback, library | Needs page access. Seeks the original verified live player; asks for player selection on reopen or replacement |
 | INT-001 · Toolbar popup | Tested | `popup/` | media, capture, surfaces | None known |
@@ -257,12 +272,12 @@ Only accessible, authorized resources. Keep direct files, segmented streams, rem
 | DLD-006 | Download queue | Coordinate eligible queued jobs | Organize multiple downloads | Planned | M6 | DLD-005 | Discovery | Queued jobs start according to documented ordering, including interruption behavior. |
 | DLD-007 | Download history | Show Alloy-managed download records | Find prior Alloy activity | Planned | M3 | DLD-005, Privacy specification | Candidate | Users can view and clear Alloy records with browser history scope explained. |
 | DLD-008 | File naming | Apply validated naming preferences | Keep files recognizable and organized | Planned | M3 | DLD-004 | Candidate | Valid names apply and conflicting or unsafe names are handled predictably. |
-| DLD-009 | Unprotected HLS | Evaluate eligible authorized HLS stream processing | Save a supported segmented source | Exploratory | M6 follow-up | F-SEG | Review | A policy-reviewed owned fixture is reconstructed with verified segment order and bounds. |
-| DLD-010 | Unprotected DASH | Evaluate eligible authorized DASH stream processing | Save another supported segmented format | Exploratory | M6 follow-up | F-SEG | Review | A policy-reviewed owned fixture reconstructs supported representations and rejects excluded inputs. |
-| DLD-011 | Audio-only export | Export audio from authorized media | Keep a useful audio version | Exploratory | M6 follow-up | F-SEG | Review | Supported authorized input yields playable audio of expected duration and no video. |
-| DLD-012 | Format conversion | Evaluate re-encoding of authorized media | Produce a usable target format | Exploratory | M6 follow-up | F-SEG | Review | Approved conversion documents input and output formats, resource bounds, and verified playable outputs. |
+| DLD-009 | Unprotected HLS | Evaluate eligible authorized HLS stream processing | Save a supported segmented source | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | A policy-reviewed owned fixture is reconstructed with verified segment order and bounds. |
+| DLD-010 | Unprotected DASH | Evaluate eligible authorized DASH stream processing | Save another supported segmented format | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | A policy-reviewed owned fixture reconstructs supported representations and rejects excluded inputs. |
+| DLD-011 | Audio-only export | Export audio from authorized media | Keep a useful audio version | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | Supported authorized input yields playable audio of expected duration and no video. |
+| DLD-012 | Format conversion | Evaluate re-encoding of authorized media | Produce a usable target format | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | Approved conversion documents input and output formats, resource bounds, and verified playable outputs. |
 | DLD-013 | Unsupported explanations | Explain protected, inaccessible and unknown cases | Set accurate expectations | Core | M3 | F-DLD, INT-009 | Candidate | An excluded fixture offers an explanation without an export action. |
-| DLD-014 | Remuxing | Evaluate repackaging eligible tracks into a compatible container | Save an authorized resource in a usable container | Exploratory | M6 follow-up | F-SEG | Review | An approved fixture produces playable synchronized output with the expected streams and measured resource bounds. |
+| DLD-014 | Remuxing | Evaluate repackaging eligible tracks into a compatible container | Save an authorized resource in a usable container | Exploratory | M6 follow-up | F-SEG | Review, [decision](findings/ALLOY-M6.md#advanced-processing) proposed | An approved fixture produces playable synchronized output with the expected streams and measured resource bounds. |
 
 ## Subtitle Management
 

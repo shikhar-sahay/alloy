@@ -13,6 +13,7 @@
 | ![Alloy Mixer with one tab in focus and another turned down](docs/assets/screenshots/m4-mixer.png) | ![Equalizer and compression for one tab, with its live spectrum](docs/assets/screenshots/m4-equalizer.png) |
 | ![Alloy side panel controlling two playing videos at once](docs/assets/screenshots/m3-overview.png) | ![Alloy Downloads view with verified MP4 and WebM saves](docs/assets/screenshots/m3-02-downloads.png) |
 | ![Speed, timeline and picture controls for one video](docs/assets/screenshots/m5-playback.png) | ![Floating controls for a playing video](docs/assets/screenshots/m5-floating.png) |
+| ![A transcript with a search and the segment being said](docs/assets/screenshots/m6-transcript.png) | ![A queue of files, one being read and three waiting](docs/assets/screenshots/m6-queue.png) |
 
 *Browser captures of the built extension with owned media fixtures.*
 
@@ -23,7 +24,9 @@
 - **Keep controls at hand.** A small window holds the controls of one tab, and single keys work in every Alloy view.
 - **Act on several tabs at once.** Pause all, resume what you paused, and mute as a group. Alloy says which players did not follow, and leaves tabs you had already muted alone.
 - **Previous and next**, on sites that offer them. Off until you turn it on.
-- **Save direct files.** When a page plays a video from a single MP4 or WebM file, save it through Chrome with progress, cancel and a safe name. Streams and protected media are explained, not extracted.
+- **Save direct files.** When a page plays a video from a single MP4 or WebM file, save it through Chrome with progress, cancel and a safe name. Queue several and they are read one after another. Streams and protected media are explained, not extracted.
+- **Read along.** Open the captions a page gives its player as a transcript, search it, and press a line to go there. Shift the timing, choose how captions look, or bring your own WebVTT or SubRip file.
+- **Take the words with you.** Save accessible captions as WebVTT, SubRip or text. Protected players and players that turned off saving are left alone.
 - **Identify media at a glance.** Eligible cover artwork is enabled for new preferences and can be turned off in Settings.
 - **Balance tabs.** Give each tab its own volume and mute, with a master level for the tabs you manage.
 - **Shape the sound.** Eight-band equalizer, bass and treble, compression, even loudness, balance and mono for each tab, and a tone for the whole mix. Save your own profiles, share them as files, and let Alloy remember a site.
@@ -55,7 +58,7 @@ Each surface starts with the current source and its common controls. Detailed co
 
 ## Planned capabilities
 
-The table describes the whole product as intended. [Eighty-eight of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
+The table describes the whole product as intended. [One hundred and three of its 171 features](docs/FEATURES.md#implementation-record) exist today. Items marked **exploratory** need further feasibility, policy, or platform review.
 
 | Area | Product direction |
 | --- | --- |
@@ -113,7 +116,7 @@ flowchart TD
 | **M4** | Audio engine, equalizer and mixer | Complete within verified scope, see [findings](docs/findings/ALLOY-M4.md) |
 | **M4-02** | Audio reliability and performance | Complete, owner acceptance pending, see [findings](docs/findings/ALLOY-M4-02.md) |
 | **M5** | Advanced playback and floating players | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M5.md) |
-| **M6** | Downloads, subtitles, and transcripts | Planned |
+| **M6** | Download queue, subtitles and transcripts | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M6.md) |
 | **M7** | Intelligent utilities and personalization | Planned |
 | **M8** | Product refinement | Planned |
 | **M9** | Distribution | Planned |

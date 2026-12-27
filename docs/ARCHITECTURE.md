@@ -1,6 +1,6 @@
 # Architecture
 
-How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M5](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
+How the Alloy extension is built. It reflects the code in `src/` as of [ALLOY-M6](STATUS.md). Reasons and alternatives are in the [decision record](DECISIONS.md), and browser evidence is in the [M1 findings](findings/ALLOY-M1-01.md).
 
 ## Runtime
 
@@ -26,7 +26,7 @@ flowchart TD
 | Context | Code | Owns | Never does |
 | --- | --- | --- | --- |
 | Service worker | `src/background/` | Shared state, settings, permission follow-up, every decision to start or end capture | Hold audio, or assume it stays alive |
-| Page agent | `src/content/agent.ts` | References to media elements in one frame, the repeats running there, and the inline style of a video whose picture it changed | Change anything else on a page, or act on an element it was not told to |
+| Page agent | `src/content/agent.ts` | References to media elements in one frame, the repeats running there, the inline style of a video whose picture it changed, and Alloy's captions | Change anything else on a page, or act on an element it was not told to |
 | Track script | `src/content/tracks.ts` | References to two handlers the page gave Chrome | Hold privileges, or talk to the extension |
 | Audio page | `src/offscreen/` | Streams, the audio graph, the limiter, live measurements | Decide anything, touch settings, or keep samples |
 | Popup, side panel and floating controls | `src/popup/`, `src/sidepanel/`, `src/floating/`, `src/ui/` | UI-only state, such as the selected source or a slider being dragged | Keep their own copy of media state |
@@ -44,10 +44,13 @@ The build makes two passes. Extension pages, the worker and the audio worklet ar
 | Which tab has focus, and how far the others are turned down | Worker (`FocusCoordinator`) | `storage.session` |
 | Group records | Worker (`GroupCoordinator`) | `storage.session` |
 | Downloads | Chrome. Worker (`DownloadCoordinator`) restates its records | `storage.session`, and `storage.local` if the user keeps the list |
-| Settings, with the tone of the mix | Worker (`Preferences`) | `storage.local`, versioned |
+| Files waiting to be read | Worker (`DownloadCoordinator`). Records in the session state describe them | Worker memory |
+| Settings, with the tone of the mix and the look of captions | Worker (`Preferences`) | `storage.local`, versioned |
 | Sound profiles and remembered sites | Worker (`Preferences`) | `storage.local`, under its own versioned key |
 | Remembered speeds and pictures, bookmarks | Worker (`PlaybackCoordinator` decides, `Preferences` writes) | `storage.local`, under its own versioned key |
 | Marks of a repeated part, a changed picture | Page agent. Reports restate them | The page, until its media changes |
+| Which text tracks exist, and what Alloy shows on a video | Page agent. Reports restate it | The page, `storage.session` for the names |
+| Cues | The page. The page agent for files the user opened | Read on request, in the view that asked |
 | The last bookmark that was opened, and how it went | Worker (`PlaybackCoordinator`) | `storage.session` |
 | Levels and frequencies | Audio page measures, views draw | Nowhere. Each reading replaces the one before |
 | Permissions | Chrome | Read with `chrome.permissions`, mirrored for views |
@@ -64,7 +67,7 @@ The build makes two passes. Extension pages, the worker and the audio worklet ar
 
 | Receiver | Requests | Accepted from |
 | --- | --- | --- |
-| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.sound`, `tab.focus`, `focus.set`, `profile.save`, `profile.delete`, `profile.import`, `site.save`, `site.forget`, `media.command`, `media.range`, `media.look`, `media.source`, `playback.keep`, `playback.forget`, `bookmark.add`, `bookmark.open`, `bookmark.delete`, `floating.open`, `group.playback`, `group.mute`, `download.start`, `download.refresh`, `download.cancel`, `download.show`, `download.clear`, `settings.update`, `settings.reset` | Popup, side panel and floating controls |
+| Worker | `state.refresh`, `capture.start`, `capture.stop`, `tab.volume`, `tab.mute`, `tab.sound`, `tab.focus`, `focus.set`, `profile.save`, `profile.delete`, `profile.import`, `site.save`, `site.forget`, `media.command`, `media.range`, `media.look`, `media.source`, `playback.keep`, `playback.forget`, `bookmark.add`, `bookmark.open`, `bookmark.delete`, `floating.open`, `group.playback`, `group.mute`, `text.open`, `text.import`, `text.show`, `text.hide`, `text.export`, `download.start`, `download.retry`, `download.refresh`, `download.cancel`, `download.show`, `download.clear`, `settings.update`, `settings.reset` | Popup, side panel and floating controls |
 | Worker | `agent.report` | Page agents |
 | Worker | `audio.ended` | Audio page |
 | Page agent | `release` | Worker, over `chrome.tabs.sendMessage` |
@@ -128,13 +131,35 @@ With the setting on, `tracks.js` runs at document start in the page's own world 
 4. The worker checks that the URL is a Blob for the approved origin, checks permission again, cleans the name, and hands it to Chrome. Chrome owns the file destination and final result. The agent releases its Blob when the handoff ends.
 5. The Downloads view polls byte counts for the current phase. After restart, a receipt reconciles by Chrome number, start time and the extension's id. A read or Chrome transfer with a missing receipt remains unknown.
 
+A file that is asked for while another is being read waits in line. One is read at a time, first asked first read. At its turn `eligible` and the page agent check everything again. [ADR-035](DECISIONS.md#adr-035--the-queue-lives-in-the-workers-memory)
+
 ```text
-preparing -> starting -> in-progress <-> paused / attention
-                             |-> completed | cancelled | interrupted | failed
-any active state, no record in Chrome or no permission -> unknown
+queued -> preparing -> starting -> in-progress <-> paused / attention
+                                       |-> completed | cancelled | interrupted | failed
+queued, and the worker ended or the permission went -> interrupted
+any other active state, no record in Chrome or no permission -> unknown
 ```
 
 `chrome.downloads.onChanged` reports every download in the browser. The worker compares the number with its own records and ignores the rest. [ADR-019](DECISIONS.md#adr-019--save-direct-files-through-chrome-and-check-what-arrives) · [ADR-020](DECISIONS.md#adr-020--the-list-of-saved-files-is-kept-only-on-request)
+
+## Subtitles and transcripts
+
+```mermaid
+flowchart LR
+  View["Subtitles view"] -->|text.open| Worker["TextCoordinator"]
+  Worker --> Agent["Page agent: text.ts"]
+  Agent -->|Cues, checked in the worker| View
+  View -->|text.show, offset| Worker
+  Agent --> Overlay["overlay.ts, above the video"]
+  View -->|media.command seek-exact| Player["The M5.5 navigation"]
+```
+
+- **Discovery** is part of the ordinary report: kind, language, label, state and count for each track. Nothing is loaded for it.
+- **Reading** `content/text.ts` switches a track that is off to hidden, waits up to ten seconds for Chrome to load it, copies the cues and switches it back. [ADR-036](DECISIONS.md#adr-036--text-is-read-on-demand-and-kept-nowhere)
+- **Cues** have one model in `core/timedtext.ts`, with the parsers, writers, shifting and search. All of it is pure. [ADR-038](DECISIONS.md#adr-038--a-small-parser-of-alloys-own-for-webvtt-and-subrip)
+- **Captions** `content/overlay.ts` draws them in one element of Alloy's. It aims one timer at the next change of text. [ADR-037](DECISIONS.md#adr-037--alloy-draws-its-own-captions-and-leaves-the-sites-alone)
+- **Transcript** `ui/components/transcript.tsx` draws segments in memoized blocks of a hundred. The playhead marks rows without React. Seeking uses `seek-exact`, as the [integration contract](M6-INTEGRATION.md) describes.
+- **Export** is written in the worker from a new read, after it checked the revision, the player and the tab. The view saves the text as a file. A file the user opened is written by the view itself.
 
 ## Capabilities
 
@@ -203,8 +228,8 @@ No folders exist for these yet. Add them with their first working feature.
 | Media Centre | Search, filters and pins work on the list from `listSources`. |
 | Audio mixer | Further processing goes into `Strip` in `offscreen/dsp.ts`, before the three levels. An output selector would call `setSinkId` on the one audio context. |
 | Amplification | Raise the range of volume in `core/messaging.ts` once ADR-022 is revisited. The limiter is already behind it. |
-| Downloads | A queue decides when `DownloadCoordinator.start` runs. Segmented streams and conversion need their own review, and must not widen `judgeFile` for direct files. |
-| Subtitles and transcripts | Agent requests that return cues on demand, and pure parsers in `core`. Cues do not belong in the shared state. |
+| Downloads | Audio-only export would take a staged file through a worker of an extension page before the handoff. [Conditions](findings/ALLOY-M6.md#dld-011--audio-only-export). Streams and conversion must not widen `judgeFile` for direct files. |
+| Subtitles and transcripts | A second language is a second cue list in `Overlay`. Bookmarks from a segment use the cue's time with `bookmark.add`. |
 | Automation | A worker module reacting to `StateStore` changes, using `chrome.alarms` for time. Rules may never start capture. Audio rules can call `FocusCoordinator.set` and `setSound`. |
 | Mini-player on top | Document Picture-in-Picture opens from the floating controls window and from nowhere else in Alloy. |
 | Library and sessions | Names, notes and groups extend the bookmark record in `core/playback.ts`, with a new version. History needs its own opt-in. |
@@ -225,5 +250,6 @@ A new side-panel destination is one entry in `VIEWS` and one in `PAGES`. Add it 
 - A tab can be captured by one extension at a time.
 - Chrome keeps calling a tab audible for about two seconds after it falls silent, so focus lets go that much later.
 - One frequency view is live at a time.
+- Tracks inside a media file, and captions a site draws itself, are not visible to an extension.
 - Another site can be captured for a fraction of a second while Chrome reports the navigation.
 - If the extension process crashes, sound returns but the user has to reload Alloy.

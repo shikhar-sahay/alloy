@@ -10,8 +10,8 @@ This plan defines the 11 investigations. The [M2 build](ARCHITECTURE.md) now use
 | [F-PLAY](#f-play--playback-capabilities) | Partially Verified | Play, pause, seek, rate, looping, A–B timing, frame stepping and visual effects [verified on owned fixtures](findings/ALLOY-M5.md). Real sites remain. |
 | [F-PIP](#f-pip--native-and-document-picture-in-picture) | Partially Verified | [Native PiP](findings/ALLOY-M1-01.md#secondary-investigations) verified from shortcut, popup, docked side panel and an extension window. [Document PiP](findings/ALLOY-M5.md#floating-players) opens from an extension window only. Automatic PiP remains. |
 | [F-DLD](#f-dld--direct-resource-downloads) | Partially Verified | [M3-02](findings/ALLOY-M3-02.md#download-boundary-and-lifecycle) verifies the credentialless boundary with owned fixtures and file integrity on Windows Chromium 153. Broader sites, native macOS and wider platform verification remain. |
-| [F-SUB](#f-sub--accessible-text-tracks) | Not Tested | Documentation review only. |
-| [F-SEG](#f-seg--segmented-streams-remuxing-and-conversion) | Not Tested | Held behind policy review. |
+| [F-SUB](#f-sub--accessible-text-tracks) | Partially Verified | [M6](findings/ALLOY-M6.md#subtitle-feasibility) records what exists, what can be read and what Chrome refuses, on owned fixtures. Tracks inside media files are not exposed. Real sites remain. |
+| [F-SEG](#f-seg--segmented-streams-remuxing-and-conversion) | Reviewed, awaiting approval | [Five separate decisions](findings/ALLOY-M6.md#advanced-processing) with policy, limits and lab measurements. Nothing is implemented. |
 | [F-AUTO](#f-auto--rule-precedence-and-restoration) · [F-LOCAL](#f-local--user-selected-media) · [F-PORT](#f-port--platform-expansion) | Planned | Not needed for an M1 decision. |
 
 ## Investigation order

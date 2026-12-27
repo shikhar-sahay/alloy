@@ -130,6 +130,10 @@ Corrective playback and bookmark work, shared timestamp navigation, and native c
 - **Exclusions** Circumvention, universal downloads, or mandatory transcription and external AI.
 - **Outstanding risks** Resource visibility, format support, packaged processing cost and policy review.
 
+### ALLOY-M6 — Download queue, subtitles and transcripts
+
+**Complete within verified scope, with owner acceptance pending.** Delivered DLD-006, SUB-001 to 008, SUB-010 and TRN-001 to 005. DLD-009 to 012 and DLD-014 were reviewed and stay Planned until a maintainer approves one. SUB-009 stays a follow-up. Floating captions were evaluated only so far that Chrome's Picture-in-Picture cannot show them. No real site has been tried. [Findings](findings/ALLOY-M6.md)
+
 ## M7 — Intelligent Utilities and Personalization
 
 - **Objective** Combine validated primitives into configurable user workflows.

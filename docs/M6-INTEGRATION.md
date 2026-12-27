@@ -1,5 +1,7 @@
 # Reusing Alloy's playback infrastructure in M6
 
+The transcript of [ALLOY-M6](findings/ALLOY-M6.md#transcript) is the first client of this contract. It holds for later ones as well.
+
 ## Addressing a player
 
 Use the existing `MediaTarget` from `listSources(state)` or a current frame observation. It carries a Chrome tab ID, a Chrome document ID and an opaque media-instance ID. The registry assigns frame IDs from Chrome results. The agent rotates its media-instance ID when the element, source, stream, document address or load changes. An in-page application can change a logical item while exposing none of these signals. A page URL, duration or title is a candidate hint only.

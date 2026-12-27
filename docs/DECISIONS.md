@@ -406,3 +406,67 @@ ADR-029 now requires the final observed presented frame to match the proven adja
 ### ADR-034 — Separate portable, native and recorded browser suites
 
 Run a headed subset on Windows with an isolated profile and no system-audio capture. Keep the Linux native input and recorded-speaker suite intact. Use a focused WebM suite at the Chrome 116 floor, and run real-site fixtures explicitly outside hosted CI. Maintainer review remains open.
+
+### ADR-035 — The queue lives in the worker's memory
+
+- **Status** Accepted for M6. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-27
+- **Context** Several files can be asked for at once. A read is held in memory, up to 64 MiB. Chrome can end the worker at any time.
+- **Options considered** Several reads at once. One read at a time with the queue stored on disk or in the session and continued after a restart. One read at a time with the queue in memory.
+- **Decision** One read at a time, first asked first read, in memory. Records in the session state describe the line and are never acted on. After a restart, what waited is listed as interrupted. Trying again is a new request by the user.
+- **Rationale** A stored queue would start network requests nobody is asking for at that moment, from targets that may since hold something else. Two reads would share one connection and double the memory.
+- **Consequences** All checks run when a file is asked for and again at its turn. A long queue needs its tabs open. [ADR-019](#adr-019--save-direct-files-through-chrome-and-check-what-arrives) is unchanged.
+- **Evidence** `queue.test.ts`, `downloads.spec.ts`
+- **Reconsider when** Files can be larger, or no longer have to be held whole
+
+### ADR-036 — Text is read on demand and kept nowhere
+
+- **Status** Accepted for M6. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-27
+- **Context** Tracks can hold hours of text about what someone watches. Views share one state in session storage, and every change of it reaches every view.
+- **Options considered** Cues in the shared state, a cache in the worker, or an answer to the view that asks.
+- **Decision** Reports carry what a track is called and whether it can be read. Cues travel only as the answer to `text.open` or `text.import`. A file the user opens stays with the page agent while the player holds the same media. An export names the track and a revision of its text, is written in the worker from a new read, and is refused for protected media, players that turned off saving, and Incognito.
+- **Rationale** Nothing has to be cleaned up that was never written. The worker decides about export, so no view can get around it.
+- **Consequences** Reopening the panel reads again. A track that is off is switched on for a moment to be read, which the page can notice. Alloy never requests a caption file itself.
+- **Evidence** `text.test.ts`, `subtitles.spec.ts`, the table in [ALLOY-M6](findings/ALLOY-M6.md#subtitle-feasibility)
+- **Reconsider when** M7 links passages to bookmarks and has to keep a quotation
+
+### ADR-037 — Alloy draws its own captions and leaves the site's alone
+
+- **Status** Accepted for M6. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-27
+- **Options considered** Write new times into the site's cues. Add a style sheet for `::cue`. Add a track of Alloy's to the player. Or draw captions in an element above the video.
+- **Decision** One element of Alloy's own, shown as a popover, with a closed shadow root. The offset is one absolute number, applied when times are used. Native captions can be hidden meanwhile and are put back.
+- **Rationale** Changed cues add up, race with the site and outlive Alloy. Styles and tracks added to the page change it for everyone, and a track cannot be shifted without changing its cues. An element can be removed without a trace.
+- **Consequences** Captions a site draws itself cannot be hidden by Alloy. Picture-in-Picture shows no Alloy captions. The element has to be raised again after a change to full screen.
+- **Evidence** `subtitles.spec.ts`, `lifecycle.spec.ts`
+- **Reconsider when** SUB-009 or floating captions are taken up
+
+### ADR-038 — A small parser of Alloy's own for WebVTT and SubRip
+
+- **Status** Accepted for M6. Chosen by the implementing agent, open to maintainer review
+- **Date** 2026-12-27
+- **Options considered** A library, Chrome's own parser through a hidden track, or a parser in `core/timedtext.ts`.
+- **Decision** Our own, for files the user opens and for everything Alloy writes. Tracks of a page are parsed by Chrome.
+- **Rationale** SubRip has no parser in Chrome. Limits, dropped entries and losses have to be known exactly to be told to the user. The formats are small, and one cue model serves all of it.
+- **Consequences** Comments, `STYLE` and `REGION` are not kept. What SubRip cannot hold is said before saving. [Table](findings/ALLOY-M6.md#files)
+- **Evidence** `timedtext.test.ts`, and Chrome's parser reading Alloy's files in `subtitles.spec.ts`
+- **Reconsider when** Other formats are wanted
+
+### ADR-039 — Five separate answers on advanced processing
+
+- **Status** Proposed. **Needs maintainer approval**
+- **Date** 2026-12-27
+- **Context** F-SEG asked for a decision on each path, from policy, specifications and measurements.
+
+| Path | Proposal |
+| --- | --- |
+| [DLD-009 HLS](findings/ALLOY-M6.md#dld-009--unprotected-hls) | Not now. A playlist does not say what the user may keep, and finding one needs access Alloy does not ask for |
+| [DLD-010 DASH](findings/ALLOY-M6.md#dld-010--unprotected-dash) | Not now. After HLS, and only with remuxing |
+| [DLD-011 Audio-only export](findings/ALLOY-M6.md#dld-011--audio-only-export) | Take up next, copied and not re-encoded, from files ADR-019 already allows |
+| [DLD-012 Conversion](findings/ALLOY-M6.md#dld-012--format-conversion) | Not now. With the local player, for the user's own files |
+| [DLD-014 Remuxing](findings/ALLOY-M6.md#dld-014--remuxing) | Only as part of DLD-011 |
+
+- **Consequences** No code, dependency or permission was added. All five stay Planned. ADR-019 stays as it is.
+- **Evidence** Measurements in [ALLOY-M6](findings/ALLOY-M6.md#advanced-processing)
+- **Reconsider when** The maintainers answer the open questions in each decision

@@ -120,6 +120,23 @@ Reviewed on 2026-12-26.
 | Does the floating window leave traces? | Chrome lists extension windows in its history. The window's title is always “Alloy controls”, and its address holds a tab number that means nothing after Chrome closes. |
 | New permissions? External requests? | None, and none. |
 
+## Review of the M6 build
+
+Reviewed on 2026-12-27.
+
+| Question | Finding |
+| --- | --- |
+| What is new in permanent storage? | How captions look: a size, a color, a background and a place. Nothing about any media. |
+| Is caption or transcript text stored? | No. It is read when the user opens a track, goes to the view that asked, and is gone when that closes. A file the user opens stays in the page agent's memory while the player holds the same media. |
+| What is in the session state? | For each track its kind, language, label, whether it shows and how many entries it has. For Alloy's captions the track number, offset and look. |
+| Does opening a track cause a request? | Chrome loads the page's own caption file, as it would if the user turned captions on. Alloy requests nothing itself and does not try again another way when Chrome refuses. |
+| What does an exported file contain? | The text, the page's title, the track's name and language, and a shift if there is one. No address. The browser saves it as an ordinary page download, without the downloads permission. |
+| Incognito? | Reading along works. Saving is refused by the worker. |
+| Is searching private? | Search runs in the open view. The words are not stored or sent. |
+| What can a site notice? | A track that is switched on for a moment, its captions being hidden, and an element of Alloy's. The text inside is in a closed shadow root. |
+| What does the queue keep? | Waiting files are in the worker's memory and the session list. They never reach the disk, also with “Keep this list” on. |
+| New permissions? External requests? | None, and none. |
+
 ## Release review
 
 For each feature that collects, stores, or exports data, verify the user action or opt-in, the fields retained, who can access them, and what happens after revocation or deletion. Link the verification to the feature record and security review. [Feature catalogue](FEATURES.md) · [Security requirements](../SECURITY.md)
