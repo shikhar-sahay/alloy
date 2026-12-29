@@ -41,6 +41,11 @@ test('the speed is on the video, and its controls change the real player', async
   await press(page, 'Faster');
   await expect.poll(() => rate(page)).toBe(1.1);
   expect(await speeds(page)).toEqual(['1.10×']);
+  // The button has focus. Its shortcut works without escaping to the site's keyboard handlers.
+  await page.keyboard.press('r');
+  await expect.poll(() => rate(page)).toBe(1);
+  await page.keyboard.press('d');
+  await expect.poll(() => rate(page)).toBe(1.1);
   await press(page, 'Slower');
   await press(page, 'Slower');
   await expect.poll(() => rate(page)).toBe(0.9);
@@ -270,7 +275,7 @@ test('every video has its own control, decorations have none, and none is left b
 });
 
 test('the control stays usable in full screen, of the video and of its player', async ({ alloy }) => {
-  const page = await open(alloy);
+  const page = await open(alloy, '?webm');
   for (const what of ['#player', 'video']) {
     await page.evaluate((s) => {
       const h1 = document.querySelector('h1');
@@ -300,10 +305,10 @@ test('a video in a frame of another site has its control there', async ({ alloy 
   await expect.poll(() => speeds(page)).toEqual([]);
   const frame = page.frames()[1];
   if (!frame) throw new Error('No frame');
+  await expect(frame.locator('alloy-speed')).toHaveCount(1);
   await frame.locator('h1').click();
   await page.keyboard.press('d');
   await expect.poll(() => frame.locator('video').evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.1);
-  await expect(frame.locator('alloy-speed')).toHaveCount(1);
 });
 
 test('without motion where that is asked for', async ({ alloy }) => {

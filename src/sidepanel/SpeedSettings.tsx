@@ -180,7 +180,7 @@ export function SpeedSettings() {
         </Setting>
         <Setting
           title="Keys on pages"
-          detail="Work while a page with a video has the keyboard. Never while you type, and only when they change something. A site that uses the same key does not get it then."
+          detail="Work outside text entry when a video is in view. A site can claim a key before Alloy."
         >
           <Switch label="Keys on pages" checked={keysOn} onChange={(next) => update({ keysOn: next })} />
         </Setting>

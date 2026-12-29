@@ -99,7 +99,12 @@ class SpeedBadge {
   private skipClick = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(video: HTMLVideoElement, config: SpeedOverlay, host: SpeedHost) {
+  constructor(
+    video: HTMLVideoElement,
+    config: SpeedOverlay,
+    host: SpeedHost,
+    onKey: (event: KeyboardEvent) => void,
+  ) {
     this.video = video;
     this.config = config;
     this.host = host;
@@ -143,7 +148,7 @@ class SpeedBadge {
     sheet.replaceSync(CSS);
     this.pin.root.adoptedStyleSheets = [sheet];
     this.pin.root.append(this.box);
-    this.listen();
+    this.listen(onKey);
     this.change(config);
     this.pin.attach();
     // Nothing announces that a page moved its video. While it plays, look now and then.
@@ -166,7 +171,7 @@ class SpeedBadge {
     return at !== undefined;
   }
 
-  private listen(): void {
+  private listen(onKey: (event: KeyboardEvent) => void): void {
     // The page's player listens for clicks and keys around the video. None of these are meant for it.
     for (const type of [
       'click',
@@ -186,6 +191,7 @@ class SpeedBadge {
         this.open(false);
         this.badge.focus();
       }
+      onKey(event);
     });
     this.custom.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter') return;
@@ -416,7 +422,10 @@ export class SpeedOverlays {
       if (badge) {
         badge.place();
         badge.show();
-      } else if (config) this.badges.set(video, new SpeedBadge(video, config, this.host));
+      } else if (config) {
+        const badge = new SpeedBadge(video, config, this.host, (event) => this.takeKey(event, video));
+        this.badges.set(video, badge);
+      }
     }
   }
 
@@ -462,7 +471,10 @@ export class SpeedOverlays {
   /**
    * A site can claim a key before it reaches the window. Cancel the browser default only when Alloy acts.
    */
-  private readonly onKey = (event: KeyboardEvent): void => {
+  private readonly onKey = (event: KeyboardEvent): void => this.takeKey(event);
+
+  /** Keys inside a badge stay inside Alloy and apply to that badge's video. */
+  private takeKey(event: KeyboardEvent, current?: HTMLVideoElement): void {
     const { config } = this;
     if (!config || !event.isTrusted || event.defaultPrevented || event.isComposing) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -472,7 +484,7 @@ export class SpeedOverlays {
     const action = actionFor(config, keyName(event));
     if (!action) return;
     if (event.repeat && (action === 'toggle' || action === 'reset')) return;
-    const video = this.target();
+    const video = current ?? this.target();
     if (!video) return;
     // From out here, Alloy's own field cannot be told from the element around it.
     if ([...this.badges.values()].some((b) => b.typing)) return;
@@ -490,7 +502,7 @@ export class SpeedOverlays {
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-  };
+  }
 
   /** Stands in for Chrome where the control is drawn above a video that is itself in full screen. */
   private readonly onPress = (event: MouseEvent): void => {
