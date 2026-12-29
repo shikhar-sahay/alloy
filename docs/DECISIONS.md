@@ -514,8 +514,8 @@ Run a headed subset on Windows with an isolated profile and no system-audio capt
 - **Date** 2026-12-27
 - **Context** S, D, R and V are letters. Sites use them too, and people type them.
 - **Options considered** Chrome's own shortcuts, which allow four and no single letters. Keys with a modifier. Or single letters handled in the page with rules.
-- **Decision** Single letters on the page: S slower, D faster, R back to 1×, V shows or hides the control. A key counts only if it is real, alone, not typed into anything, not already handled by the page, and if a video is in view. It is kept from the page only if the speed or the control really changed. Every key can be changed, removed or all of them turned off. Two actions cannot share one.
-- **Consequences** A site that uses the same key loses it while a video is in view, if it listens anywhere below the window. A listener the site put on the window before Alloy arrived still hears it. The letters mean other things inside Alloy's own views, where R repeats and S sets a bookmark.
+- **Decision** Single letters on the page: S slower, D faster, R back to 1×, V shows or hides the control. Alloy acts only on an unmodified, trusted key outside text entry if a video is in view and the page has left the event uncancelled. Alloy cancels the browser default only if the speed or the control changed. Every key can be changed, removed or all of them turned off. Two actions cannot share one.
+- **Consequences** M6.5-02 moves the extension listener to the window's bubbling phase. A site can keep a key by cancelling it or stopping propagation before it reaches Alloy. Sites with shortcuts that neither stop propagation nor cancel the event can still share a binding with Alloy, so the keys remain configurable. The letters mean other things inside Alloy's own views, where R repeats and S sets a bookmark.
 - **Evidence** `speed.spec.ts`, `speed.test.ts`
 - **Reconsider when** Reports name a site whose own keys matter more. Per-site exceptions belong to CFG-002
 
@@ -533,6 +533,8 @@ Run a headed subset on Windows with an isolated profile and no system-audio capt
 - **Consequences** Media from another host than the page is listed and refused. On most large sites that is all of it. See ADR-047 for what could change that.
 - **Evidence** `resources.test.ts`, `downloads.test.ts`, `formats.spec.ts`. [Matrix](findings/ALLOY-M6.5.md#formats)
 - **Reconsider when** The maintainers answer the open question in ADR-047
+
+M6.5-02 implements the narrow direct-file policy in [ADR-048](#adr-048--cross-origin-direct-files-use-page-cors). Alternate sources remain limited to the page's origin.
 
 ### ADR-045 — A file waits on the extension's disk, not in the page's memory
 
@@ -573,3 +575,12 @@ Run a headed subset on Windows with an isolated profile and no system-audio capt
 - **An authorization model that could work** A stream may be saved if the user supplies the address of its playlist themselves, the playlist and all segments answer without credentials, on one origin, with a permissive CORS answer, without keys, and with an end. Alloy would never look for playlists on pages. This needs a policy review before any code.
 - **Files from another host** The same question in its simplest form. Many sites play plain files from a media host of their own. If that host answers `Access-Control-Allow-Origin: *`, any page may read the file without credentials, and so could Alloy without new permissions. That would help more people than HLS. It widens ADR-019, so it is not in this build.
 - **Reconsider when** The maintainers decide on either
+
+### ADR-048 — Cross-origin direct files use page CORS
+
+- **Status** Implemented within the authorized M6.5-02 assignment. Owner acceptance pending.
+- **Context** A player can load a direct file from a separate media host, while a page script can only read it when the host permits CORS. Permission to read is distinct from permission to keep media.
+- **Decision** Offer only the loaded, unprotected direct file when the player declares anonymous CORS and the URL has no credentials, query or fragment. The user initiates Save and must have permission to keep the file. Refuse a site download opt-out. The isolated agent fetches in page CORS mode with credentials and referrer omitted, declines redirects, and requires the existing content and staging checks. A failed read stays failed.
+- **Alternatives** Privileged extension fetch would bypass page CORS and require new host access. Browser download handoff of the network URL could attach credentials or follow redirects. Keep the page-origin fetch and local Blob handoff.
+- **Consequences** The media host sees the page origin needed for CORS. Cross-origin alternates stay excluded. Content-Encoding may be hidden, so progress shows bytes received with no asserted total for cross-origin files. No manifest permissions changed.
+- **References** [Chrome extension network requests](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests) · [MDN CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)

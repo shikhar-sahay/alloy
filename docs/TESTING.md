@@ -132,6 +132,7 @@ For a milestone, link the deliverables and check each acceptance and exit criter
 
 - `level.spec.ts` records what the slider and the presets do to quiet and loud tones. Quiet means that the page's own player is turned down first.
 - `formats.spec.ts` compares saved files by hash. `/big/300/clip.mp4` on the fixture server is a playable film with 300 MB behind it, made while it is sent. `?rate=1` slows it to a megabyte a second.
+- The two-origin fixtures verify a hash-matched anonymous CORS save, a container header split across disk writes, refusal when CORS access is missing, and zero hits at a redirect destination. The Windows suite also checks 70 and 300 MiB transfers by hash and waits for staging and offscreen cleanup.
 - `speed.spec.ts` reaches the control through the debugger and presses it with the real mouse, because its tree is closed.
 - `tone.*` and `clip.mov` were made with ffmpeg from a sine and from `clip.mp4`.
 
@@ -144,6 +145,8 @@ ALLOY_BIG_MB=1000 npm run test:browser -- tests/browser/formats.spec.ts --grep "
 `tests/fixtures/captions.html` builds tracks from `?tracks=en,hi,de`. A dash in front of a name leaves out language and label. `broken`, `wrong`, `empty` and `missing` are files that go wrong in one way each. `inband.mp4` and `inband.webm` carry a text track inside, made with ffmpeg.
 
 Alloy's captions are in a closed shadow root. The tests read them through the debugger, which can enter one.
+
+The caption supersession case holds the browser's WebVTT request while a Hide command completes, then verifies that completing the old load cannot recreate the layer.
 
 ```sh
 npm run test:browser -- tests/browser/subtitles.spec.ts
@@ -159,7 +162,7 @@ Build once with `npm ci` and `npm run build`. Set `ALLOY_BROWSER_SUITE` before `
 | Suite | What runs |
 | --- | --- |
 | `portable` | Headless local media, download, group, settings-adjacent and accessibility tests. Default outside Linux. |
-| `windows` | Portable plus headed playback, library, floating, subtitles, speed, formats and UI tests. Linux-native input and recorded-audio cases are excluded by explicit tags. The headed browser is muted and uses a temporary profile. |
+| `windows` | Portable plus headed playback, library, floating, subtitles, speed, downloads, formats and UI tests. Linux-native input and recorded-audio cases are excluded by explicit tags. The headed browser is muted and uses a temporary profile. |
 | `minimum` | Focused WebM compatibility and real Incognito tests. Set `ALLOY_FIXTURE_CHROME` to an existing Chrome 116 executable before running. |
 | `linux` | Full Linux coverage using Xvfb, Openbox, xdotool and PulseAudio's null sink. Default on Linux and used by hosted CI. |
 | `real` | Optional direct MDN HTML5 playback smoke in an isolated profile. Run independently of deterministic CI. |

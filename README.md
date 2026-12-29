@@ -27,7 +27,7 @@
 - **Act on several tabs at once.** Pause all, resume what you paused, and mute as a group. Alloy says which players did not follow, and leaves tabs you had already muted alone.
 - **Previous and next**, on sites that offer them. Off until you turn it on.
 - **Find what can be saved.** Downloads lists the video, audio, streams and subtitles of your open tabs, with what is known about each and nothing made up.
-- **Save direct files.** When a page plays a single file from its own address, save it through Chrome: MP4, WebM, QuickTime, Matroska, MP3, M4A, AAC, Ogg, FLAC or WAV, up to 2 GB. Or only the sound of an MP4, unchanged. Queue several and they are read one after another. Streams, files from other hosts and protected media are explained, not extracted.
+- **Save direct files.** Save a file you have permission to keep through Chrome, up to 2 GiB. Eligible formats include MP4, WebM, QuickTime, Matroska, MP3, M4A, AAC, Ogg, FLAC, WAV and WebM audio. A file hosted elsewhere must be loaded anonymously by the player and readable through CORS. Export the sound track of a compatible MP4 or QuickTime without converting it. Queued files are read one at a time.
 - **Read along.** Open the captions a page gives its player as a transcript, search it, and press a line to go there. Shift the timing, choose how captions look, or bring your own WebVTT or SubRip file.
 - **Take the words with you.** Save accessible captions as WebVTT, SubRip or text. Protected players and players that turned off saving are left alone.
 - **Identify media at a glance.** Eligible cover artwork is enabled for new preferences and can be turned off in Settings.
@@ -122,6 +122,7 @@ flowchart TD
 | **M5** | Advanced playback and floating players | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M5.md) |
 | **M6** | Download queue, subtitles and transcripts | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M6.md) |
 | **M6.5** | Core experience: one level slider, detected media, speed on the video | Complete within verified scope, owner acceptance pending, see [findings](docs/findings/ALLOY-M6.5.md) |
+| **M6.5-02** | Audio transients, direct-file safety, speed keys and caption lifecycle | See the [engineering findings and acceptance scope](docs/findings/ALLOY-M6.5-02.md) |
 | **M7** | Intelligent utilities and personalization | Planned |
 | **M8** | Product refinement | Planned |
 | **M9** | Distribution | Planned |

@@ -17,8 +17,9 @@
 | [ALLOY-M5.5](findings/ALLOY-M5.5.md) | Owner acceptance pending | Bookmark safety, exact timestamp navigation, playback corrections and Windows browser coverage. See the findings for evidence and remaining checks. |
 | [ALLOY-M6](findings/ALLOY-M6.md) | Complete within verified scope, owner acceptance pending | Download queue, text tracks with export, conversion, timing and look, a searchable transcript, and five separate decisions on advanced processing. |
 | [ALLOY-M6.5](findings/ALLOY-M6.5.md) | Complete within verified scope, owner acceptance pending | One level slider to 600% with a bounded boost, measured presets, detected media with more formats and files up to 2 GB, only the sound of a file, a speed control on videos with page keys, and three fixes to M6. |
+| [ALLOY-M6.5-02](findings/ALLOY-M6.5-02.md) | Owner acceptance pending | Hardened sudden audio peaks, direct-file staging and browser handoff, page-key ownership and caption supersession. Eligible anonymous cross-origin direct files use page CORS. |
 
-Version 0.6.1 builds to `dist/` and loads in Chrome. [105 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 101 Tested and four Implemented with part of the evidence or scope missing. The other 66 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
+Version 0.6.2 builds to `dist/` and loads in Chrome. [105 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 101 Tested and four Implemented with part of the evidence or scope missing. The other 66 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
 
 ## What works
 
@@ -31,7 +32,7 @@ Version 0.6.1 builds to `dist/` and loads in Chrome. [105 of 171 features](FEATU
 - Pause, resume, play and mute several tabs together, with an outcome for each. Previous and next where a site offers them, once turned on.
 - See the speed on each video and change it there, or with S, D and R on the page.
 - List the video, audio, streams and text tracks of open tabs, with search, filters, stills and what is known about each.
-- Save a same-origin file in eleven formats up to 2 GiB, or another version the page lists, or only the sound of an MP4. With progress, cancel, safe names and an optional kept list. Several wait in a queue and are read one after another.
+- Save eligible direct files up to 2 GiB, eligible same-origin versions, or the sound of a compatible MP4 or QuickTime. An anonymous loaded file from another origin requires browser CORS. Downloads have progress, cancel, safe names and an opt-in history. Queue entries are read one at a time.
 - Read the subtitles and captions a page gives its player as a transcript. Search it, and press a segment to go there.
 - Shift captions, change how Alloy shows them, open a WebVTT or SubRip file of your own, and save text as WebVTT, SubRip or plain text where that is allowed.
 - Set each tab's level from 0 to 600% with one slider and a mute, and all managed tabs with a master level. Above 100% quiet sound is lifted and loud sound is left alone.
@@ -76,13 +77,13 @@ These measurements use a virtual speaker. One tab at 100% takes about 3% of one 
 3. Agree the release browser and hardware matrix after fuller minimum-version and manual testing.
 4. Decide what should happen to tabs muted with Alloy when it updates. Chrome lifts those mutes. Keeping them would mean storing tab numbers across the update and muting again. [Ownership](findings/ALLOY-M4-02.md#group-mute-ownership)
 5. Review [ADR-028 to ADR-032](DECISIONS.md#adr-028--repeats-frames-and-pictures-live-in-the-page-agent), which the implementing agent chose for M5. In particular, whether floating controls that cannot stay on top are good enough until Document Picture-in-Picture is taken up.
-6. Decide on the records of M6.5, of which these need an answer: the loudness where a boost stops ([ADR-040](DECISIONS.md#adr-040--one-slider-and-a-boost-that-stops-at-a-loudness)), single letters as page keys, on by default ([ADR-043](DECISIONS.md#adr-043--page-keys-are-taken-only-when-they-did-something)), more formats and versions ([ADR-044](DECISIONS.md#adr-044--detected-media-is-a-list-of-what-players-report-with-more-formats-and-versions)), only the sound ([ADR-046](DECISIONS.md#adr-046--the-sound-of-a-file-copied-and-not-converted)), and **whether Alloy may save files from another host that lets anyone read them** ([ADR-047](DECISIONS.md#adr-047--advanced-processing-revisited)). The last one decides how useful Downloads is on real sites.
+6. Review the proposed programme loudness stop ([ADR-040](DECISIONS.md#adr-040--one-slider-and-a-boost-that-stops-at-a-loudness)), the page-key default ([ADR-043](DECISIONS.md#adr-043--page-keys-are-taken-only-when-they-did-something)), more formats and versions ([ADR-044](DECISIONS.md#adr-044--detected-media-is-a-list-of-what-players-report-with-more-formats-and-versions)), audio-only export ([ADR-046](DECISIONS.md#adr-046--the-sound-of-a-file-copied-and-not-converted)), and the anonymous direct-file policy ([ADR-048](DECISIONS.md#adr-048--cross-origin-direct-files-use-page-cors)). Segmented media and conversion remain separate proposals under [ADR-047](DECISIONS.md#adr-047--advanced-processing-revisited).
 7. Review [ADR-035 to ADR-038](DECISIONS.md#adr-035--the-queue-lives-in-the-workers-memory), which the implementing agent chose for M6. In particular, whether a player that turned off saving should also refuse to give its text.
 8. Choose a software license and a private security contact.
 
 ## Next step
 
-An independent review of M6.5, from the [handoff](findings/ALLOY-M6.5.md#for-the-next-reviewer). The owner tries the [acceptance table of M6.5](findings/ALLOY-M6.5.md#owner-acceptance), and those of [M6](findings/ALLOY-M6.md#owner-acceptance), [M5](findings/ALLOY-M5.md#owner-acceptance) and [M4-02](findings/ALLOY-M4-02.md#owner-acceptance) if they are still open, on a real computer with real speakers. M7 has not been started and needs its own assignment.
+The owner reviews the [M6.5-02 evidence and acceptance checklist](findings/ALLOY-M6.5-02.md), and the remaining checks of [M6](findings/ALLOY-M6.md#owner-acceptance), [M5](findings/ALLOY-M5.md#owner-acceptance) and [M4-02](findings/ALLOY-M4-02.md#owner-acceptance) if still open. M7 needs its own assignment.
 
 1. Read [AGENTS.md](../AGENTS.md) and the [M6.5 findings](findings/ALLOY-M6.5.md). For M7, note that TRN-006 needs a decision on keeping a quotation, because [no text is stored today](DECISIONS.md#adr-036--text-is-read-on-demand-and-kept-nowhere), and that CFG-001 can build on the key picker in `sidepanel/SpeedSettings.tsx`.
 2. Test authorized real-site workflows alongside owned fixtures. Keep exact navigation bound to verified media targets, as the [integration contract](M6-INTEGRATION.md) says.
