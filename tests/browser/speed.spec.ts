@@ -109,7 +109,7 @@ test('the number is what the player really does, whoever changed it', async ({ a
 test('keys work on the page, and only when they do something nobody else is waiting for', async ({
   alloy,
 }) => {
-  const page = await open(alloy);
+  const page = await open(alloy, '?webm');
   await page.keyboard.press('d');
   await page.keyboard.press('d');
   await page.keyboard.press('d');
@@ -117,9 +117,12 @@ test('keys work on the page, and only when they do something nobody else is wait
   await expect.poll(() => rate(page)).toBe(1.2);
   await page.keyboard.press('r');
   await expect.poll(() => rate(page)).toBe(1);
-  // Taken from the site's player, because each of them did something. Only a listener at the very top that the site
-  // added before Alloy arrived still sees them.
-  expect((await heard(page)).filter((e) => e !== 'window keydown')).toEqual([]);
+  // A delegated listener can see each key before Alloy; a listener that cancels it owns the key.
+  expect((await heard(page)).filter((e) => e === 'keydown')).toHaveLength(5);
+  await page.evaluate(() => document.addEventListener('keydown', (e) => e.preventDefault(), { once: true }));
+  await page.keyboard.press('d');
+  expect(await rate(page)).toBe(1);
+  await heard(page);
   // Already at 1×, so this one is the site's.
   await page.keyboard.press('r');
   expect(await heard(page)).toEqual(['window keydown', 'keydown']);

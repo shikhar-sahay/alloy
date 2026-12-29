@@ -28,6 +28,7 @@
   // A site that listens to its player and to the whole page, as most do.
   var heard = [];
   const player = document.querySelector('#player');
+  if (new URLSearchParams(location.search).has('webm')) player.querySelector('video').src = 'media/clip.webm';
   for (const type of ['click', 'dblclick', 'pointerdown', 'mousedown'])
     player.addEventListener(type, () => heard.push(type));
   document.addEventListener('keydown', () => heard.push('keydown'));

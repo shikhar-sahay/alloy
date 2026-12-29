@@ -69,6 +69,32 @@ async function save(alloy: Alloy, panel: Page, format: string, file: string): Pr
 const tray = (panel: Page, title: string) => panel.locator('summary', { hasText: title });
 const input = (panel: Page) => panel.locator('input[type=file]');
 
+test('hiding captions supersedes a show request waiting for the browser to load its track', async ({
+  alloy,
+}) => {
+  const page = await alloy.open('captions.html?tracks=en&src=clip.webm');
+  const { target, e } = await player(alloy, page);
+  const [track] = e.textTracks;
+  if (!track) throw new Error('The fixture track was not discovered');
+  let resume: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (resume = resolve));
+  await page.route('**/captions/en.vtt', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const arrived = page.waitForRequest('**/captions/en.vtt');
+  const shown = send(alloy, 'text.show', { target, trackId: track.trackId, offset: 0, hidesSite: false });
+  try {
+    await arrived;
+    expect(await send(alloy, 'text.hide', { target })).toBe(true);
+  } finally {
+    resume();
+  }
+  expect(await shown).toBe('cancelled');
+  expect(await onScreen(alloy, page)).toBeNull();
+  expect(await modes(page)).toEqual(['disabled']);
+});
+
 test('tracks are listed with what the page says about them, and reading one changes nothing on it', async ({
   alloy,
 }) => {

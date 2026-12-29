@@ -391,7 +391,8 @@ export class SpeedOverlays {
     const before = this.config;
     this.config = config;
     if (!before) {
-      addEventListener('keydown', this.onKey, true);
+      // Give the target and the site's delegated listeners a chance to claim the key first.
+      addEventListener('keydown', this.onKey);
       addEventListener('pointermove', this.onPointer, { capture: true, passive: true });
       for (const type of PRESSES) addEventListener(type, this.onPress, true);
     }
@@ -429,7 +430,7 @@ export class SpeedOverlays {
     this.badges.clear();
     this.config = null;
     this.videos = [];
-    removeEventListener('keydown', this.onKey, true);
+    removeEventListener('keydown', this.onKey);
     removeEventListener('pointermove', this.onPointer, true);
     for (const type of PRESSES) removeEventListener(type, this.onPress, true);
   }
@@ -459,8 +460,7 @@ export class SpeedOverlays {
   }
 
   /**
-   * A key is taken from the page only if it did something. Everything else, and every key somebody is typing,
-   * goes on to the page as if Alloy were not there.
+   * A site can claim a key before it reaches the window. Cancel the browser default only when Alloy acts.
    */
   private readonly onKey = (event: KeyboardEvent): void => {
     const { config } = this;

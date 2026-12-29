@@ -52,6 +52,7 @@ export class TextTracks {
   private readonly watched = new WeakSet<HTMLMediaElement>();
   private readonly files = new WeakMap<HTMLMediaElement, Opened[]>();
   private readonly overlays = new Map<HTMLMediaElement, Overlay>();
+  private readonly pending = new Map<HTMLMediaElement, object>();
   /** Tracks Alloy switched on to read them, and how many readers still need them. */
   private readonly reading = new Map<TextTrack, number>();
   private nextId = 1;
@@ -118,17 +119,25 @@ export class TextTracks {
       }
       case 'show': {
         if (!(el instanceof HTMLVideoElement)) return { ok: false, code: 'unsupported' };
+        this.pending.delete(el);
         const open = this.overlays.get(el);
         if (open?.layer.trackId === request.layer.trackId) {
           open.change(request.layer);
           return { ok: true, text: null };
         }
-        const found = await this.open(el, request.layer.trackId, same);
-        if (!found.ok || !found.text) return found;
-        this.overlays.get(el)?.remove();
-        const news = this.newsOf(el, request.layer.trackId);
-        this.overlays.set(el, new Overlay(el, request.layer, found.text.cues, news));
-        return { ok: true, text: null };
+        const token = {};
+        this.pending.set(el, token);
+        try {
+          const found = await this.open(el, request.layer.trackId, same);
+          if (this.pending.get(el) !== token) return { ok: false, code: 'cancelled' };
+          if (!found.ok || !found.text) return found;
+          this.overlays.get(el)?.remove();
+          const news = this.newsOf(el, request.layer.trackId);
+          this.overlays.set(el, new Overlay(el, request.layer, found.text.cues, news));
+          return { ok: true, text: null };
+        } finally {
+          if (this.pending.get(el) === token) this.pending.delete(el);
+        }
       }
       case 'style': {
         const open = this.overlays.get(el);
@@ -149,6 +158,7 @@ export class TextTracks {
 
   sweep(keep: (el: HTMLMediaElement) => boolean): void {
     for (const el of [...this.overlays.keys()]) if (!keep(el)) this.hide(el);
+    for (const el of this.pending.keys()) if (!keep(el)) this.pending.delete(el);
   }
 
   clearAll(): void {
@@ -175,6 +185,7 @@ export class TextTracks {
   }
 
   private hide(el: HTMLMediaElement): void {
+    this.pending.delete(el);
     this.overlays.get(el)?.remove();
     this.overlays.delete(el);
   }
