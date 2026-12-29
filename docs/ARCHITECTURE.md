@@ -166,7 +166,7 @@ flowchart LR
 - **Discovery** is part of the ordinary report: kind, language, label, state and count for each track. Nothing is loaded for it.
 - **Reading** `content/text.ts` switches a track that is off to hidden, waits up to ten seconds for Chrome to load it, copies the cues and switches it back. [ADR-036](DECISIONS.md#adr-036--text-is-read-on-demand-and-kept-nowhere)
 - **Cues** have one model in `core/timedtext.ts`, with the parsers, writers, shifting and search. All of it is pure. [ADR-038](DECISIONS.md#adr-038--a-small-parser-of-alloys-own-for-webvtt-and-subrip)
-- **Captions** `content/overlay.ts` draws them in one element of Alloy's. It aims one timer at the next change of text. [ADR-037](DECISIONS.md#adr-037--alloy-draws-its-own-captions-and-leaves-the-sites-alone)
+- **Captions** `content/overlay.ts` draws them in one element of Alloy's. It aims one timer at the next change of text. The page agent gives a pending Show request ownership for that media. A newer Show, Hide or media removal invalidates the request before it can install a layer. [ADR-037](DECISIONS.md#adr-037--alloy-draws-its-own-captions-and-leaves-the-sites-alone)
 - **Changes** Captions on a video look at the track with every update of the player, and read it again if its entries changed.
 - **Transcript** `ui/components/transcript.tsx` draws segments in memoized blocks of a hundred. The playhead marks rows without React. Seeking uses `seek-exact`, as the [integration contract](M6-INTEGRATION.md) describes.
 - **Export** is written in the worker from a new read, after it checked the revision, the player and the tab. The view saves the text as a file. A file the user opened is written by the view itself.
@@ -174,6 +174,8 @@ flowchart LR
 ## Speed on videos
 
 `content/speed.ts` puts one control on each video and listens for the page keys. `SpeedOverlays.sync` runs with every report of the agent and compares the videos that should have a control with those that do, so nothing is left behind. The control and the keys call the same rate command as every view. `content/pin.ts` keeps an element of Alloy's above a video, for captions and speed alike. The agent reads the settings itself and follows their changes. The only thing it sends besides reports is the corner a control was dragged to. [ADR-042](DECISIONS.md#adr-042--the-speed-control-is-an-element-of-alloys-above-each-video) · [ADR-043](DECISIONS.md#adr-043--page-keys-are-taken-only-when-they-did-something)
+
+The page listener sees bubbling keys after the website's handlers. A focused speed control handles its own keys for its exact video inside the closed shadow host. Those keys stop there, so the page handler cannot apply a second action. Custom rate inputs keep their editing keys.
 
 ## Capabilities
 

@@ -165,10 +165,23 @@ Build once with `npm ci` and `npm run build`. Set `ALLOY_BROWSER_SUITE` before `
 | `windows` | Portable plus headed playback, library, floating, subtitles, speed, downloads, formats and UI tests. Linux-native input and recorded-audio cases are excluded by explicit tags. The headed browser is muted and uses a temporary profile. |
 | `minimum` | Focused WebM compatibility and real Incognito tests. Set `ALLOY_FIXTURE_CHROME` to an existing Chrome 116 executable before running. |
 | `linux` | Full Linux coverage using Xvfb, Openbox, xdotool and PulseAudio's null sink. Default on Linux and used by hosted CI. |
-| `real` | Optional direct MDN HTML5 playback smoke in an isolated profile. Run independently of deterministic CI. |
+| `real` | Optional MDN direct WebM playback, fullscreen speed controls and hash-verified CC0 download in isolated profiles. Run independently of deterministic CI. |
 
 The preceding audit ran four portable cases on Windows. M5.5 passed all 47 configured Windows cases in the full run. The Chrome 116 check passed the three `minimum` cases and the two targeted cases in the `portable` suite selected with `-- --grep "replaced player targets|preset, custom"`.
 
 Use `-- --list` after `npm run test:browser` to enumerate cases and `-- --grep 'real Incognito'` to select the actual Incognito test. Minimum-version runs use the given executable. A current installed browser may restrict unpacked extensions, in which case use Chromium or Chrome for Testing and record the actual build. Screenshots and axe exercise extension pages. For manual acceptance use native 200% browser zoom, keyboard navigation including focus return, and a screen reader to check the save dialog, status announcements and disabled reasons.
+
+For the M6.5-02 Windows and minimum-browser cases, build the extension before starting the suites and keep that build fixed while they run. In PowerShell, use `ALLOY_FIXTURE_CHROME` only for the minimum version and its focused rechecks.
+
+```powershell
+$env:ALLOY_BROWSER_SUITE='windows'; npm run test:browser
+$env:ALLOY_BROWSER_SUITE='portable'; npm run test:browser
+$env:ALLOY_FIXTURE_CHROME='C:\path\to\chrome116\chrome.exe'
+$env:ALLOY_BROWSER_SUITE='minimum'; npm run test:browser
+$env:ALLOY_BROWSER_SUITE='windows'
+npm run test:browser -- tests/browser/formats.spec.ts tests/browser/speed.spec.ts tests/browser/subtitles.spec.ts --grep 'cross-origin|keys work on the page|hiding captions|control stays usable'
+Remove-Item Env:ALLOY_FIXTURE_CHROME
+$env:ALLOY_BROWSER_SUITE='real'; npm run test:browser
+```
 
 On Linux, run `npm run test:browser -- tests/browser/cost.spec.ts --repeat-each=3 --reporter=json`. Compare matching Chrome versions, OS and fixture revisions and use the test's `cost` annotations for process CPU, memory and separate workload results. Match visible windows and fixture state, compare repeated runs and keep the 2-percentage-point investigation trigger provisional. Unit tests separately check timer and callback cleanup in stalled or cancelled playback. Never substitute system-wide recording or microphone input for the Linux isolated output suite.

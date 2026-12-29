@@ -7,6 +7,7 @@ The engineering checkpoint addresses confirmed defects in audio boost, direct-fi
 ## B. Repository and environment
 
 - Initial `main` was `d4088f0`. A normal fast-forward established the audit baseline at `10de1d376eef943c3bb16914a68c34cbea154c7c` (0.6.1). Both jobs in the [baseline Actions run](https://github.com/shikhar-sahay/alloy/actions/runs/52187979607) succeeded. The hosted browser log reports 198 passes.
+- Work resumed at the synchronized `c07e2ef7a3439db516c2c6920995811b8c3f12e9` checkpoint. Nine related files were unstaged. There were no staged or untracked project files and no live milestone browser runner at recovery.
 - Local testing uses Windows 11 build 26300, Node 22.24, npm 10.9.9, isolated Playwright Chromium 153 and Chrome for Testing 116. The Windows harness mutes browser audio. Physical audio and equivalent Windows recorded-output instrumentation were unavailable. There was about 4.4 GiB free on the test drive at the start.
 
 ## C. Findings
@@ -19,6 +20,7 @@ The engineering checkpoint addresses confirmed defects in audio boost, direct-fi
 | P2 | A valid file was rejected when the first acknowledged data piece contained too little of its header. Staging now accumulates at most the first 64 bytes and validates a complete or final short prefix. |
 | P2 | Concurrent publication and cancellation could leave a Blob URL created after cleanup. The file shelf marks cleanup before awaiting it and rechecks the same entry before assigning a Blob URL. Incoming pieces and lengths are bounded at the receiver. |
 | P2 | The speed controller intercepted keys before document listeners could cancel them. The window listener now runs in the bubbling phase. |
+| P1 | That change initially broke R when an Alloy control had focus in fullscreen. Both GitHub Actions and the isolated Windows checkout measured 1.1× after R. A focused control now dispatches once for its own player. The ordinary page handler still yields to the site. |
 | P2 | A Show request waiting on a browser text-track load could recreate a caption layer after Hide. The latest request processed by the page agent owns the layer, and a superseded request returns `cancelled`. |
 
 ## D–F. Audio architecture, presets and state
@@ -37,11 +39,20 @@ Reported variants come from the player and its source list. Page-provided labels
 
 ## I–K. Formats, large transfers and queue
 
-The matrix uses owned MP4, WebM, QuickTime, Matroska, MP3, M4A, AAC, Ogg, FLAC, WAV and WebM-audio fixtures. The new Matroska fixture replaces the EBML DocType of the owned WebM segment and covers one playable codec combination. WAV verification now compares the file hash. General codec support remains browser- and platform-dependent.
+The Windows Chromium matrix compared the saved files byte for byte with owned fixtures. General codec support remains browser- and platform-dependent.
 
-Windows Chromium verified 70 and 300 MiB by SHA-256, with staging and the offscreen page released. The prior Linux 1,000 MB result is historical. The configured 2 GiB boundary and forced disk-exhaustion behavior remain unmeasured. Staging is disk-backed, transfers at most one MiB at a time, and keeps a local Blob address alive through the Chrome copy. The available disk can need room for two copies. Tests cover cancel, tab closure and worker termination. Browser shutdown and quota pressure need further platform evidence.
+| Container or format | Observed fixture result |
+| --- | --- |
+| MP4 and WebM | The loaded player supplied an eligible file. Both saved with the suggested extension and matching SHA-256. The loaded anonymous WebM also saved through CORS across two fixture origins. |
+| QuickTime and Matroska | `.mov` and `.mkv` saved intact. The Matroska fixture wraps the same owned WebM segment in a Matroska EBML header and was observed playing before Save. |
+| MP3, M4A, AAC, Ogg, FLAC and WebM audio | Each saved intact with its canonical extension even when the page title ended in `.mp4`. The AAC network MIME and bytes still have to validate before the Windows handoff alias applies. |
+| WAV | The generated 440 Hz fixture saved as `.wav` and matched the SHA-256 of the fixture response. |
+
+Windows Chromium verified 70 and 300 MiB by SHA-256, with staging and the offscreen page released. Free space on the test drive fell below 2 GiB during verification, so no near-limit attempt was made. The earlier Linux 1,000 MB result is historical. Staging is disk-backed, transfers at most one MiB at a time, and keeps a local Blob address alive through the Chrome copy. The disk can need room for two copies. Tests cover cancel, tab closure and worker termination. The DevTools quota override did not change the isolated extension's Origin Private File System estimate, so simulated low-quota refusal is unverified on Windows. No physical disk exhaustion was induced.
 
 The queue remains first-in, first-out, with a single active transfer. It revalidates targets at the start of their turn. Pending requests do not restart automatically after worker interruption. Chrome knows the result of the final local copy.
+
+The initial Windows queue case timed out while `Second.mp4` still showed `Waiting Next`. The initial cross-origin refusal case timed out with no media discovered. Both original cases passed in an isolated `c07e2ef` rerun, so the original timing was not reproduced. The queue test now observes the first file's hash before asking for the second failure, and the refusal test plays each distinctly titled resource before checking its own reason and absence of Save. These changes retain the ordering, refusal and integrity assertions. The two amended cases passed two consecutive focused repetitions.
 
 ## L–M. Audio-only export and advanced processing
 
@@ -49,15 +60,21 @@ For an eligible MP4 or QuickTime input the export copies the first supported com
 
 ## N–P. Speed, keyboard and timed text
 
-The badge displays the browser-observed rate and calls the same exact player checks as other Alloy controls. With the keyboard overlay enabled, a page can claim a key by cancelling it or stopping propagation before it reaches the window. A site that handles a key without cancelling it can still conflict. Keep the existing configuration during review and decide the default after trying common site shortcuts and text entry.
+The badge displays the browser-observed rate and calls the same exact player checks as other Alloy controls. With the keyboard overlay enabled, a page can claim a key by cancelling it or stopping propagation before it reaches the window. A site that handles a key without cancelling it can still conflict. The first release run found that pressing R while a fullscreen Alloy button held focus left the rate at 1.1×. The focused control now handles its keys directly for that video, while the window listener retains page precedence everywhere else. Decide the default after trying common site shortcuts and text entry. [First 0.6.2 Actions run](https://github.com/shikhar-sahay/alloy/actions/runs/52458450027)
 
-The delayed WebVTT fixture issues Hide while the browser is still loading captions, then verifies that the earlier request cannot recreate the layer. Site track mode is restored. Transcript navigation continues to use observed seeking tied to the current media, document and frame. Browser-exposed text and local WebVTT/SubRip are the supported inputs. Custom page overlays, automatic translation and dual caption layers remain outside the delivered scope.
+The delayed WebVTT tests hold the browser's request while the user hides captions, selects a second language, replaces the source or withdraws site access. Hide, switching and withdrawal return `cancelled` for the older Show. Source replacement returns `stale-target`. The newer language stays selected after the old response, while hiding, replacing and withdrawing leave no overlay. The temporarily borrowed track mode is restored. Transcript navigation continues to use observed seeking tied to the current media, document and frame. Browser-exposed text and local WebVTT/SubRip are the supported inputs. Custom page overlays, automatic translation and dual caption layers remain outside the delivered scope.
 
 ## Q–T. Platform, sites and performance
 
-The starting Windows checks covered standard authorized download, real Incognito refusal, variants, cookie and redirect handling, and stale targets. Chrome 116 baseline covered the three cases in the `minimum` suite. Chrome 116 has limited codec support in the tested build. macOS, physical-device listening, and hardware media keys remain open.
+Windows Chrome for Testing 116.0.5845.96 passed the three `minimum` cases for exact navigation and observed frames, native Picture-in-Picture and floating controls, real Incognito, and actual 200% zoom with focus restoration. Five focused cases also passed for CORS saves and refusals, redirect destinations, page-owned keys and caption supersession. Browser codec support remains limited to the configurations exercised. macOS, physical-device listening, and hardware media keys remain open.
 
-Owned fixtures are the repeatable compatibility evidence. The optional MDN smoke exercises one public direct WebM source. A result for one media file does not establish compatibility with major script-driven players or their captions.
+The final keyboard build passed the three minimum cases again, plus all six focused cases including container and bare-video fullscreen. The standalone portable suite on Windows passed all 11 cases. The [test commands](../TESTING.md#m55-desktop-suites) show how to select these profiles.
+
+The first Windows Chromium 153.0.8010.12 campaign on `c07e2ef` passed 103 of 109 cases. It recorded the two queue and discovery timing failures, the fullscreen defect, an embedded-player test that pressed the key before explicitly waiting for its overlay, a timeout during eight transcript accessibility scans, and a contrast result while auditing the Settings view. The corrected campaign passed all 109. The scans and contrast checks remain in place. The transcript matrix gets its own runtime budget, and the surfaces audit waits for finite UI animations to finish and prints each failing node and contrast summary.
+
+On Windows Chromium 153.0.8010.12, `ALLOY_BROWSER_SUITE=real npm run test:browser` passed the signed-out smoke on the [MDN flower WebM](https://developer.mozilla.org/shared-assets/videos/flower.webm). The test observed seeking to 1 s, 1.5× playback, pause, a computed brightness adjustment, bookmark save, and native PiP entry and exit. The owned fixtures establish the download and cross-origin behavior. Other public players, captions and cross-origin saves remain unverified in real-site use.
+
+The second optional smoke used the [MDN CC0 flower WebM](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm). Alloy's on-video controls applied 1.1× in bare-video fullscreen, R restored 1×, and the explicitly saved WebM matched an independent SHA-256 of the public response. The mandatory CI suite continues to use local fixtures only.
 
 The existing Linux baseline recorded roughly 2.8% of one core for one captured tab, 4.2% for four tabs, and 14.3% with effects and the EQ open. The new Windows staging timings are file-transfer results, separate from those audio CPU numbers. The added-delay and capture-start targets remain unmet based on prior recordings. No comparable new measured audio CPU result is claimed.
 
@@ -71,11 +88,27 @@ Five focused Windows Chromium 153 tests passed on the 0.6.2 build: the no-header
 
 Two later local `npm run check` attempts passed types, lint, format and docs, then hit Vitest's five-second limit on four CPU-heavy DSP cases each. A diagnostic rerun with a 45-second per-test timeout ran 390 of 391 successfully, with one DSP case still hitting the wall-clock budget. The test assertions and repository defaults stay intact. The published audio checkpoint passed the same DSP source under the unchanged hosted test configuration.
 
+The resumption run again passed static checks and reproduced Windows wall-clock timeouts in the DSP fixture loops. Normalization and boost matrices now have separate cases with the same inputs, durations and signal assertions. The last default full run still reported two approximately 5.9-second DSP cases against Vitest's five-second limit. The repository limit and hosted commands stay intact. No production DSP changed after `96419f4`.
+
+| Verification | Observed result |
+| --- | --- |
+| Windows static checks and production build | Types, lint, format and docs passed. The build produced version 0.6.2 in `dist/`. |
+| Windows `npm test -- --maxWorkers=1 --testTimeout=90000` | All 402 unit and integration cases passed. The command changes the local diagnostic execution budget only. The standard `npm run check` run encountered the DSP wall-clock timeouts described above. |
+| Windows `npm run test:browser` with `ALLOY_BROWSER_SUITE=windows` | 109 passed on the corrected production build. A supplemental five passed with added caption lifecycle and MP4 staging cleanup assertions. Three of those five are new to the configured suite. |
+| Windows `ALLOY_BROWSER_SUITE=portable` | 11 passed, including same-origin integrity, authentication and redirect refusal, stale targets, and automated accessibility. |
+| Windows Chrome for Testing 116 | 3 minimum and 6 focused cases passed. |
+| Windows `ALLOY_BROWSER_SUITE=real` | Both signed-out MDN smokes passed. |
+| First hosted 0.6.2 run on `c07e2ef` | 229 unit and 162 integration passed. Browser job passed 203 of 204 and reproduced the fullscreen reset defect. [Actions](https://github.com/shikhar-sahay/alloy/actions/runs/52458450027) |
+
 ## Y–Z. Delivery and owner acceptance
 
-See the [project status](../STATUS.md), `git log`, and the Actions run for the delivered commit for release evidence. Before authorizing M7, the owner should check these workflows in an unpacked production build:
+The major checkpoints are `96419f4` for transient audio protection, `b9fab25` for direct-file eligibility and staging, `379347d` for page key ownership and caption supersession, `c07e2ef` for the first 0.6.2 checkpoint, and `4dbed39` for fullscreen and focused controls. The [project status](../STATUS.md) and [main-branch CI runs](https://github.com/shikhar-sahay/alloy/actions/workflows/ci.yml?query=branch%3Amain) record further delivery evidence. The engineering recommendation is conditional on green CI for the delivered revision and the owner's acceptance. M7 remains unstarted.
+
+Pull `main` with `git pull --ff-only origin main`, install with `npm ci`, and run `npm run build`. Load or reload `dist/` as the unpacked extension in `chrome://extensions` and refresh the media tabs. Before authorizing M7, the owner should check these workflows:
 
 1. At a comfortable physical volume, try neutral, Voice Boost and Bass Boost on familiar speech and music. Change the slider and immediately close the popup, then check that the accepted value is shown when reopening. Check mute, reset and stop.
-2. Try permitted direct files and a known anonymous CORS file. Confirm the expected extension, file contents, progress, cancel and queue recovery. Check that a site opt-out produces a clear explanation.
-3. Use the speed badge in ordinary, fullscreen and embedded playback. Test a site that uses the same keys, a textbox and a non-US layout. Decide whether page keys should start enabled.
-4. Switch and hide captions during loading, seek from a transcript row, and confirm an exported text file where the player permits it. Check the side panel at 200% zoom and using keyboard navigation.
+2. Try permitted direct files and a known anonymous CORS file, then cancel a larger save and confirm the next one works. Export a track from a compatible video you own and play the resulting M4A.
+3. Use the speed badge and S, D, R and V in ordinary, fullscreen and embedded playback. Try a site with conflicting shortcuts, a textbox and a non-US layout. Decide whether page keys should start enabled.
+4. Switch and hide captions during loading, seek from a transcript row, and confirm an exported track where permitted. Check the side panel at 200% zoom and with keyboard navigation. Open native PiP and floating controls, then close them and check that playback follows your intent.
+
+For M7, read the [roadmap](../ROADMAP.md#m7--intelligent-utilities-and-personalization), the [M6 integration contract](../M6-INTEGRATION.md), the [architecture](../ARCHITECTURE.md), and [privacy rules](../PRIVACY.md). For CFG-001, start with `src/sidepanel/SpeedSettings.tsx` and `src/core/speed.ts`. Workflow actions should reuse exact media targets, capability checks and observed outcomes from `src/background/tabs.ts`. Commands and scenes need visible permission and ownership rules. Use the existing settings and local storage owners for CFG-002 and CFG-006. A library feature that keeps transcript quotations needs a retention decision first. Keep ADR-048's explicit save boundary when combining actions into workflows.

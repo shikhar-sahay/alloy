@@ -21,6 +21,8 @@
 
 Version 0.6.2 builds to `dist/` and loads in Chrome. [105 of 171 features](FEATURES.md#implementation-record) have production code. The implementation record marks 101 Tested and four Implemented with part of the evidence or scope missing. The other 66 are planned. All existing IDs are retained. The M1 experiment stays separate from the product.
 
+M6.5-02 verified 109 cases in the Windows Chromium 153 campaign, five focused caption and export checks, 11 standalone portable cases, nine Chrome 116 cases and two signed-out MDN smokes. The [findings](findings/ALLOY-M6.5-02.md) distinguish the overlapping suites. Readiness for M7 is conditional on the delivered revision's hosted jobs and owner acceptance. M7 remains unstarted.
+
 ## What works
 
 - Find audio and video in the current tab, or in all tabs once the user allows site access.
@@ -59,6 +61,7 @@ These measurements use a virtual speaker. One tab at 100% takes about 3% of one 
 
 ## Limits of the evidence
 
+- M6.5-02 adds Windows Chromium 153, focused Chrome 116, and two signed-out MDN direct-media smokes. The tested scope and remaining compatibility, performance and physical-device checks are in the [M6.5-02 findings](findings/ALLOY-M6.5-02.md).
 - M6.5 was tested on owned fixtures in Chrome 159 on Linux. No real site was tried and nobody has listened to the presets. [Limits](findings/ALLOY-M6.5.md#limits)
 - M6 was tested on owned fixtures in Chrome 159 on Linux. No real site was tried, and many large sites draw captions that Alloy cannot read. Chrome 116, Windows and macOS were not run for M6 itself. [Limits](findings/ALLOY-M6.md#limits)
 - M5.5 adds owned-fixture coverage on Windows Chromium, a focused Chrome 116 path, and isolated MDN and Wikimedia checks. Broad real-site compatibility, macOS, hardware media keys and screen readers remain open. [Evidence](findings/ALLOY-M5.5.md)
