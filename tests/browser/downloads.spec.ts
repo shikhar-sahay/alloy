@@ -165,6 +165,17 @@ test.describe('files that go wrong are never called saved', () => {
     await expect(list(panel).getByText('Saved', { exact: true })).toHaveCount(0);
     expect(alloy.files()).toEqual({});
   });
+
+  test('a connection with no response headers times out and the next file is saved', async ({ alloy }) => {
+    test.setTimeout(100_000);
+    const panel = await ready(alloy, '?src=/hanging/clip.mp4&title=Harbour film');
+    await alloy.open('files.html?title=Next');
+    await panel.getByRole('button', { name: 'Save Harbour film', exact: true }).click();
+    await panel.getByRole('button', { name: 'Save Next' }).click();
+    await show(panel, 'Queue');
+    await expect(list(panel).getByText('The connection was lost.')).toBeVisible({ timeout: 75_000 });
+    await expect.poll(() => Object.keys(alloy.files())).toEqual(['Next.mp4']);
+  });
 });
 
 test('streams, protected players and personal links explain themselves and offer nothing', async ({

@@ -83,7 +83,7 @@ const SAVE_REASONS: Record<SaveBlock, [Exclude<Status, 'supported'>, string]> = 
   'site-disabled': ['unsupported', 'The site turned off saving for this player'],
   'cross-origin-file': [
     'unsupported',
-    'The file comes from a different site than the page, and Alloy leaves those alone',
+    'The player does not offer this file from the other site as an anonymous direct source',
   ],
 };
 

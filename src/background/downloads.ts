@@ -485,8 +485,9 @@ function objection(record: DownloadRecord, item: Item): ErrorCode | 'wait' | nul
   if (item.state === 'interrupted') return null;
   const own = item.finalUrl.startsWith(`blob:${chrome.runtime.getURL('')}`);
   if (!own) return 'left-scope';
-  // Chrome has names of its own for some types, such as audio/x-m4a.
-  if (agrees(record.format, item.mime)) return null;
+  // Windows Chrome reports this type for an AAC Blob after Alloy has validated the original bytes.
+  if (agrees(record.format, item.mime) || (record.format === 'aac' && item.mime === 'audio/vnd.dlna.adts'))
+    return null;
   // A refused request first looks like a page of text. Chrome names the file once it knows better.
   return item.state === 'in_progress' && !item.filename ? 'wait' : 'wrong-type';
 }

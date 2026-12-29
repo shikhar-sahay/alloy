@@ -12,6 +12,7 @@ const suites = {
     '**/subtitles.spec.ts',
     '**/speed.spec.ts',
     '**/formats.spec.ts',
+    '**/downloads.spec.ts',
     '**/surfaces.spec.ts',
   ],
   minimum: '**/compatibility.spec.ts',
@@ -29,7 +30,7 @@ export default defineConfig({
   globalSetup: './tests/browser/support/desktop.ts',
   testMatch: [...[suites[suite as keyof typeof suites]].flat()],
   testIgnore: suite === 'real' ? undefined : '**/real-site.spec.ts',
-  grepInvert: suite === 'windows' ? /@linux-desktop/ : undefined,
+  grepInvert: suite === 'windows' ? /@linux-desktop/ : suite === 'linux' ? /@windows/ : undefined,
   // One speaker and one keyboard: tests that measure sound or press keys cannot overlap.
   workers: 1,
   fullyParallel: false,

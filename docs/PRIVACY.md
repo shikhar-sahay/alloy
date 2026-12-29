@@ -75,7 +75,7 @@ Reviewed on 2026-12-24.
 | Why keep it at all? | So the user can find a file or see how it ended after closing Chrome. It is off by default. |
 | What does deletion do? | Removing entries, turning the list off and resetting settings delete Alloy's copy at once. Files and Chrome's list stay. |
 | What happens after a restart or update? | Without the setting the list is gone. Alloy reconciles retained records with matching Chrome receipts. An interrupted read or missing receipt remains unknown. |
-| Does saving reveal anything? | The isolated agent requests the selected same-origin resource without cookies, browser-managed credentials or a referrer. It stops before following redirects. The initial origin sees the request and normal network metadata. Chrome saves a temporary copy. |
+| Does saving reveal anything? | The isolated agent requests the selected resource without cookies, browser-managed credentials or a referrer. It stops before following redirects. The resource host sees the request and normal network metadata. A cross-origin request includes the page's origin for CORS, and is allowed only for the loaded anonymous direct source with no query or fragment. Chrome saves a temporary copy. |
 | Incognito? | Refused, because Chrome would record the file in the ordinary profile. |
 | What does the track script change? | It is off by default. It replaces one function in the page, which the page could notice. It sends nothing anywhere. |
 

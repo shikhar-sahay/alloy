@@ -4,7 +4,7 @@ import { createReadStream, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { FORMATS } from '../../src/core/downloads.ts';
-import { bigPiece } from '../fixtures/server.ts';
+import { bigPiece, OTHER_SITE, SITE } from '../fixtures/server.ts';
 import { expect, hash, test, type Alloy } from './support/alloy.ts';
 import { show } from './support/downloads.ts';
 import { player } from './support/film.ts';
@@ -43,6 +43,23 @@ test('each further format is saved as it is, under its own ending', async ({ all
     await button(panel, `Save Take ${format}.mp4`).click();
     // The name says what the file is, whatever the page called it.
     expected[`Take ${format}.${format}`] = hash(join(MEDIA, file));
+    await expect
+      .poll(
+        async () => {
+          const saved = (await alloy.state()).downloads[0];
+          if (saved?.status !== 'failed') return saved?.status;
+          const mime =
+            saved.chromeId === null
+              ? null
+              : await panel.evaluate(
+                  async (id) => (await chrome.downloads.search({ id }))[0]?.mime,
+                  saved.chromeId,
+                );
+          return `failed ${saved.error ?? ''} (Chrome MIME ${mime ?? 'none'})`;
+        },
+        { message: format },
+      )
+      .toBe('completed');
     await expect.poll(() => alloy.files(), { message: format }).toEqual(expected);
     await expect(outcome(panel)).toHaveText('Saved');
     if (format === 'flac') await panel.screenshot({ path: `${SHOTS}/downloads-audio.png`, fullPage: true });
@@ -51,9 +68,71 @@ test('each further format is saved as it is, under its own ending', async ({ all
   // The tone is made by the server, so it stands for WAV.
   await alloy.open('tone.html?hz=440');
   await button(panel, 'Save 440 Hz tone').click();
-  await expect.poll(() => Object.keys(alloy.files())).toContain('440 Hz tone.wav');
-  // MP4, WebM and Matroska: the first two are in downloads.spec.ts, and the last has no fixture of its own.
+  const wave = await (await fetch(`${SITE}/tone-440-10.wav`)).arrayBuffer();
+  expected['440 Hz tone.wav'] = createHash('sha256').update(new Uint8Array(wave)).digest('hex');
+  await expect.poll(() => alloy.files()).toEqual(expected);
+  // MP4 and WebM are in downloads.spec.ts. Matroska has its own fixture below.
   expect([...Object.keys(FILES), 'wav', 'mp4', 'webm', 'mkv'].sort()).toEqual([...FORMATS].sort());
+});
+
+test('a playable Matroska file is saved byte for byte', async ({ alloy }) => {
+  const page = await alloy.open('files.html?src=media/clip.mkv');
+  const clip = page.locator('video');
+  await clip.evaluate((video: HTMLVideoElement) => video.play());
+  await expect
+    .poll(() => clip.evaluate((video: HTMLVideoElement) => video.currentTime))
+    .toBeGreaterThan(0.15);
+  const panel = await alloy.panel('Downloads');
+  await button(panel, 'Save Harbour film').click();
+  await expect(outcome(panel)).toHaveText('Saved');
+  const mkv = await (await fetch(`${SITE}/media/clip.mkv`)).arrayBuffer();
+  const expected = createHash('sha256').update(new Uint8Array(mkv)).digest('hex');
+  await expect.poll(() => alloy.files()).toEqual({ 'Harbour film.mkv': expected });
+});
+
+test('the loaded anonymous cross-origin file is saved without credentials or referrer despite a split header', async ({
+  alloy,
+}) => {
+  const page = await alloy.open(`files.html?anonymous&src=${OTHER_SITE}/cors/split/clip.webm`);
+  await page.context().addCookies([{ url: OTHER_SITE, name: 'fixture', value: 'private' }]);
+  const panel = await alloy.panel('Downloads');
+  await button(panel, 'Save Harbour film').click();
+  await expect(outcome(panel)).toHaveText('Saved');
+  await expect.poll(() => alloy.files()).toEqual({ 'Harbour film.webm': hash(join(MEDIA, 'clip.webm')) });
+});
+
+test('cross-origin saves require a readable response and never request a redirect destination', async ({
+  alloy,
+}) => {
+  const page = await alloy.open(`files.html?anonymous&src=${OTHER_SITE}/cors/deny/clip.webm`);
+  const panel = await alloy.panel('Downloads');
+  await button(panel, 'Save Harbour film').click();
+  await expect.poll(async () => (await alloy.state()).downloads[0]?.error).toBe('file-network');
+  const redirects = async () => (await fetch(`${SITE}/cors/redirect-hits`)).text();
+  const before = await redirects();
+  await page.goto(`${SITE}/files.html?anonymous&src=${OTHER_SITE}/cors/redirect/clip.webm`);
+  await button(panel, 'Save Harbour film').click();
+  await expect.poll(async () => (await alloy.state()).downloads[0]?.error).toBe('redirected-file');
+  expect(await redirects()).toBe(before);
+  expect(alloy.files()).toEqual({});
+});
+
+test('cross-origin query URLs, site opt-outs and non-anonymous players are not offered for saving', async ({
+  alloy,
+}) => {
+  const panel = await alloy.panel('Downloads');
+  for (const [pageQuery, fileQuery, reason] of [
+    ['', '', 'anonymous direct source'],
+    ['anonymous&', '%3Fsecret%3Dtest', 'anonymous direct source'],
+    ['anonymous&nodownload&', '', 'turned off saving'],
+  ]) {
+    const page = await alloy.open(
+      `files.html?${pageQuery}src=${OTHER_SITE}/cors/split/clip.webm${fileQuery}`,
+    );
+    await expect(panel.getByText(reason ?? '', { exact: false })).toBeVisible();
+    await expect(button(panel, 'Save Harbour film')).toHaveCount(0);
+    await page.close();
+  }
 });
 
 test('a player that lists several files offers the ones the rules allow, and says what it does not know', async ({
@@ -208,6 +287,22 @@ const held = (panel: Page) =>
     }
     return names.length;
   });
+
+for (const size of [70, 300]) {
+  test(`a ${size} MiB transfer arrives intact and releases its local staging file @windows`, async ({
+    alloy,
+  }) => {
+    test.setTimeout(120_000);
+    await alloy.open(`files.html?src=/big/${size}/clip.mp4&title=Long`);
+    const panel = await alloy.panel('Downloads');
+    await button(panel, 'Save Long').click();
+    await expect(outcome(panel)).toHaveText('Saved', { timeout: 90_000 });
+    expect(await hashFile(join(alloy.folder, 'Long.mp4'))).toBe(wanted(size));
+    await expect.poll(() => held(panel)).toBe(0);
+    await expect.poll(() => alloy.contexts('OFFSCREEN_DOCUMENT')).toBe(0);
+  });
+}
+
 /** Memory of its own of every process of this browser, by kind, in MB. */
 function memory(alloy: Alloy): number {
   let total = 0;

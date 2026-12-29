@@ -39,7 +39,7 @@ const frame = (head: Uint8Array, layer: number) => {
   return a === 0xff && (b & 0xe0) === 0xe0 && (b & 0x06) >> 1 === layer && usable;
 };
 
-/** The files Alloy can recognize, by type, by name and by their first bytes. Chrome plays all of them. */
+/** Containers Alloy recognizes by type, name and first bytes. Playback still depends on browser codecs. */
 const FACTS = {
   mp4: {
     kind: 'video',
@@ -187,6 +187,8 @@ export const sourceOf = (
 ) => [tabId, documentId, mediaId, fileId, ...(part === 'sound' ? [part] : [])].join(':');
 
 export const MAX_SAVE_BYTES = 2 * 1024 ** 3;
+/** Each piece waits for a disk write before the next is sent. */
+export const FILE_PIECE_BYTES = 1024 ** 2;
 /** A site that sends nothing for this long has stopped sending. */
 export const FILE_SILENCE_MS = 60_000;
 

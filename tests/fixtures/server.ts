@@ -20,6 +20,7 @@ const TYPES: Record<string, string> = {
 };
 export const SITE = 'http://localhost:8981';
 export const OTHER_SITE = 'http://127.0.0.1:8982';
+let redirectHits = 0;
 
 /** Mono 16-bit sine at -20 dBFS, a whole number of cycles long so that it loops cleanly. */
 function tone(hz: number, seconds: number, rate = 48_000): Buffer {
@@ -46,6 +47,24 @@ function tone(hz: number, seconds: number, rate = 48_000): Buffer {
 async function find(path: string): Promise<{ type: string; data: Buffer } | null> {
   const wav = /^\/tone-(\d{2,5})-(\d{1,3})\.wav$/.exec(path);
   if (wav) return { type: 'audio/wav', data: tone(Number(wav[1]), Number(wav[2])) };
+  if (path === '/media/clip.mkv') {
+    // WebM is a subset of Matroska. Reuse the owned fixture's segment with a Matroska EBML header.
+    const webm = await readFile(join(ROOT, 'media/clip.webm'));
+    const headerSize = (webm[4] ?? 0) & 0x7f;
+    const marker = Buffer.from([0x42, 0x82, 0x84, ...Buffer.from('webm')]);
+    const at = webm.indexOf(marker);
+    if (at < 5 || headerSize + 4 >= 0x7f || at + marker.length > 5 + headerSize)
+      throw new Error('Unexpected WebM fixture header');
+    const header = Buffer.from(webm.subarray(0, at));
+    header[4] = 0x80 | (headerSize + 4);
+    const data = Buffer.concat([
+      header,
+      Buffer.from([0x42, 0x82, 0x88]),
+      Buffer.from('matroska'),
+      webm.subarray(at + marker.length),
+    ]);
+    return { type: 'video/x-matroska', data };
+  }
   const file = normalize(join(ROOT, path));
   const type = TYPES[extname(file)];
   if (!file.startsWith(ROOT) || !type) return null;
@@ -111,7 +130,7 @@ async function big(req: IncomingMessage, res: ServerResponse): Promise<boolean> 
 /** Addresses that misbehave in one way each. A player can load every one; saving is what goes wrong. */
 async function misbehave(path: string, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const match =
-    /^\/(moved|moved-here|liar|masked|oversize|gone|refused|slow|endless|cut|signed-in)\/([\w-]+\.(mp4|webm))$/.exec(
+    /^\/(moved|moved-here|liar|masked|oversize|gone|refused|slow|endless|cut|hanging|signed-in)\/([\w-]+\.(mp4|webm))$/.exec(
       path,
     );
   if (!match) return false;
@@ -133,6 +152,9 @@ async function misbehave(path: string, req: IncomingMessage, res: ServerResponse
   const data = await readFile(join(ROOT, 'media', name ?? ''));
   const head = { 'Content-Type': TYPES[extname(name ?? '')], 'Cache-Control': 'no-store' };
   switch (how) {
+    case 'hanging':
+      // Leave the connection open until the client aborts its request, without sending headers.
+      break;
     case 'moved':
       res.writeHead(302, { Location: `${OTHER_SITE}/media/${name}` }).end();
       break;
@@ -173,6 +195,41 @@ async function misbehave(path: string, req: IncomingMessage, res: ServerResponse
 }
 
 async function respond(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const path = new URL(req.url ?? '/', SITE).pathname;
+  if (path === '/cors/redirect-hits') {
+    res
+      .writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' })
+      .end(String(redirectHits));
+    return;
+  }
+  if (path === '/cors/redirect-target/clip.webm') {
+    redirectHits++;
+    req.url = '/media/clip.webm';
+  }
+  const cors = /^\/cors\/(split|deny|redirect)\/clip\.webm$/.exec(path);
+  if (cors) {
+    // Let the player load independently of whether an anonymous full-file request is allowed.
+    if (req.headers['sec-fetch-dest'] === 'video' || req.headers.range) {
+      res.setHeader('Access-Control-Allow-Origin', SITE);
+      req.url = '/media/clip.webm';
+    } else {
+      if (cors[1] !== 'deny') res.setHeader('Access-Control-Allow-Origin', SITE);
+      if (req.headers.cookie || req.headers.authorization || req.headers.referer) {
+        res.writeHead(403).end();
+      } else if (cors[1] === 'redirect') {
+        res.writeHead(302, { Location: `${SITE}/cors/redirect-target/clip.webm` }).end();
+      } else {
+        const movie = await readFile(join(ROOT, 'media/clip.webm'));
+        res.writeHead(200, { 'Content-Type': 'video/webm', 'Content-Length': movie.length });
+        res.write(movie.subarray(0, 3));
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        res.write(movie.subarray(3, 6));
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        res.end(movie.subarray(6));
+      }
+      return;
+    }
+  }
   if (await big(req, res)) return;
   if (await misbehave(new URL(req.url ?? '/', SITE).pathname, req, res)) return;
   const found = await find(new URL(req.url ?? '/', SITE).pathname);

@@ -1,6 +1,8 @@
 // Passive discovery reads the loaded player. Only an explicit, document-targeted Save reads the file.
 import {
   agrees,
+  FILE_PIECE_BYTES,
+  FILE_SILENCE_MS,
   judgeFile,
   MAX_FILES,
   MAX_SAVE_BYTES,
@@ -16,6 +18,7 @@ import type { ElementState } from '../core/model.ts';
 interface Found {
   url: string;
   format: Format;
+  crossOrigin: boolean;
   /** False for a file the page only lists next to the one that is loaded. */
   current: boolean;
   label: string | null;
@@ -27,8 +30,6 @@ interface Transfer {
   done: boolean;
 }
 
-/** How much goes to the extension at once. The next piece waits until this one is on the disk. */
-const PIECE = 1024 * 1024;
 /** A slow site's bytes go sooner, so that progress can be seen. */
 const EVERY = 250;
 
@@ -180,18 +181,33 @@ export class FileFinder {
     if (el.readyState === 0) return 'loading';
     if (!Number.isFinite(el.duration)) return 'live';
     if (refusesSaving(el)) return 'site-disabled';
-    if (current.url.origin !== location.origin) return 'cross-origin-file';
+    const crossOrigin = current.url.origin !== location.origin;
+    if (crossOrigin && (el.crossOrigin !== 'anonymous' || current.url.search || current.url.hash))
+      return 'cross-origin-file';
     const sources = [...el.querySelectorAll('source')];
     const own = sources.find((s) => s.src === el.currentSrc);
     const files: Found[] = [
-      { url: current.url.href, format: current.format, current: true, label: own ? labelOf(own) : null },
+      {
+        url: current.url.href,
+        format: current.format,
+        crossOrigin,
+        current: true,
+        label: own ? labelOf(own) : null,
+      },
     ];
+    if (crossOrigin) return files;
     // Other versions of the same film, which the page itself lists in this player. The same rules for each.
     for (const source of sources) {
       const other = judgeFile(source.src, source.type || null);
       if (!other.ok || other.url.origin !== location.origin || source.media) continue;
       if (files.length >= MAX_FILES || files.some((f) => f.url === other.url.href)) continue;
-      files.push({ url: other.url.href, format: other.format, current: false, label: labelOf(source) });
+      files.push({
+        url: other.url.href,
+        format: other.format,
+        crossOrigin: false,
+        current: false,
+        label: labelOf(source),
+      });
     }
     return files;
   }
@@ -200,7 +216,7 @@ export class FileFinder {
   private async ask(file: Found, method: 'GET' | 'HEAD', signal: AbortSignal): Promise<Response> {
     const reply = await fetch(file.url, {
       method,
-      mode: 'same-origin',
+      mode: file.crossOrigin ? 'cors' : 'same-origin',
       credentials: 'omit',
       redirect: 'manual',
       cache: 'no-store',
@@ -208,6 +224,7 @@ export class FileFinder {
       signal,
     });
     if (reply.type === 'opaqueredirect' || reply.redirected) throw new AlloyError('redirected-file');
+    if (reply.type === 'opaque') throw new AlloyError('file-refused');
     if (reply.status === 401 || reply.status === 403) throw new AlloyError('file-refused');
     if (reply.status !== 200) throw new AlloyError('file-unavailable');
     if (!agrees(file.format, reply.headers.get('content-type'))) throw new AlloyError('wrong-type');
@@ -219,7 +236,8 @@ export class FileFinder {
     const file = this.resolve(el, fileId);
     if (!file) return null;
     const [size, frameRate] = await Promise.all([
-      this.ask(file, 'HEAD', AbortSignal.timeout(8000)).then(lengthOf, () => null),
+      // In CORS responses Content-Encoding can be hidden while wire Content-Length is exposed.
+      file.crossOrigin ? null : this.ask(file, 'HEAD', AbortSignal.timeout(8000)).then(lengthOf, () => null),
       file.current ? frameRateOf(el) : null,
     ]);
     return { size, frameRate };
@@ -235,10 +253,12 @@ export class FileFinder {
     if (this.transfers.size > 0) return { ok: false, code: 'already-saving' } as const;
     const transfer: Transfer = { abort: new AbortController(), source: file.url, done: false };
     this.transfers.set(key, transfer);
+    // The disk receiver can time out only after the response headers and the transfer port arrive.
+    const headersDeadline = setTimeout(() => transfer.abort.abort(), FILE_SILENCE_MS);
     try {
       const reply = await this.ask(file, 'GET', transfer.abort.signal);
       if (!reply.body) throw new AlloyError('file-unavailable');
-      const total = lengthOf(reply);
+      const total = file.crossOrigin ? null : lengthOf(reply);
       if ((total ?? 0) > MAX_SAVE_BYTES) throw new AlloyError('file-too-large');
       const still = () => stillSelected() && this.resolve(el, fileId)?.url === file.url;
       void this.send(key, transfer, reply.body, file.format, total, still);
@@ -246,6 +266,8 @@ export class FileFinder {
     } catch (error) {
       this.release(key);
       return { ok: false, code: error instanceof AlloyError ? error.code : 'file-network' } as const;
+    } finally {
+      clearTimeout(headersDeadline);
     }
   }
 
@@ -287,8 +309,8 @@ export class FileFinder {
         held = 0;
         last = Date.now();
         // One read can bring several megabytes at once.
-        for (let at = 0; at < piece.size; at += PIECE)
-          await say({ data: await toText(piece.slice(at, at + PIECE)) });
+        for (let at = 0; at < piece.size; at += FILE_PIECE_BYTES)
+          await say({ data: await toText(piece.slice(at, at + FILE_PIECE_BYTES)) });
       };
       for (;;) {
         const { done, value } = await reader.read();
@@ -297,7 +319,7 @@ export class FileFinder {
         if (received > MAX_SAVE_BYTES) throw new AlloyError('file-too-large');
         parts.push(value);
         held += value.byteLength;
-        if (held >= PIECE || Date.now() - last > EVERY) await flush();
+        if (held >= FILE_PIECE_BYTES || Date.now() - last > EVERY) await flush();
       }
       if (held > 0) await flush();
       if (total !== null && received !== total) throw new AlloyError('file-network');

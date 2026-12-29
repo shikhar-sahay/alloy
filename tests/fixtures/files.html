@@ -17,6 +17,7 @@
       video.replaceWith(audio);
       video = audio;
     }
+    if (wanted.has('anonymous')) video.crossOrigin = 'anonymous';
     const add = (src, type, marks = {}) => {
       const source = document.createElement('source');
       source.src = src;
