@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { expect, test } from './support/alloy.ts';
 import { command, film, get, send } from './support/film.ts';
+import { press, speeds } from './support/overlay.ts';
 
 test.use({ grantedSites: ['https://developer.mozilla.org/*'] });
 
@@ -45,4 +47,44 @@ test('MDN direct flower video supports ordinary playback and picture controls', 
   expect(await command(alloy, target, 'pip')).toBe(true);
   await expect.poll(() => page.evaluate(() => Boolean(document.pictureInPictureElement))).toBe(true);
   expect(await command(alloy, target, 'pip')).toBe(true);
+});
+
+test.describe('MDN CC0 example', () => {
+  test.use({ grantedSites: ['https://interactive-examples.mdn.mozilla.net/*'], mayDownload: true });
+
+  test('a public direct WebM supports fullscreen speed and saves intact', async ({ alloy }) => {
+    const url = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm';
+    const page = await alloy.context.newPage();
+    expect((await page.goto(url, { waitUntil: 'domcontentloaded' }))?.ok()).toBe(true);
+    await film(page).evaluate((video: HTMLVideoElement) => {
+      video.muted = true;
+      video.pause();
+      const button = document.createElement('button');
+      button.textContent = 'Enter fullscreen';
+      button.style.cssText = 'position:fixed;top:0;right:0;z-index:2';
+      button.addEventListener('click', () => void video.requestFullscreen());
+      document.body.append(button);
+    });
+    await expect.poll(() => speeds(page)).toEqual(['1.00×']);
+    await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.tagName)).toBe('VIDEO');
+    await press(page, /^Playback speed/);
+    await press(page, 'Faster');
+    await expect.poll(() => get(page, 'playbackRate')).toBe(1.1);
+    await page.keyboard.press('r');
+    await expect.poll(() => get(page, 'playbackRate')).toBe(1);
+    await page.evaluate(() => document.exitFullscreen());
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+
+    const original = await page.request.get(url);
+    expect(original.ok()).toBe(true);
+    const digest = createHash('sha256')
+      .update(await original.body())
+      .digest('hex');
+    const panel = await alloy.panel('Downloads');
+    await panel.getByRole('button', { name: /^Save / }).click();
+    await expect
+      .poll(() => Object.entries(alloy.files()))
+      .toEqual([[expect.stringMatching(/\.webm$/i), digest]]);
+  });
 });

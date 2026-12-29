@@ -121,16 +121,20 @@ test('cross-origin query URLs, site opt-outs and non-anonymous players are not o
   alloy,
 }) => {
   const panel = await alloy.panel('Downloads');
-  for (const [pageQuery, fileQuery, reason] of [
-    ['', '', 'anonymous direct source'],
-    ['anonymous&', '%3Fsecret%3Dtest', 'anonymous direct source'],
-    ['anonymous&nodownload&', '', 'turned off saving'],
-  ]) {
+  for (const [title, pageQuery, fileQuery, reason] of [
+    ['No opt-in', '', '', 'anonymous direct source'],
+    ['Query URL', 'anonymous&', '%3Fsecret%3Dtest', 'anonymous direct source'],
+    ['Saving disabled', 'anonymous&nodownload&', '', 'turned off saving'],
+  ] as const) {
     const page = await alloy.open(
-      `files.html?${pageQuery}src=${OTHER_SITE}/cors/split/clip.webm${fileQuery}`,
+      `files.html?${pageQuery}src=${OTHER_SITE}/cors/split/clip.webm${fileQuery}&title=${encodeURIComponent(title)}`,
     );
-    await expect(panel.getByText(reason ?? '', { exact: false })).toBeVisible();
-    await expect(button(panel, 'Save Harbour film')).toHaveCount(0);
+    await page.locator('video').evaluate((video: HTMLVideoElement) => video.play());
+    const item = panel.locator('.resource', {
+      has: panel.getByRole('heading', { name: title, exact: true }),
+    });
+    await expect(item.getByText(reason, { exact: false })).toBeVisible();
+    await expect(button(panel, `Save ${title}`)).toHaveCount(0);
     await page.close();
   }
 });
@@ -183,6 +187,8 @@ test('only the sound, unchanged, from a player and from a file of the user’s o
   await panel.getByText('Details', { exact: true }).click();
   await button(panel, 'Save only the sound of Harbour film').click();
   await expect.poll(() => Object.keys(alloy.files())).toEqual(['Harbour film.m4a']);
+  await expect.poll(() => held(panel)).toBe(0);
+  await expect.poll(() => alloy.contexts('OFFSCREEN_DOCUMENT')).toBe(0);
   await panel.getByLabel('Video file').setInputFiles(join(MEDIA, 'clip.mp4'));
   await expect(panel.getByText('Saved clip.m4a')).toBeVisible();
   // Chrome decodes both to the same samples, and finds no picture in the new one.

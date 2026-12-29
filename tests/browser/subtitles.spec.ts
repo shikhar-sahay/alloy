@@ -69,30 +69,91 @@ async function save(alloy: Alloy, panel: Page, format: string, file: string): Pr
 const tray = (panel: Page, title: string) => panel.locator('summary', { hasText: title });
 const input = (panel: Page) => panel.locator('input[type=file]');
 
-test('hiding captions supersedes a show request waiting for the browser to load its track', async ({
-  alloy,
-}) => {
-  const page = await alloy.open('captions.html?tracks=en&src=clip.webm');
+async function waitingCaption(alloy: Alloy) {
+  const page = await alloy.open('captions.html?tracks=en,hi&src=clip.webm');
   const { target, e } = await player(alloy, page);
-  const [track] = e.textTracks;
-  if (!track) throw new Error('The fixture track was not discovered');
+  const [track, alternate] = e.textTracks;
+  if (!track || !alternate) throw new Error('The fixture tracks were not discovered');
   let resume: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => (resume = resolve));
   await page.route('**/captions/en.vtt', async (route) => {
     await gate;
-    await route.continue();
+    // Changing source or access can cancel the browser's request while it waits.
+    await route.continue().catch(() => undefined);
   });
   const arrived = page.waitForRequest('**/captions/en.vtt');
   const shown = send(alloy, 'text.show', { target, trackId: track.trackId, offset: 0, hidesSite: false });
-  try {
-    await arrived;
+  const complete = async (change: () => Promise<void>) => {
+    try {
+      await arrived;
+      await change();
+    } finally {
+      resume();
+    }
+    return shown;
+  };
+  return { page, target, alternate, complete };
+}
+
+test('hiding captions supersedes a show request waiting for the browser to load its track', async ({
+  alloy,
+}) => {
+  const { page, target, complete } = await waitingCaption(alloy);
+  const prior = await complete(async () => {
     expect(await send(alloy, 'text.hide', { target })).toBe(true);
-  } finally {
-    resume();
-  }
-  expect(await shown).toBe('cancelled');
+  });
+  expect(prior).toBe('cancelled');
   expect(await onScreen(alloy, page)).toBeNull();
-  expect(await modes(page)).toEqual(['disabled']);
+  expect(await modes(page)).toEqual(['disabled', 'disabled']);
+});
+
+test('changing the caption language supersedes a show request still reading the old track', async ({
+  alloy,
+}) => {
+  const { page, target, alternate, complete } = await waitingCaption(alloy);
+  const prior = await complete(async () => {
+    expect(
+      await send(alloy, 'text.show', { target, trackId: alternate.trackId, offset: 0, hidesSite: false }),
+    ).toBe(true);
+  });
+  expect(prior).toBe('cancelled');
+  await expect.poll(async () => (await player(alloy, page)).e.layer?.trackId).toBe(alternate.trackId);
+  expect(await modes(page)).toEqual(['disabled', 'disabled']);
+});
+
+test('replacing the source while captions load invalidates the old media target', async ({ alloy }) => {
+  const { page, target, complete } = await waitingCaption(alloy);
+  const prior = await complete(async () => {
+    await page.locator('video').evaluate((video: HTMLVideoElement) => {
+      video.src = 'media/frames2997.webm';
+      video.load();
+    });
+    await expect.poll(async () => (await player(alloy, page)).target.mediaId).not.toBe(target.mediaId);
+  });
+  expect(prior).toBe('stale-target');
+  expect(await onScreen(alloy, page)).toBeNull();
+});
+
+test('withdrawing site access removes caption ownership while a track loads', async ({ alloy }) => {
+  const { page, complete } = await waitingCaption(alloy);
+  const prior = await complete(async () => {
+    await expect(page.locator('alloy-speed')).toHaveCount(1);
+    const chromeSettings = await alloy.context.newPage();
+    await chromeSettings.goto('chrome://extensions');
+    await chromeSettings.evaluate(async (extensionId) => {
+      const api = (
+        chrome as unknown as {
+          developerPrivate: { updateExtensionConfiguration: (configuration: object) => Promise<void> };
+        }
+      ).developerPrivate;
+      await api.updateExtensionConfiguration({ extensionId, hostAccess: 'ON_CLICK' });
+    }, alloy.id);
+    await chromeSettings.close();
+    await expect(page.locator('alloy-speed')).toHaveCount(0);
+  });
+  expect(prior).toBe('cancelled');
+  expect(await onScreen(alloy, page)).toBeNull();
+  expect(await modes(page)).toEqual(['disabled', 'disabled']);
 });
 
 test('tracks are listed with what the page says about them, and reading one changes nothing on it', async ({
@@ -583,6 +644,8 @@ const spill = (page: Page) =>
 test('a long transcript fits, reads well and passes the audit at every width, in both themes', async ({
   alloy,
 }) => {
+  // Eight accessibility scans and full-page screenshots share this case.
+  test.setTimeout(120_000);
   const page = await alloy.open(`captions.html?tracks=hi,missing&title=${encodeURIComponent(LONG)}`);
   await addLecture(page, 400);
   await alloy.open('captions.html?title=Second film');

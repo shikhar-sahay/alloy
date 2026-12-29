@@ -234,14 +234,16 @@ const evened = (l: Signal, seconds = 12) => {
   return { value: m.value ?? -120, reading: s.read(), outL };
 };
 
-test('loud sources of different colour end within 1 LU of the target, and quiet ones are left alone', () => {
-  for (const [name, source] of [
-    ['tone at -8', sine(1000, -8)],
-    ['tone at -20', sine(1000, -20)],
-    ['bass at -6', sine(80, -6)],
-    ['hiss at -10', noise(-10)],
-  ] as const)
-    expect(Math.abs(evened(source).value - LOUDNESS.target), name).toBeLessThan(1);
+test.each([
+  ['tone at -8', sine(1000, -8)],
+  ['tone at -20', sine(1000, -20)],
+  ['bass at -6', sine(80, -6)],
+  ['hiss at -10', noise(-10)],
+] as const)('loudness normalization brings %s within 1 LU of the target', (_, source) => {
+  expect(Math.abs(evened(source).value - LOUDNESS.target)).toBeLessThan(1);
+});
+
+test('loudness normalization leaves quiet audio and silence alone', () => {
   expect(evened(sine(1000, -35)).value).toBeCloseTo(-35, 1);
   expect(evened(() => 0).reading).toMatchObject({ loudness: null, cut: 0 });
 });
@@ -442,24 +444,27 @@ const through = (level: number, x: Float32Array, change: Partial<StripSettings> 
   return run(s, x.length / RATE, (i) => x[i] ?? 0).outL;
 };
 
-test('a boost lifts quiet sound by what the number says, and loud sound by nothing', () => {
+test.each([2, 3, 6])('a boost lifts quiet sound by the requested %i×', (level) => {
   const quiet = talk(-40, 10);
-  for (const level of [2, 3, 6])
-    expect(loudnessOf(through(level, quiet), 3 * RATE)).toBeCloseTo(-40 + boostDb(level), 0);
+  expect(loudnessOf(through(level, quiet), 3 * RATE)).toBeCloseTo(-40 + boostDb(level), 0);
+});
+
+test('a boost adds nothing to sustained audio above the loudness threshold', () => {
   const loud = talk(BOOST.loudest + 3, 10);
   const out = through(6, loud);
   const most = out.reduce((m, y, i) => (i < 3 * RATE ? m : Math.max(m, Math.abs(y - (loud[i] ?? 0)))), 0);
   expect(most).toBe(0);
 });
 
-test('more boost is never less loud, and never goes past its limit', () => {
-  for (const start of [-45, -30, -23, -16, -10]) {
+test.each([-45, -30, -23, -16, -10])(
+  'more boost is never less loud and respects its limit with %i LUFS input',
+  (start) => {
     const x = talk(start, 8);
     const levels = [1, 1.5, 2, 3, 4, 6].map((level) => loudnessOf(through(level, x), 3 * RATE));
     levels.forEach((l, i) => expect(l).toBeGreaterThanOrEqual((levels[i - 1] ?? -120) - 0.05));
     expect(levels.at(-1)).toBeLessThan(Math.max(start, BOOST.loudest) + 0.2);
-  }
-});
+  },
+);
 
 test('a boost backs off within two tenths of a second when a quiet scene turns loud, and returns', () => {
   const booster = new Booster(RATE);

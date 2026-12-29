@@ -276,6 +276,7 @@ test('files wait their turn, and one that fails does not hold up the next', asyn
   // One bar, for the one file that is being read. The others claim no progress.
   await expect(panel.getByRole('progressbar')).toHaveCount(1);
   await panel.screenshot({ path: `${SHOTS}/downloads-queue.png`, fullPage: true });
+  await expect.poll(() => alloy.files()['First.mp4'], { timeout: 25_000 }).toBe(MP4);
   await expect(entry(panel, 'Second.mp4')).toContainText('The site did not provide this file.');
   await expect
     .poll(() => Object.keys(alloy.files()).sort(), { timeout: 15_000 })
