@@ -219,6 +219,8 @@ output  master level -> limiter
 - **Bypass** turns off tone, dynamics, balance and mono of a tab. Volume, mute, focus and protection stay.
 - **Measuring** happens only while a view asks for it, once a second. The output processor reads every strip and sends one message for all. The frequency analyser is connected for the one curve that was opened last, over all views.
 
+The tab boost constrains each stereo pair before it reaches the mix. It never adds gain to a sample already above −3 dBFS and leaves the master limiter in place for overlapping tab signals. The boost meter reports the loudness controller setting, which can exceed the gain applied to an individual transient.
+
 ### Lifecycle rules
 
 - Start, stop and reconciliation run in one queue.

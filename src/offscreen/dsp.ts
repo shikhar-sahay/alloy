@@ -251,6 +251,7 @@ export class Normalizer {
 }
 
 /** How fast a boost may change in dB per 100 ms: after the user asked, when the sound got loud, and on its own. */
+const BOOST_PEAK = toGain(BOOST.peak);
 const ASKED_STEP = 4;
 const BACK_OFF_STEP = 12;
 const RECOVER_STEP = 0.5;
@@ -336,8 +337,11 @@ export class Booster {
   next(l: number, r: number): number {
     if (this.wanted > 0) this.listen(l, r);
     const gain = this.gain.next();
-    // The compressor may take back what the boost added, and never more: asking for more must not give less.
-    return Math.max(1, gain * this.tamer.next(Math.max(Math.abs(l), Math.abs(r)) * gain));
+    const peak = Math.max(Math.abs(l), Math.abs(r));
+    const tamed = gain * this.tamer.next(peak * gain);
+    // Neither the loudness window nor the compressor's attack sees a new peak ahead of time.
+    if (peak * tamed > BOOST_PEAK) return Math.max(1, BOOST_PEAK / peak);
+    return Math.max(1, tamed);
   }
 
   get idle(): boolean {

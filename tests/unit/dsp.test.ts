@@ -481,6 +481,20 @@ test('a boost backs off within two tenths of a second when a quiet scene turns l
   expect(at(11.9)).toBeCloseTo(boostDb(6), 1);
 });
 
+test('the first loud sample after a quiet passage cannot receive the quiet-passage gain', () => {
+  const booster = new Booster(RATE);
+  booster.set(boostDb(6));
+  const quiet = sine(500, -45);
+  for (let i = 0; i < 4 * RATE; i++) booster.next(quiet(i), quiet(i));
+  expect(booster.addedDb).toBeCloseTo(boostDb(6), 1);
+
+  // Use the louder channel for both sides so an asymmetric transient cannot shift the stereo balance.
+  const transient = -0.55;
+  expect(Math.abs(transient * booster.next(0.01, transient))).toBeLessThanOrEqual(toGain(-3) + 1e-9);
+  // Already-loud input is left to the final limiter, with no lift from this stage.
+  expect(booster.next(1, -1)).toBe(1);
+});
+
 test('turning a boost up, down and off makes no click, and off means untouched', () => {
   const tone = sine(200, -30);
   const s = strip({});

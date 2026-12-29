@@ -103,6 +103,8 @@ export const BOOST = {
   /** How far above that a moment of 400 ms, and one of 100 ms, may rise. */
   moment: 4,
   instant: 8,
+  /** The boost may not raise an individual strip sample above this dBFS level. */
+  peak: -3,
   tame: { on: true, threshold: -7, ratio: 5 },
 } as const;
 

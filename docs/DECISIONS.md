@@ -484,6 +484,8 @@ Run a headed subset on Windows with an isolated profile and no system-audio capt
 - **Evidence** `dsp.test.ts`, recordings in `level.spec.ts`, and the [measurements](findings/ALLOY-M6.5.md#sound)
 - **Reconsider when** The maintainers prefer another loudness limit, or a listening study is made
 
+**M6.5-02 correction** The boost stage uses the louder channel to cap added gain immediately at −3 dBFS per strip. Input already above that level receives no extra lift. On the M6.5 baseline, a −5.2 dBFS transient following quiet input reached 3.3 times full scale before the final limiter. The limiter still protects the combined digital output. The proposed programme-loudness target remains open for owner review.
+
 ### ADR-041 — Presets give back the level they take
 
 - **Status** Accepted for M6.5. Chosen by the implementing agent, open to maintainer review
